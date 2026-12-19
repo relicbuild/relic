@@ -41,6 +41,7 @@ func TestRepositoryCommands(t *testing.T) {
 	holds(
 		succeeds("", "repository", "create", "npm", "--max-storage", "1GiB"),
 		"npm-local", "npm-remote", "relic package setup npm npm --write",
+		"CLASS", "│ local ", "│ remote ", "│ virtual ",
 	)
 	fails("npm-local already exists; nothing was created", "", "repository", "create", "npm")
 
