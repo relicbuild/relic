@@ -20,7 +20,10 @@ jf rt bdi "$B" --max-builds 0 >/dev/null 2>&1 || true
 
 registry="$SCENARIO_URL/artifactory/api/npm/$VIRTUAL/"
 auth=$(printf '%s:%s' "$SCENARIO_USER" "$SCENARIO_PASSWORD" | base64 -w0)
-printf 'registry=%s\n%s:_auth=%s\n' "$registry" "${registry#*:}" "$auth" >.npmrc
+printf 'registry=%s\n%s:_auth=%s\n' "$registry" "${registry#*:}" "$auth" >"$WORK/user-npmrc"
+# pnpm sends credentials over plain HTTP only to a registry the user's own
+# configuration names, not the project's.
+export npm_config_userconfig="$WORK/user-npmrc"
 export npm_config_store_dir="$WORK/pnpm-store"
 
 step "pnpm install with build info"
