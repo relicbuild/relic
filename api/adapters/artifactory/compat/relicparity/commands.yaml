@@ -231,8 +231,6 @@ commands:
     relic: import artifactory
   rt transfer-settings:
     none: local settings of jf's transfer; relic import artifactory takes --workers
-  rt transfer-plugin-install:
-    none: installs JFrog's transfer plugin on the source; relic import artifactory needs nothing there
 
   apptrust app-create:
     none: JFrog AppTrust (Tier C); Relic tracks application versions as releases (relic release)

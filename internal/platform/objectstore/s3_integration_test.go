@@ -36,7 +36,7 @@ var buckets atomic.Int64
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 
-	c, err := testcontainers.Run(ctx, "chrislusf/seaweedfs:4.48",
+	c, err := testcontainers.Run(ctx, "chrislusf/seaweedfs:4.58",
 		testcontainers.WithCmd("server", "-s3", "-s3.port=8333", "-ip.bind=0.0.0.0",
 			"-master.volumeSizeLimitMB=64", "-volume.max=200"),
 		testcontainers.WithExposedPorts("8333/tcp"),

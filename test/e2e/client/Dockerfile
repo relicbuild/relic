@@ -5,12 +5,12 @@
 FROM debian:trixie-slim
 ARG TARGETARCH
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl git jq zip unzip xz-utils openjdk-21-jdk-headless maven golang-go python3 python3-venv python3-pip twine \
+ && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 zip unzip xz-utils openjdk-21-jdk-headless maven golang-go python3 python3-venv python3-pip twine \
  && rm -rf /var/lib/apt/lists/*
 
 # Docker's own CLI, matching the docker:29-dind daemons; Debian's docker-cli is 26 and cannot push one
 # platform of an image the containerd image store holds as an index.
-ARG DOCKER_CLI_VERSION=5:29.9.1-1~debian.13~trixie
+ARG DOCKER_CLI_VERSION=5:29.10.2-1~debian.13~trixie
 ARG DOCKER_APT_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
  && install -m 0755 -d /etc/apt/keyrings \
@@ -21,40 +21,40 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg \
  && apt-get update && apt-get install -y --no-install-recommends "docker-ce-cli=${DOCKER_CLI_VERSION}" \
  && rm -rf /var/lib/apt/lists/*
 
-ARG JF_VERSION=2.127.0
-ARG JF_SHA256_AMD64=54974599482eb223e7559692ec670160bfe03a8f0ac006d316d1efe6135166f8
-ARG JF_SHA256_ARM64=d6cf1d946d32e038f883c34c7399a45f4c0604095d090acf4273f259c6a2ed7a
+ARG JF_VERSION=2.138.1
+ARG JF_SHA256_AMD64=603a6ef1cd322ec95e10a9a5939edf64b17b7cdea1ba53b863331e43ad701975
+ARG JF_SHA256_ARM64=9171844cc1acc540c240895edb06e0f10a5f8da80e2eab203ac2427b6b259cc9
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$JF_SHA256_ARM64; else arch=amd64 sum=$JF_SHA256_AMD64; fi \
  && curl -fsSL -o /usr/local/bin/jf "https://releases.jfrog.io/artifactory/jfrog-cli/v2-jf/${JF_VERSION}/jfrog-cli-linux-${arch}/jf" \
  && echo "${sum}  /usr/local/bin/jf" | sha256sum -c - \
  && chmod 0755 /usr/local/bin/jf
 
-ARG GRADLE_VERSION=9.8.1
-ARG GRADLE_SHA256=dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f
+ARG GRADLE_VERSION=9.9.4
+ARG GRADLE_SHA256=b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b
 RUN curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
  && echo "${GRADLE_SHA256}  /tmp/gradle.zip" | sha256sum -c - \
  && unzip -q /tmp/gradle.zip -d /opt && rm /tmp/gradle.zip \
  && ln -s "/opt/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle
 
-ARG HELM_VERSION=4.3.1
-ARG HELM_SHA256_AMD64=0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b
-ARG HELM_SHA256_ARM64=8cf8f66ecbc252ac8f7f06cca68aba88508ddfde3a6a34feb1678ad1694b4f88
+ARG HELM_VERSION=4.3.3
+ARG HELM_SHA256_AMD64=6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
+ARG HELM_SHA256_ARM64=4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$HELM_SHA256_ARM64; else arch=amd64 sum=$HELM_SHA256_AMD64; fi \
  && curl -fsSL -o /tmp/helm.tgz "https://get.helm.sh/helm-v${HELM_VERSION}-linux-${arch}.tar.gz" \
  && echo "${sum}  /tmp/helm.tgz" | sha256sum -c - \
  && tar -xzf /tmp/helm.tgz -C /usr/local/bin --strip-components=1 "linux-${arch}/helm" && rm /tmp/helm.tgz
 
-ARG TERRAFORM_VERSION=1.16.6
-ARG TERRAFORM_SHA256_AMD64=38034b38d03096399a7a1264a14561a8029b2b496fd1f169452656e53968f1b7
-ARG TERRAFORM_SHA256_ARM64=a750b5a11038f165846b2658c40c88cd7070aa67a61bab431a14ba27928ea9ea
+ARG TERRAFORM_VERSION=1.17.3
+ARG TERRAFORM_SHA256_AMD64=c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+ARG TERRAFORM_SHA256_ARM64=f776c79bfd8ab9c2ddef36a2a2c27b8b44f9cd0ab56f7e6ce1e39e5884a985db
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$TERRAFORM_SHA256_ARM64; else arch=amd64 sum=$TERRAFORM_SHA256_AMD64; fi \
  && curl -fsSL -o /tmp/tf.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_${arch}.zip" \
  && echo "${sum}  /tmp/tf.zip" | sha256sum -c - \
  && unzip -q /tmp/tf.zip terraform -d /usr/local/bin && rm /tmp/tf.zip
 
-ARG DOTNET_VERSION=10.0.402
-ARG DOTNET_SHA512_X64=1904a98dda2db34ba78ba3c4fb1b224455329af91c341d83547843c1839e112b04ae699ee92fa2449a8f62249196a938723078c0c60b9f65c88539d5687729c2
-ARG DOTNET_SHA512_ARM64=db85ae85527251fbb1290720ac3bf324bb1d9eea74516ef291ed4bb1f8ff6ec63a17593367f49b456115e8b24ead6d0c2ece2801e501f36a6cd4444ed01a498f
+ARG DOTNET_VERSION=10.0.405
+ARG DOTNET_SHA512_X64=04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5
+ARG DOTNET_SHA512_ARM64=edd11c67120c01ca567547f5eaf018fbff6dad7f3bf09b2528b81f4e52c99aec931be3a486552578b988937ef3fabf7a097e9d9fdc91473c79503ae3cee8d7bb
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$DOTNET_SHA512_ARM64; else arch=x64 sum=$DOTNET_SHA512_X64; fi \
  && curl -fsSL -o /tmp/dotnet.tgz "https://builds.dotnet.microsoft.com/dotnet/Sdk/${DOTNET_VERSION}/dotnet-sdk-${DOTNET_VERSION}-linux-${arch}.tar.gz" \
  && echo "${sum}  /tmp/dotnet.tgz" | sha512sum -c - \
@@ -63,27 +63,27 @@ RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$DOTNET_SHA512_ARM64; else
 
 RUN apt-get update && apt-get install -y --no-install-recommends ruby ruby-bundler && rm -rf /var/lib/apt/lists/*
 
-ARG NODE_VERSION=24.22.0
-ARG NODE_SHA256_X64=cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008
-ARG NODE_SHA256_ARM64=fef00bb4d36e1c50104a9775a10359beee98f162b4104dd12472c75065c6a143
+ARG NODE_VERSION=26.15.1
+ARG NODE_SHA256_X64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
+ARG NODE_SHA256_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$NODE_SHA256_ARM64; else arch=x64 sum=$NODE_SHA256_X64; fi \
  && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
  && echo "${sum}  /tmp/node.tar.xz" | sha256sum -c - \
  && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --exclude='*.md' --exclude=LICENSE && rm /tmp/node.tar.xz
 
-RUN npm install -g @yarnpkg/cli-dist@4.18.1 pnpm@12.14.0 @modelcontextprotocol/inspector@2.11.0 \
- && pip3 install --no-cache-dir --break-system-packages --ignore-installed poetry==2.5.1 pipenv==2026.10.0
+RUN npm install -g @yarnpkg/cli-dist@4.19.0 pnpm@12.30.1 @modelcontextprotocol/inspector@2.20.0 \
+ && pip3 install --no-cache-dir --break-system-packages --ignore-installed poetry==2.5.3 pipenv==2026.14.2
 
 RUN python3 -m venv /opt/conan && /opt/conan/bin/pip install --no-cache-dir conan==2.33.0 \
  && ln -s /opt/conan/bin/conan /usr/local/bin/conan
 
-RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed huggingface_hub==2.2.0 hf_xet==1.7.0
+RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed huggingface_hub==2.8.0 hf_xet==1.8.2
 
 RUN apt-get update && apt-get install -y --no-install-recommends cargo && rm -rf /var/lib/apt/lists/*
 
-ARG HELMFILE_VERSION=1.8.2
-ARG HELMFILE_SHA256_AMD64=f179485c5bb9f8e20fbd8ea16d8807915988aba4d60131ee864fb3232452716e
-ARG HELMFILE_SHA256_ARM64=9163f0d7ad088d243d7305ba09c3465aac02dfebd658d46c62dbdaa11c224b16
+ARG HELMFILE_VERSION=1.9.0
+ARG HELMFILE_SHA256_AMD64=8508bb7791ec5e934810f41f5d4919677819723499153245d182294c103ba563
+ARG HELMFILE_SHA256_ARM64=4cc00f45bfab617804d442c157e9c1cf302ec762508316d2108e501717390aec
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$HELMFILE_SHA256_ARM64; else arch=amd64 sum=$HELMFILE_SHA256_AMD64; fi \
  && curl -fsSL -o /tmp/helmfile.tgz "https://github.com/helmfile/helmfile/releases/download/v${HELMFILE_VERSION}/helmfile_${HELMFILE_VERSION}_linux_${arch}.tar.gz" \
  && echo "${sum}  /tmp/helmfile.tgz" | sha256sum -c - \
@@ -97,9 +97,9 @@ RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$CRANE_SHA256_ARM64; else 
  && echo "${sum}  /tmp/crane.tgz" | sha256sum -c - \
  && tar -xzf /tmp/crane.tgz -C /usr/local/bin crane && rm /tmp/crane.tgz
 
-ARG UV_VERSION=0.13.1
-ARG UV_SHA256_AMD64=eadd9d27c134ab5ac1ffd4473b97a741407f3ea238288f03121fc4deddf90220
-ARG UV_SHA256_ARM64=9041c73c99fdc5892cf128140beb354eca9231d502068cc36e6cb53a8e59ad14
+ARG UV_VERSION=0.14.0
+ARG UV_SHA256_AMD64=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+ARG UV_SHA256_ARM64=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=aarch64 sum=$UV_SHA256_ARM64; else arch=x86_64 sum=$UV_SHA256_AMD64; fi \
  && curl -fsSL -o /tmp/uv.tgz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${arch}-unknown-linux-gnu.tar.gz" \
  && echo "${sum}  /tmp/uv.tgz" | sha256sum -c - \
@@ -115,9 +115,9 @@ RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$KIND_SHA256_ARM64; else a
 
 RUN apt-get update && apt-get install -y --no-install-recommends skopeo && rm -rf /var/lib/apt/lists/*
 
-ARG TOFU_VERSION=1.13.1
-ARG TOFU_SHA256_AMD64=378ada19d4bc70c43732004e8159be771b23b9a5afdf059e5f8a2b3fa2c70a69
-ARG TOFU_SHA256_ARM64=9c1ef375aa1852db0b2888aa921b640c71f8140d4682aa4fec99378a64fa7dc3
+ARG TOFU_VERSION=1.13.12
+ARG TOFU_SHA256_AMD64=febcebe26ebe2929634b30af516666aa37ca41a96d327c05282180e3f135eaa7
+ARG TOFU_SHA256_ARM64=527353c62e14b9204064511e0b41edf01891e920f4ae916bf729513ac850ddc1
 RUN if [ "$TARGETARCH" = arm64 ]; then arch=arm64 sum=$TOFU_SHA256_ARM64; else arch=amd64 sum=$TOFU_SHA256_AMD64; fi \
  && curl -fsSL -o /tmp/tofu.tgz "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${arch}.tar.gz" \
  && echo "${sum}  /tmp/tofu.tgz" | sha256sum -c - \

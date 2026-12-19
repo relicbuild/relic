@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-JF_VERSION=2.127.0
+JF_VERSION=2.138.1
 
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64)
     platform=linux-amd64
-    sha256=54974599482eb223e7559692ec670160bfe03a8f0ac006d316d1efe6135166f8 ;;
+    sha256=603a6ef1cd322ec95e10a9a5939edf64b17b7cdea1ba53b863331e43ad701975 ;;
   Linux-aarch64 | Linux-arm64)
     platform=linux-arm64
-    sha256=d6cf1d946d32e038f883c34c7399a45f4c0604095d090acf4273f259c6a2ed7a ;;
+    sha256=9171844cc1acc540c240895edb06e0f10a5f8da80e2eab203ac2427b6b259cc9 ;;
   Darwin-arm64)
     platform=mac-arm64
-    sha256=40af62a3ed27080d52945303285b58fe1454fe6be0ae2e09d116005025e664c7 ;;
+    sha256=092b3fc7c3b67abaf0630161441cf855ed240764203cd58f8cff1b152672a1cb ;;
   *) echo "jf.sh: unsupported platform $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
 
