@@ -24,7 +24,7 @@ const pages = [
   '/admin/trash',
   '/admin/system',
   '/docs',
-  '/docs/cli/overview'
+  '/docs/reference/cli'
 ]
 
 async function audit(page: Page, path: string) {

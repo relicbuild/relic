@@ -119,7 +119,6 @@ func TestKubernetesDocsNameTheMinimumHelm(t *testing.T) {
 	if !strings.Contains(strings.Join(strings.Fields(kubernetesDocs(t)), " "), want) {
 		t.Errorf("the Kubernetes page does not say %q", want)
 	}
-
 }
 
 func TestKubernetesDocsNameTheBundledServices(t *testing.T) {

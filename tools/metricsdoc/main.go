@@ -10,7 +10,7 @@ import (
 	"relic/internal/platform/telemetry"
 )
 
-const page = "web/layers/site/content/docs/3.guides/6.metrics-reference.md"
+const page = "web/layers/site/content/docs/9.reference/5.metrics.md"
 
 func main() {
 	if err := os.WriteFile(page, []byte(render()), 0o644); err != nil { //nolint:gosec // a public documentation page

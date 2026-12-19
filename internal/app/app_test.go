@@ -370,7 +370,7 @@ func TestAPINotFound(t *testing.T) {
 			http.StatusOK,
 		},
 		{
-			"/docs/installation/overview",
+			"/docs/overview/introduction",
 			http.StatusOK,
 		},
 		{

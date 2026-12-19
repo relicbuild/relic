@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const sdkPage = "../../web/layers/site/content/docs/6.sdk/2.relic-api-clients.md"
+const sdkPage = "../../web/layers/site/content/docs/9.reference/4.api.md"
 
 var goExample = regexp.MustCompile("(?s)```go\n(.*?)\n```")
 
