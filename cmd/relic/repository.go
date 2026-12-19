@@ -58,10 +58,13 @@ func repositoryCreateCmd(g *globals) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "create <name>",
-		Short: "Create a repository, or the three a package manager needs",
-		Long: "Creates three repositories: <name>-local for your own packages, <name>-remote for copies from the " +
-			"format's public registry (or --url), and <name>, the one address for both. With --local, --remote or " +
-			"--virtual it creates only that one, named <name>. The format is <name> when that is a format.\n" +
+		Short: "Create a local, remote and virtual repository, or one of them",
+		Long: "Creates three repositories:\n" +
+			"  <name>-local   a local one, for your own packages\n" +
+			"  <name>-remote  a remote one, for copies from the format's public registry, or from --url\n" +
+			"  <name>         a virtual one, which joins both behind one address\n" +
+			"With --local, --remote or --virtual it creates only that one, named <name>. The format is <name> when " +
+			"that is a format.\n" +
 			"relic apply creates repositories from YAML files, with every setting; --print writes such a file.",
 		Example: "  relic repository create npm\n" +
 			"  relic repository create team-python --format pypi\n" +
@@ -474,6 +477,7 @@ func createRepositories(
 	created := terminal.Table{
 		Headers: []string{
 			"CREATED",
+			"CLASS",
 			"WHAT IT IS FOR",
 		},
 	}
@@ -489,6 +493,7 @@ func createRepositories(
 
 		created.Rows = append(created.Rows, []string{
 			r.GetName(),
+			enumText(r.GetClass().Descriptor(), r.GetClass().Number()),
 			repositoryPurpose(r),
 		})
 	}
