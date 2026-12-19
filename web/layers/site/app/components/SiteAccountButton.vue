@@ -4,7 +4,7 @@
 
 <template>
   <UButton
-    to="/docs/installation/single-binary/quick-start"
+    to="/docs/installation/linux-server"
     icon="i-lucide-download"
     label="Install"
   />

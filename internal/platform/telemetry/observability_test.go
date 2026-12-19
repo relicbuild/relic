@@ -157,7 +157,7 @@ func TestAlertRules(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	guide, err := os.ReadFile("../../../web/layers/site/content/docs/3.guides/5.monitoring.md")
+	guide, err := os.ReadFile("../../../web/layers/site/content/docs/7.guides/2.monitoring.md")
 	if err != nil {
 		t.Fatal(err)
 	}

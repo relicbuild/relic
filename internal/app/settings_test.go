@@ -14,7 +14,7 @@ import (
 func TestSettingNamesAreTheDocumentedOnes(t *testing.T) {
 	t.Parallel()
 
-	reference, err := os.ReadFile("../../web/layers/site/content/docs/2.installation/6.configuration.md")
+	reference, err := os.ReadFile("../../web/layers/site/content/docs/9.reference/1.settings.md")
 	if err != nil {
 		t.Fatal(err)
 	}
