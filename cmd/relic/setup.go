@@ -34,8 +34,9 @@ type setupEnv struct {
 	host     string
 	user     string
 	token    string
-	// contextToken reports whether token is the saved context's own, which only the CLI holds.
-	contextToken         bool
+	// issueToken reports whether the client gets a token of its own: token is the saved context's, or there is
+	// none because the server's settings file signs in.
+	issueToken           bool
 	certificateAuthority string
 	authorityFile        string
 	// bundle holds the system's certificates and certificateAuthority, for clients whose own setting replaces the system's.
@@ -1245,7 +1246,7 @@ func packageSetupCmd(g *globals) *cobra.Command {
 		Short: "Configure a package manager client for a repository",
 		Long: "Prints the configuration a client needs to use a repository with a token (shown as <token> " +
 			"unless --show-token), or with --write writes it: user files under --home, system files under " +
-			"--root, and runs the client's own login commands. Signed in with a context, the client gets a " +
+			"--root, and runs the client's own login commands. Signed in with a context, or on the server's own machine, the client gets a " +
 			"token of its own (described as relic package setup <client> <repository>), so signing in again " +
 			"or signing out leaves it working; --token or RELIC_TOKEN is given to the client as it is. " +
 			"Files are written 0600 when they hold the " +
@@ -1292,7 +1293,7 @@ func packageSetupCmd(g *globals) *cobra.Command {
 			switch {
 			case !write && !showToken:
 				e.token = tokenPlaceholder
-			case e.contextToken:
+			case e.issueToken:
 				e.token, err = clientToken(cmd, c, args[0], args[1], expiresDays)
 				if err != nil {
 					return err
@@ -1404,7 +1405,7 @@ func setupEnvFor(cmd *cobra.Command, g *globals, c *client, client setupClient, 
 		return setupEnv{}, err
 	}
 
-	if target.token == "" {
+	if target.token == "" && target.password == "" {
 		return setupEnv{}, fmt.Errorf(
 			"setup: no token to give the client: sign in with relic auth login %s --user %s",
 			target.url,
@@ -1426,7 +1427,7 @@ func setupEnvFor(cmd *cobra.Command, g *globals, c *client, client setupClient, 
 		host:                 u.Host,
 		user:                 me.GetPrincipal().GetUsername(),
 		token:                target.token,
-		contextToken:         target.contextToken,
+		issueToken:           target.contextToken || target.password != "",
 		class:                r.GetRepository().GetClass(),
 		depth:                r.GetRepository().GetMetadataDepth(),
 		certificateAuthority: target.certificateAuthority,

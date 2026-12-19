@@ -31,7 +31,8 @@ func applyCmd(g *globals) *cobra.Command {
 		Use:   "apply -f <file>...",
 		Short: "Create or update the resources in YAML files",
 		Long: "Creates each relic.build/v1 resource that does not exist and updates the ones that differ, in file order.\n" +
-			"A resource's spec owns the top-level fields it names; fields it leaves out keep their current values.\n" +
+			"Only the settings a file names change, also inside blocks such as remote; the ones it leaves out stay.\n" +
+			"To turn a setting off, write its off value (false, 0, \"\" or []). A list becomes exactly the one in the file.\n" +
 			"Write-only fields (passwords) are not compared: change one with --force.",
 		Example: "  relic apply -f repositories.yaml -f access.yaml\n  relic get repository libs -o yaml | relic apply -f -",
 		Args:    cobra.NoArgs,

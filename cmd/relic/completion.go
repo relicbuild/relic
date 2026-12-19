@@ -76,7 +76,7 @@ func argumentCompletions() []argumentCompletion {
 	webhooks := resourceNames("webhook")
 	cleanupPolicies := resourceNames("cleanuppolicy")
 
-	completions := make([]argumentCompletion, 0, 22)
+	completions := make([]argumentCompletion, 0, 25)
 	completions = append(completions, []argumentCompletion{
 		{
 			path:     "registry list",
@@ -129,6 +129,18 @@ func argumentCompletions() []argumentCompletion {
 			names:    webhooks,
 		},
 	}...)
+
+	for _, verb := range []string{
+		"get",
+		"update",
+		"delete",
+	} {
+		completions = append(completions, argumentCompletion{
+			path:     "repository " + verb,
+			position: 0,
+			names:    repositories,
+		})
+	}
 
 	for _, verb := range []string{
 		"get",

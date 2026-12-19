@@ -21,7 +21,17 @@ type document struct {
 	kind  *kind
 	name  string
 	msg   proto.Message
-	owned map[string]bool
+	owned ownedFields
+}
+
+// ownedFields are the fields a document's spec names, by JSON name. A message field maps to the fields
+// named inside it; every other field, lists and maps included, maps to nil and is owned whole.
+type ownedFields map[string]ownedFields
+
+func (o ownedFields) has(f protoreflect.FieldDescriptor) bool {
+	_, ok := o[f.JSONName()]
+
+	return ok
 }
 
 func (d document) String() string { return strings.ToLower(d.kind.name) + "/" + d.name }
@@ -314,10 +324,19 @@ func decode(y resourceYAML) (document, error) {
 		return document{}, fmt.Errorf("spec of %s %s: %w", y.Kind, y.Metadata.Name, err)
 	}
 
-	owned := map[string]bool{}
+	return document{
+		kind:  k,
+		name:  y.Metadata.Name,
+		msg:   m,
+		owned: namedFields(spec, m.ProtoReflect().Descriptor()),
+	}, nil
+}
 
-	fields := m.ProtoReflect().Descriptor().Fields()
-	for key := range spec {
+func namedFields(spec map[string]any, message protoreflect.MessageDescriptor) ownedFields {
+	owned := ownedFields{}
+
+	fields := message.Fields()
+	for key, value := range spec {
 		f := fields.ByJSONName(key)
 		if f == nil {
 			f = fields.ByName(protoreflect.Name(key))
@@ -327,21 +346,26 @@ func decode(y resourceYAML) (document, error) {
 			continue
 		}
 
-		owned[f.JSONName()] = true
-
 		if o := f.ContainingOneof(); o != nil && !o.IsSynthetic() {
 			for i := range o.Fields().Len() {
-				owned[o.Fields().Get(i).JSONName()] = true
+				owned[o.Fields().Get(i).JSONName()] = nil
 			}
+		}
+
+		owned[f.JSONName()] = nil
+
+		if nested, ok := value.(map[string]any); ok && hasNamedFields(f) {
+			owned[f.JSONName()] = namedFields(nested, f.Message())
 		}
 	}
 
-	return document{
-		kind:  k,
-		name:  y.Metadata.Name,
-		msg:   m,
-		owned: owned,
-	}, nil
+	return owned
+}
+
+// hasNamedFields reports whether f holds one message whose JSON form is an object of its fields.
+func hasNamedFields(f protoreflect.FieldDescriptor) bool {
+	return f.Message() != nil && !f.IsList() && !f.IsMap() &&
+		f.Message().FullName().Parent() != "google.protobuf"
 }
 
 func jsonName(m proto.Message, field string) string {
@@ -353,28 +377,37 @@ func nameOf(m proto.Message, field string) string {
 	return r.Get(r.Descriptor().Fields().ByName(protoreflect.Name(field))).String()
 }
 
-func restrict(m proto.Message, owned map[string]bool, k *kind) proto.Message {
+func restrict(m proto.Message, owned ownedFields, k *kind) proto.Message {
 	c := proto.Clone(m)
 	r := c.ProtoReflect()
 
-	fields := r.Descriptor().Fields()
-	for i := range fields.Len() {
-		if f := fields.Get(i); !owned[f.JSONName()] {
-			r.Clear(f)
-		}
-	}
+	clearUnowned(r, owned)
 
 	for _, p := range k.ignored {
 		clearPath(r, strings.Split(p, "."))
 	}
 
 	for _, name := range k.sets {
-		if f := fields.ByJSONName(name); f != nil && f.IsList() && r.Has(f) {
+		if f := r.Descriptor().Fields().ByJSONName(name); f != nil && f.IsList() && r.Has(f) {
 			r.Set(f, sortedSet(r, f))
 		}
 	}
 
 	return c
+}
+
+func clearUnowned(r protoreflect.Message, owned ownedFields) {
+	fields := r.Descriptor().Fields()
+	for i := range fields.Len() {
+		f := fields.Get(i)
+
+		switch {
+		case !owned.has(f):
+			r.Clear(f)
+		case owned[f.JSONName()] != nil && r.Has(f):
+			clearUnowned(r.Mutable(f).Message(), owned[f.JSONName()])
+		}
+	}
 }
 
 func sortedSet(r protoreflect.Message, f protoreflect.FieldDescriptor) protoreflect.Value {
@@ -408,23 +441,26 @@ func clearPath(r protoreflect.Message, path []string) {
 
 func merged(live proto.Message, d document) proto.Message {
 	out := proto.Clone(live)
-	r, want := out.ProtoReflect(), d.msg.ProtoReflect()
+	setOwned(out.ProtoReflect(), d.msg.ProtoReflect(), d.owned)
 
+	return out
+}
+
+func setOwned(r, want protoreflect.Message, owned ownedFields) {
 	fields := r.Descriptor().Fields()
 	for i := range fields.Len() {
 		f := fields.Get(i)
-		if !d.owned[f.JSONName()] {
-			continue
-		}
 
-		r.Clear(f)
-
-		if want.Has(f) {
+		switch {
+		case !owned.has(f):
+		case owned[f.JSONName()] != nil:
+			setOwned(r.Mutable(f).Message(), want.Get(f).Message(), owned[f.JSONName()])
+		case want.Has(f):
 			r.Set(f, want.Get(f))
+		default:
+			r.Clear(f)
 		}
 	}
-
-	return out
 }
 
 func toYAML(k *kind, m proto.Message) ([]byte, error) {
