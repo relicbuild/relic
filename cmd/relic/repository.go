@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -578,30 +577,12 @@ func confirmDeletion(cmd *cobra.Command, doomed []*relicv1.Repository) (bool, er
 		return false, err
 	}
 
-	_, _ = fmt.Fprint(out, "\nThe files are deleted for good; they do not go to the trash. Delete? [y/N] ")
-
-	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-	if err != nil && (!errors.Is(err, io.EOF) || line == "") {
-		return false, errors.New("no answer on stdin; pass --yes")
-	}
-
-	answer := strings.ToLower(strings.TrimSpace(line))
-	if answer != "y" && answer != "yes" {
-		_, _ = fmt.Fprintln(out, "Nothing was deleted.")
-
-		return false, nil
-	}
-
-	return true, nil
+	return confirmed(cmd, "\nThe files are deleted for good; they do not go to the trash. Delete? [y/N] ")
 }
 
 func printRepositories(w io.Writer, repositories []*relicv1.Repository, output string, list bool) error {
-	if !slices.Contains([]string{
-		"text",
-		"json",
-		"yaml",
-	}, output) {
-		return fmt.Errorf("unknown output %q: use text, json or yaml", output)
+	if err := checkOutput(output); err != nil {
+		return err
 	}
 
 	k, err := kindNamed("repository")
@@ -618,58 +599,34 @@ func printRepositories(w io.Writer, repositories []*relicv1.Repository, output s
 }
 
 func repositoryDetails(r *relicv1.Repository) terminal.Table {
-	table := terminal.Table{
-		Headers: []string{
-			"SETTING",
-			"VALUE",
-		},
-	}
+	table := newSettingsTable()
 
-	add := func(name, value string) {
-		if value != "" {
-			table.Rows = append(table.Rows, []string{
-				name,
-				tableCell(value),
-			})
-		}
-	}
-	flag := func(name string, on bool) {
-		if on {
-			add(name, "yes")
-		}
-	}
-	size := func(name string, bytes int64) {
-		if bytes > 0 {
-			add(name, units.BytesSize(float64(bytes)))
-		}
-	}
-
-	add("name", r.GetName())
-	add("class", enumText(r.GetClass().Descriptor(), r.GetClass().Number()))
-	add("format", formatName(r.GetFormat()))
-	add("project", r.GetProject())
-	add("description", r.GetDescription())
-	add("url", r.GetRemote().GetUrl())
-	add("username", r.GetRemote().GetUsername())
-	flag("offline", r.GetRemote().GetOffline())
+	table.text("name", r.GetName())
+	table.text("class", enumText(r.GetClass().Descriptor(), r.GetClass().Number()))
+	table.text("format", formatName(r.GetFormat()))
+	table.text("project", r.GetProject())
+	table.text("description", r.GetDescription())
+	table.text("url", r.GetRemote().GetUrl())
+	table.text("username", r.GetRemote().GetUsername())
+	table.flag("offline", r.GetRemote().GetOffline())
 
 	if days := r.GetRemote().GetCooldownDays(); days > 0 {
-		add("cooldown days", fmt.Sprint(days))
+		table.text("cooldown days", fmt.Sprint(days))
 	}
 
-	flag("quarantine", r.GetRemote().GetQuarantine())
-	add("members", strings.Join(r.GetVirtual().GetMembers(), ", "))
-	add("deploy to", r.GetVirtual().GetDeployTo())
-	add("local only", strings.Join(r.GetVirtual().GetLocalOnlyPatterns(), ", "))
-	flag("immutable", r.GetImmutable())
-	size("max upload size", r.GetMaxUploadSize())
-	size("max storage", r.GetMaxStorage())
+	table.flag("quarantine", r.GetRemote().GetQuarantine())
+	table.text("members", strings.Join(r.GetVirtual().GetMembers(), ", "))
+	table.text("deploy to", r.GetVirtual().GetDeployTo())
+	table.text("local only", strings.Join(r.GetVirtual().GetLocalOnlyPatterns(), ", "))
+	table.flag("immutable", r.GetImmutable())
+	table.size("max upload size", r.GetMaxUploadSize())
+	table.size("max storage", r.GetMaxStorage())
 
 	if r.GetClass() != classVirtual {
-		add("used", units.BytesSize(float64(r.GetUsedBytes())))
+		table.text("used", units.BytesSize(float64(r.GetUsedBytes())))
 	}
 
-	return table
+	return table.Table
 }
 
 // repositorySettings are the settings create and update take as flags; relic apply takes them all.

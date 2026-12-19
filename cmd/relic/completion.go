@@ -76,7 +76,7 @@ func argumentCompletions() []argumentCompletion {
 	webhooks := resourceNames("webhook")
 	cleanupPolicies := resourceNames("cleanuppolicy")
 
-	completions := make([]argumentCompletion, 0, 25)
+	completions := make([]argumentCompletion, 0, 44)
 	completions = append(completions, []argumentCompletion{
 		{
 			path:     "registry list",
@@ -130,15 +130,39 @@ func argumentCompletions() []argumentCompletion {
 		},
 	}...)
 
-	for _, verb := range []string{
-		"get",
-		"update",
-		"delete",
+	for _, alias := range []string{
+		"repository",
+		"user",
+		"group",
+		"permission",
+		"project",
+	} {
+		for _, verb := range []string{
+			"get",
+			"update",
+			"delete",
+		} {
+			completions = append(completions, argumentCompletion{
+				path:     alias + " " + verb,
+				position: 0,
+				names:    resourceNames(alias),
+			})
+		}
+	}
+
+	for path, alias := range map[string]string{
+		"user password":         "user",
+		"group member-add":      "group",
+		"group member-remove":   "group",
+		"permission grant":      "permission",
+		"permission revoke":     "permission",
+		"project member-add":    "project",
+		"project member-remove": "project",
 	} {
 		completions = append(completions, argumentCompletion{
-			path:     "repository " + verb,
+			path:     path,
 			position: 0,
-			names:    repositories,
+			names:    resourceNames(alias),
 		})
 	}
 
@@ -180,6 +204,18 @@ func flagCompletions() []flagCompletion {
 		{
 			flag:  "repository",
 			names: resourceNames("repository"),
+		},
+		{
+			flag:  "repositories",
+			names: resourceNames("repository"),
+		},
+		{
+			flag:  "users",
+			names: resourceNames("user"),
+		},
+		{
+			flag:  "groups",
+			names: resourceNames("group"),
 		},
 		{
 			flag:  "watch",

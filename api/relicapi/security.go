@@ -95,6 +95,10 @@ func (s *securityServer) PutUser(
 	switch {
 	case err == nil:
 		u.Extensions = old.Extensions
+
+		if u.Groups == nil {
+			u.Groups = []string{}
+		}
 	case !errors.Is(err, security.ErrNotFound):
 		return nil, fmt.Errorf("read the stored user: %w", err)
 	}

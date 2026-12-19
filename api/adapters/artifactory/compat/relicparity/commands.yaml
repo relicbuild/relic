@@ -31,23 +31,23 @@ commands:
   rt repo-delete:
     relic: repository delete
   rt user-create:
-    relic: apply
+    relic: user create
   rt users-create:
-    relic: apply
+    relic: user create
   rt users-delete:
-    relic: delete
+    relic: user delete
   rt group-create:
-    relic: apply
+    relic: group create
   rt group-add-users:
-    relic: apply
+    relic: group member-add
   rt group-delete:
-    relic: delete
+    relic: group delete
   rt permission-target-create:
-    relic: apply
+    relic: permission create
   rt permission-target-update:
-    relic: apply
+    relic: permission update
   rt permission-target-delete:
-    relic: delete
+    relic: permission delete
   rt replication-create:
     relic: apply
   rt replication-delete:
