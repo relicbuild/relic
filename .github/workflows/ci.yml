@@ -58,6 +58,16 @@ jobs:
       - run: go mod tidy -diff
       - run: cd api/adapters/artifactory/relic-indexer && go mod tidy -diff
       - run: cd api/adapters/artifactory/compat/sdk && go mod tidy -diff
+      - name: the indexer for every platform, and its licenses
+        run: |
+          for platform in linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            echo "$platform"
+            (cd api/adapters/artifactory/relic-indexer &&
+              CGO_ENABLED=0 GOOS=${platform%/*} GOARCH=${platform#*/} go build -trimpath -ldflags="-s -w" -o /dev/null .)
+          done
+          go run ./tools/thirdpartynotices -output "$RUNNER_TEMP/notices" \
+            -platforms linux/amd64,linux/arm64,darwin/amd64,darwin/arm64,windows/amd64 \
+            ./cmd/relic ./api/adapters/artifactory/relic-indexer
       - name: unfold
         env:
           BASE: ${{ inputs.base }}
@@ -167,14 +177,67 @@ jobs:
           promtool check rules relic-rules.yaml
           promtool test rules relic-rules.test.yaml
 
+  # The package managers the scenarios drive. The image is kept in the registry,
+  # tagged with a hash of its sources, and built only when that tag is missing:
+  # a new branch cannot read another branch's Actions cache.
+  client-image:
+    name: e2e:client-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+          SOURCES: ${{ hashFiles('test/e2e/client/**') }}
+        run: |
+          name="ghcr.io/${REPOSITORY,,}-e2e-client:$SOURCES"
+          echo "name=$name" >>"$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$name" >/dev/null 2>&1; then
+            echo "built=true" >>"$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.image.outputs.built != 'true'
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.image.outputs.built != 'true'
+        with:
+          context: .
+          file: test/e2e/client/Dockerfile
+          tags: ${{ steps.image.outputs.name }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          push: true
+
   e2e:
-    name: e2e:${{ matrix.tier }}
+    name: ${{ matrix.name }}
+    needs: [client-image, image-build]
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
-        tier: [core, platform]
+        include:
+          - name: e2e:core-scenarios
+            tier: core
+            suites: scenarios
+          - name: e2e:core-ui
+            tier: core
+            suites: ui
+          - name: e2e:platform
+            tier: platform
+            suites: scenarios
     steps:
       - name: docker on the larger disk
         run: |
@@ -189,40 +252,56 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: matrix.tier == 'core'
+        if: matrix.suites == 'ui'
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@v7
-        if: matrix.tier == 'core'
+        if: matrix.suites == 'ui'
         with:
           node-version: 26
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-        if: matrix.tier == 'core'
+        if: matrix.suites == 'ui'
         working-directory: web
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # The client image changes only with its Dockerfile: from the cache.
-      # The server image is built by the tests, while their daemons start.
-      - name: client image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          context: .
-          file: test/e2e/client/Dockerfile
-          tags: relic-e2e-client:ci
-          load: true
-          cache-from: type=gha,scope=e2e-client
-          cache-to: type=gha,scope=e2e-client,mode=max
-      - run: go test -tags e2e -count=1 -v -timeout 80m ./test/e2e -run TestStack -tier ${{ matrix.tier }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: server-image
+          path: ${{ runner.temp }}/server-image
+      - name: load the images
         env:
-          RELIC_E2E_CLIENT_IMAGE: relic-e2e-client:ci
+          CLIENT_IMAGE: ${{ needs.client-image.outputs.image }}
+        run: |
+          docker pull -q "$CLIENT_IMAGE" &
+          docker load -i "$RUNNER_TEMP/server-image/image.tar"
+          wait $!
+          rm "$RUNNER_TEMP/server-image/image.tar"
+      - run: go test -tags e2e -count=1 -v -timeout 80m ./test/e2e -run TestStack -tier ${{ matrix.tier }} -suites ${{ matrix.suites }}
+        env:
+          RELIC_E2E_SERVER_IMAGE: relic:ci
+          RELIC_E2E_CLIENT_IMAGE: ${{ needs.client-image.outputs.image }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: e2e-results-${{ matrix.tier }}
+          name: e2e-results-${{ matrix.tier }}-${{ matrix.suites }}
           path: |
             test/e2e/results/
             web/e2e/results/
+
+  # The check main requires: both halves of the core tier passed.
+  e2e-core:
+    name: e2e:core
+    needs: e2e
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.e2e.result }}
 
   e2e-k8s:
     name: e2e:k8s
@@ -249,6 +328,8 @@ jobs:
           name: e2e-results-k8s
           path: test/e2e/results/
 
+  # The server image the e2e jobs test, with the indexer for their own platform
+  # only; go:vet builds it for the others.
   image-build:
     name: image:build
     runs-on: ubuntu-latest
@@ -259,6 +340,12 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          tags: relic:${{ github.sha }}
-          cache-from: type=gha,scope=server
-          cache-to: type=gha,scope=server,mode=max
+          build-args: INDEXER_PLATFORMS=linux/amd64
+          tags: relic:ci
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-image
+          path: ${{ runner.temp }}/image.tar
+          compression-level: 0
+          retention-days: 1
