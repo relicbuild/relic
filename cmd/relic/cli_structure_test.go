@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
 )
 
 func runRelic(t *testing.T, env map[string]string, args ...string) (string, error) {
@@ -29,6 +30,48 @@ func runRelic(t *testing.T, env map[string]string, args ...string) (string, erro
 	err := root.Execute()
 
 	return out.String(), err
+}
+
+// The adapter's parity list names the relic command for each client command
+// it supports.
+func TestParityListNamesExistingCommands(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("../../api/adapters/artifactory/compat/relicparity/commands.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var file struct {
+		Commands map[string]struct {
+			Relic string `yaml:"relic"`
+		} `yaml:"commands"`
+	}
+	if err := yaml.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+
+	root := newRootCmd(func(string) string {
+		return ""
+	})
+	named := 0
+
+	for client, e := range file.Commands {
+		if e.Relic == "" {
+			continue
+		}
+
+		named++
+
+		found, _, err := root.Find(strings.Fields(e.Relic))
+		if err != nil || found.CommandPath() != "relic "+e.Relic {
+			t.Errorf("%s names relic %s, which does not exist", client, e.Relic)
+		}
+	}
+
+	if named < 50 {
+		t.Fatalf("read %d relic commands from commands.yaml; its layout changed", named)
+	}
 }
 
 func TestExamplesNameExistingCommands(t *testing.T) {
