@@ -3,6 +3,7 @@ package e2e
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -156,6 +157,33 @@ func TestScenariosRunTheImagesTheyDeclare(t *testing.T) {
 
 	if declared == 0 {
 		t.Error("no scenario declares an image")
+	}
+}
+
+func TestCIRunsTheScenariosItLeavesOut(t *testing.T) {
+	t.Parallel()
+
+	workflow, err := os.ReadFile("../../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lists := func(flag string) []string {
+		matches := regexp.MustCompile(flag+` '([^']+)'`).FindAllStringSubmatch(string(workflow), -1)
+		out := make([]string, 0, len(matches))
+
+		for _, m := range matches {
+			out = append(out, m[1])
+		}
+
+		slices.Sort(out)
+
+		return out
+	}
+
+	run, left := lists("-scenarios"), lists("-without")
+	if len(left) == 0 || !slices.Equal(run, left) {
+		t.Errorf("CI runs %q on their own and leaves out %q", run, left)
 	}
 }
 

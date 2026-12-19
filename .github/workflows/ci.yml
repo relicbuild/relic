@@ -235,10 +235,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: e2e:core-package-builds
+            tier: core
+            part: package-builds
+            arguments: -suites scenarios -scenarios 'gradle mvnw native-maven native-nuget native-package-setup native-pypi native-ruby nuget'
           - name: e2e:core-scenarios
             tier: core
             part: scenarios
-            arguments: -suites scenarios
+            arguments: -suites scenarios -without 'gradle mvnw native-maven native-nuget native-package-setup native-pypi native-ruby nuget'
           - name: e2e:core-ui
             tier: core
             part: ui
