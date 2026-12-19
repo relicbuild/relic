@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -37,13 +38,15 @@ type setupEnv struct {
 	contextToken         bool
 	certificateAuthority string
 	authorityFile        string
-	home, root           string
-	goos                 string
-	getenv               func(string) string
-	class                relicv1.RepositoryClass
-	depth                int32
-	signingKeys          []signingKey
-	flags                map[string]string
+	// bundle holds the system's certificates and certificateAuthority, for clients whose own setting replaces the system's.
+	bundle, bundleFile string
+	home, root         string
+	goos               string
+	getenv             func(string) string
+	class              relicv1.RepositoryClass
+	depth              int32
+	signingKeys        []signingKey
+	flags              map[string]string
 }
 
 type signingKey struct {
@@ -58,6 +61,8 @@ type setupStep struct {
 	block     bool
 	soleBlock bool
 	mode      fs.FileMode
+	// summary, when set, is printed instead of content.
+	summary string
 	// command runs with stdin, env added to its environment, and argumentFile
 	// passed as a private @file of one argument per line.
 	command      []string
@@ -79,6 +84,7 @@ type setupClient struct {
 	notes      func(e setupEnv) string
 	trust      func(e setupEnv) string
 	system     bool
+	readsNpmrc bool
 }
 
 func withUserinfo(u, user, token string) (string, error) {
@@ -139,10 +145,11 @@ func withoutScheme(u string) string {
 func npmSteps(e setupEnv) ([]setupStep, error) {
 	return []setupStep{
 		{
-			file:    ".npmrc",
-			block:   true,
-			mode:    0o600,
-			content: "registry=" + e.url + "\n" + withoutScheme(e.url) + ":_authToken=" + e.token + "\n",
+			file:  ".npmrc",
+			block: true,
+			mode:  0o600,
+			content: "registry=" + e.url + "\n" + withoutScheme(e.url) + ":_authToken=" + e.token + "\n" +
+				optionalLine("cafile=", e.bundleFile),
 		},
 	}, nil
 }
@@ -153,18 +160,20 @@ var setupClients = map[string]setupClient{
 		formats: []relicv1.Format{
 			relicv1.Format_FORMAT_NPM,
 		},
-		short: "~/.npmrc: the registry and a token for it",
-		steps: npmSteps,
-		trust: nodeTrust,
+		short:      "~/.npmrc: the registry and a token for it",
+		steps:      npmSteps,
+		trust:      nodeTrust,
+		readsNpmrc: true,
 	},
 	"pnpm": {
 		packageURL: "pkg:npm/lodash@4.17.21",
 		formats: []relicv1.Format{
 			relicv1.Format_FORMAT_NPM,
 		},
-		short: "~/.npmrc, which pnpm reads",
-		steps: npmSteps,
-		trust: nodeTrust,
+		short:      "~/.npmrc, which pnpm reads",
+		steps:      npmSteps,
+		trust:      nodeTrust,
+		readsNpmrc: true,
 	},
 	"yarn": {
 		packageURL: "pkg:npm/lodash@4.17.21",
@@ -176,15 +185,19 @@ var setupClients = map[string]setupClient{
 			steps, _ := npmSteps(e)
 			steps[0].content += withoutScheme(e.url) + ":always-auth=true\n"
 
+			settings := "npmRegistryServer: \"" + e.url + "\"\nnpmAlwaysAuth: true\nnpmAuthToken: \"" + e.token + "\"\n"
+			settings += yarnNetworkSettings(e)
+
 			return append(steps, setupStep{
 				file:      ".yarnrc.yml",
 				block:     true,
 				soleBlock: true,
 				mode:      0o600,
-				content:   "npmRegistryServer: \"" + e.url + "\"\nnpmAlwaysAuth: true\nnpmAuthToken: \"" + e.token + "\"\n",
+				content:   settings,
 			}), nil
 		},
-		trust: nodeTrust,
+		trust:      nodeTrust,
+		readsNpmrc: true,
 	},
 	"maven": {
 		packageURL: "pkg:maven/org.apache.commons/commons-lang3@3.14.0",
@@ -849,7 +862,24 @@ var setupClients = map[string]setupClient{
 	},
 }
 
+func yarnNetworkSettings(e setupEnv) string {
+	if e.authorityFile == "" {
+		return ""
+	}
+
+	host := e.host
+	if name, _, err := net.SplitHostPort(e.host); err == nil {
+		host = name
+	}
+
+	return fmt.Sprintf("networkSettings:\n  %q:\n    httpsCaFilePath: %q\n", host, e.authorityFile)
+}
+
 func nodeTrust(e setupEnv) string {
+	if e.bundleFile != "" {
+		return ""
+	}
+
 	return "export NODE_EXTRA_CA_CERTS=" + e.authorityFile
 }
 
@@ -909,7 +939,61 @@ func withAuthority(e setupEnv, client setupClient) setupEnv {
 		e.authorityFile = stepPath(e, client, authorityFileName(e, client))
 	}
 
+	if e.authorityFile == "" || !client.readsNpmrc || npmrcSetsAuthority(e) {
+		return e
+	}
+
+	if certificates := systemCertificateBundle(e.root); certificates != "" {
+		e.bundle = strings.TrimSuffix(certificates, "\n") + "\n" + e.certificateAuthority
+		e.bundleFile = stepPath(e, client, bundleFileName(e, client))
+	}
+
 	return e
+}
+
+func bundleFileName(e setupEnv, client setupClient) string {
+	return strings.TrimSuffix(authorityFileName(e, client), ".crt") + ".bundle.crt"
+}
+
+var npmrcAuthority = regexp.MustCompile(`(?m)^\s*ca(?:file|\[\])?\s*=\s*(.*?)\s*$`)
+
+// npmrcSetsAuthority reports whether ~/.npmrc trusts an authority of its own
+// outside the block of e.repo; npm reads one cafile only.
+func npmrcSetsAuthority(e setupEnv) bool {
+	b, err := os.ReadFile(filepath.Join(e.home, ".npmrc"))
+	if err != nil {
+		return false
+	}
+
+	outside, err := withoutBlock(string(b), e.repo)
+	if err != nil {
+		return true
+	}
+
+	own := stepPath(e, setupClient{}, bundleFileName(e, setupClient{}))
+
+	return slices.ContainsFunc(npmrcAuthority.FindAllStringSubmatch(outside, -1), func(match []string) bool {
+		return match[1] != own
+	})
+}
+
+// systemCertificateBundle is the PEM file of trusted certificates the system
+// under root keeps, or empty when it keeps none, as on Windows.
+func systemCertificateBundle(root string) string {
+	for _, file := range []string{
+		"etc/ssl/certs/ca-certificates.crt",
+		"etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+		"etc/pki/tls/certs/ca-bundle.crt",
+		"etc/ssl/ca-bundle.pem",
+		"etc/ssl/cert.pem",
+	} {
+		//nolint:gosec // G304: a fixed list of paths under the root the user chose
+		if b, err := os.ReadFile(filepath.Join(root, file)); err == nil && len(b) > 0 {
+			return string(b)
+		}
+	}
+
+	return ""
 }
 
 func clientSteps(e setupEnv, client setupClient) ([]setupStep, error) {
@@ -918,9 +1002,21 @@ func clientSteps(e setupEnv, client setupClient) ([]setupStep, error) {
 		return steps, err
 	}
 
-	return append([]setupStep{
+	authority := []setupStep{
 		authorityStep(e, client),
-	}, steps...), nil
+	}
+
+	if e.bundleFile != "" {
+		authority = append(authority, setupStep{
+			file:    bundleFileName(e, client),
+			mode:    0o644,
+			content: e.bundle,
+			summary: "the system's certificates and the server's authority",
+			owned:   true,
+		})
+	}
+
+	return append(authority, steps...), nil
 }
 
 func trustNote(e setupEnv, client setupClient) string {
@@ -928,7 +1024,12 @@ func trustNote(e setupEnv, client setupClient) string {
 		return ""
 	}
 
-	return "The server's certificate authority is in " + e.authorityFile + ".\n" + client.trust(e)
+	trust := client.trust(e)
+	if trust == "" {
+		return ""
+	}
+
+	return "The server's certificate authority is in " + e.authorityFile + ".\n" + trust
 }
 
 // homeEnvironment is e.getenv when e.home is the user's own home, and
@@ -1509,6 +1610,12 @@ func printSetupStep(w io.Writer, e setupEnv, client setupClient, s setupStep) {
 		}
 
 		_, _ = fmt.Fprintf(w, "$ %s\n", cmdline)
+
+		return
+	}
+
+	if s.summary != "" {
+		_, _ = fmt.Fprintf(w, "# %s: %s\n", stepPath(e, client, s.file), s.summary)
 
 		return
 	}

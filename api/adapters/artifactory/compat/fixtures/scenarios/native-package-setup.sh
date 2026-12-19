@@ -5,8 +5,8 @@
 # (--ca-file). go, set up from an address with a port, reads its .netrc
 # machine host:port; pip, twine and Poetry trust the authority from their
 # own configuration, with the system's trust store left out; npm trusts it
-# with the printed NODE_EXTRA_CA_CERTS; Poetry, for a repository named
-# pypi, keeps its credentials off Poetry's PyPI name.
+# from the cafile in ~/.npmrc, which keeps the system's certificates; Poetry,
+# for a repository named pypi, keeps its credentials off Poetry's PyPI name.
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_TLS_URL:-}" || -z "${SCENARIO_USER:-}" || ! -f "${TLS_CA:-}" ]] ||
   ! command -v relic >/dev/null || ! command -v go >/dev/null || ! command -v npm >/dev/null ||
@@ -99,22 +99,22 @@ python3 -m venv venv
 without_system_trust venv/bin/pip download -q --no-deps --no-cache-dir -d dl relic-setup-demo==0.2.0
 ls dl | grep -q 'relic_setup_demo-0.2.0'
 
-step "npm: without the printed NODE_EXTRA_CA_CERTS npm refuses the authority; with it, publish and install work"
-relic package setup npm "$NPM" --write | tee npm-setup.txt
-ca_export=$(grep -o 'export NODE_EXTRA_CA_CERTS=[^ ]*' npm-setup.txt)
+step "npm: refuses the authority before setup; setup writes cafile to ~/.npmrc, publish and install trust it, and npmjs.org still works"
+if npm ping --registry="$SCENARIO_TLS_URL/npm/$NPM/" --fetch-retries=0 >npm-untrusted.txt 2>&1; then
+  echo "npm trusted the authority before setup" >&2
+  exit 1
+fi
+grep -Eq 'SELF_SIGNED|UNABLE_TO|unable to (get|verify)' npm-untrusted.txt
+relic package setup npm "$NPM" --write
+grep -q '^cafile=' "$HOME/.npmrc"
 mkdir npmpkg && cd npmpkg
 printf '{"name":"relic-setup-demo","version":"1.0.0","main":"index.js"}\n' >package.json
 printf 'module.exports = "hello from setup";\n' >index.js
-if npm publish --fetch-retries=0 >../npm-untrusted.txt 2>&1; then
-  echo "npm trusted the authority without NODE_EXTRA_CA_CERTS" >&2
-  exit 1
-fi
-grep -Eq 'SELF_SIGNED|UNABLE_TO|unable to (get|verify)' ../npm-untrusted.txt
-eval "$ca_export"
 npm publish
 cd ..
 mkdir npmapp && cd npmapp
 npm init -y >/dev/null
 npm install relic-setup-demo@1.0.0
 [[ "$(node -p 'require("relic-setup-demo")')" == "hello from setup" ]]
+[[ "$(npm view is-number@7.0.0 version --registry=https://registry.npmjs.org/)" == "7.0.0" ]]
 cd ..
