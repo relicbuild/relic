@@ -87,6 +87,26 @@ func TestRepositoryCommands(t *testing.T) {
 
 	holds(succeeds(succeeds("", "repository", "get", "npm", "-o", "yaml"), "apply", "-f", "-"), "unchanged")
 
+	document := func(name, spec string) string {
+		return "apiVersion: relic.build/v1\nkind: Repository\nmetadata: {name: " + name + "}\nspec: " + spec + "\n"
+	}
+	onlyURL := document("npm-remote", `{class: remote, format: npm, remote: {url: "https://registry.npmjs.org"}}`)
+
+	if out := succeeds(onlyURL, "diff", "-f", "-"); out != "" {
+		t.Errorf("a file without the cooldown differs:\n%s", out)
+	}
+
+	holds(succeeds(onlyURL, "apply", "-f", "-"), "unchanged")
+	holds(succeeds("", "repository", "get", "npm-remote"), "cooldown days", "bot")
+	holds(succeeds(document("npm", "{virtual: {members: [npm-local]}}"), "apply", "-f", "-"), "configured")
+
+	if out := succeeds("", "repository", "get", "npm"); strings.Contains(out, "npm-remote") ||
+		!strings.Contains(out, "deploy to") {
+		t.Errorf("want members exactly as in the file and the deploy target kept:\n%s", out)
+	}
+
+	succeeds("", "repository", "update", "npm", "--members", "npm-local,npm-remote")
+
 	succeeds("", "repository", "create", "files", "--format", "generic", "--local")
 	put(t, config, dir, "files/a.txt", "content")
 	fails("pass --yes", "", "repository", "delete", "files")

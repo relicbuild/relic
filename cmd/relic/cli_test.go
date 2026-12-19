@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -63,8 +64,9 @@ spec:
 					t.Errorf("repository = %v", r)
 				}
 
-				if !docs[0].owned["class"] || !docs[0].owned["name"] || docs[0].owned["description"] {
-					t.Errorf("owned = %v", docs[0].owned)
+				if got := slices.Sorted(maps.Keys(docs[0].owned)); !slices.Contains(got, "class") ||
+					!slices.Contains(got, "name") || slices.Contains(got, "description") {
+					t.Errorf("owned = %v", got)
 				}
 
 				p := docs[1].msg.(*relicv1.Permission)
@@ -276,6 +278,161 @@ spec:
 
 	if live.GetDescription() != "maven central" {
 		t.Error("merged changed the live message")
+	}
+}
+
+func TestApplyKeepsNestedSettingsTheFileLeavesOut(t *testing.T) {
+	t.Parallel()
+
+	remote := func(settings *relicv1.RemoteRepositorySettings) *relicv1.Repository {
+		return &relicv1.Repository{
+			Name:   "npm",
+			Remote: settings,
+		}
+	}
+	virtual := func(settings *relicv1.VirtualRepositorySettings) *relicv1.Repository {
+		return &relicv1.Repository{
+			Name:    "npm",
+			Virtual: settings,
+		}
+	}
+	guarded := &relicv1.RemoteRepositorySettings{
+		Url:                               "https://registry.npmjs.org",
+		CooldownDays:                      7,
+		Quarantine:                        true,
+		MissedRetrievalCachePeriodSeconds: proto.Int64(60),
+	}
+	joined := &relicv1.VirtualRepositorySettings{
+		Members: []string{
+			"npm-local",
+			"npm-remote",
+		},
+		DeployTo: "npm-local",
+	}
+
+	tests := []struct {
+		name string
+		kind string
+		spec string
+		live proto.Message
+		want proto.Message
+		same bool
+	}{
+		{
+			name: "settings left out stay",
+			kind: "Repository",
+			spec: `{remote: {url: "https://registry.npmjs.org"}}`,
+			live: remote(guarded),
+			want: remote(guarded),
+			same: true,
+		},
+		{
+			name: "a setting named changes alone",
+			kind: "Repository",
+			spec: `{remote: {url: "https://npm.example.com"}}`,
+			live: remote(guarded),
+			want: remote(&relicv1.RemoteRepositorySettings{
+				Url:                               "https://npm.example.com",
+				CooldownDays:                      7,
+				Quarantine:                        true,
+				MissedRetrievalCachePeriodSeconds: proto.Int64(60),
+			}),
+		},
+		{
+			name: "off values turn settings off, in either spelling",
+			kind: "Repository",
+			spec: `{remote: {cooldown_days: 0, quarantine: false, missedRetrievalCachePeriodSeconds: 0}}`,
+			live: remote(guarded),
+			want: remote(&relicv1.RemoteRepositorySettings{
+				Url:                               "https://registry.npmjs.org",
+				MissedRetrievalCachePeriodSeconds: proto.Int64(0),
+			}),
+		},
+		{
+			name: "a list becomes the one in the file",
+			kind: "Repository",
+			spec: `{virtual: {members: [npm-local]}}`,
+			live: virtual(joined),
+			want: virtual(&relicv1.VirtualRepositorySettings{
+				Members: []string{
+					"npm-local",
+				},
+				DeployTo: "npm-local",
+			}),
+		},
+		{
+			name: "an empty list empties it",
+			kind: "Repository",
+			spec: `{virtual: {members: [], deployTo: ""}}`,
+			live: virtual(joined),
+			want: virtual(&relicv1.VirtualRepositorySettings{}),
+		},
+		{
+			name: "an empty block changes nothing",
+			kind: "Repository",
+			spec: `{virtual: {}}`,
+			live: virtual(joined),
+			want: virtual(joined),
+			same: true,
+		},
+		{
+			name: "a block the server lacks is added",
+			kind: "Repository",
+			spec: `{virtual: {members: [npm-local, npm-remote], deployTo: npm-local}}`,
+			live: virtual(nil),
+			want: virtual(joined),
+		},
+		{
+			name: "single sign-on keeps settings left out",
+			kind: "IdentityProvider",
+			spec: `{oidc: {clientId: new}}`,
+			live: &relicv1.IdentityProvider{
+				Name: "npm",
+				Protocol: &relicv1.IdentityProvider_Oidc{
+					Oidc: &relicv1.OidcSettings{
+						Issuer:   "https://accounts.example.com",
+						ClientId: "old",
+					},
+				},
+			},
+			want: &relicv1.IdentityProvider{
+				Name: "npm",
+				Protocol: &relicv1.IdentityProvider_Oidc{
+					Oidc: &relicv1.OidcSettings{
+						Issuer:   "https://accounts.example.com",
+						ClientId: "new",
+					},
+				},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			docs, err := decodeDocuments(strings.NewReader(
+				"apiVersion: relic.build/v1\nkind: " + tt.kind + "\nmetadata: {name: npm}\nspec: " + tt.spec + "\n",
+			))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			d := docs[0]
+			if got := merged(tt.live, d); !proto.Equal(got, tt.want) {
+				t.Errorf("merged = %v\nwant     %v", got, tt.want)
+			}
+
+			same := proto.Equal(restrict(tt.live, d.owned, d.kind), restrict(d.msg, d.owned, d.kind))
+			if same != tt.same {
+				t.Errorf("compares equal = %v, want %v", same, tt.same)
+			}
+
+			after := merged(tt.live, d)
+			if !proto.Equal(restrict(after, d.owned, d.kind), restrict(d.msg, d.owned, d.kind)) {
+				t.Error("applying the file again would change something")
+			}
+		})
 	}
 }
 
