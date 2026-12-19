@@ -12,7 +12,7 @@ import (
 
 const minimumHelmVersion = "v3.17.0"
 
-const kubernetesDocs = "../../web/layers/site/content/docs/2.installation/4.kubernetes/"
+const kubernetesPage = "../../web/layers/site/content/docs/2.installation/4.kubernetes.md"
 
 type chartDependency struct {
 	Name       string `yaml:"name"`
@@ -47,10 +47,10 @@ func dependency(t *testing.T, name string) chartDependency {
 	return chartDependency{}
 }
 
-func docsPage(t *testing.T, name string) string {
+func kubernetesDocs(t *testing.T) string {
 	t.Helper()
 
-	raw, err := os.ReadFile(kubernetesDocs + name) //nolint:gosec // the repository's own docs
+	raw, err := os.ReadFile(kubernetesPage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,10 +84,10 @@ func TestMonitoringRefusalPrintsTheCommandsOfTheMonitoringPage(t *testing.T) {
 		t.Errorf("download = %q, want it to start with %q", commands[0], want)
 	}
 
-	page := docsPage(t, "9.monitoring.md")
+	page := kubernetesDocs(t)
 	for _, command := range commands {
 		if !strings.Contains(page, "```bash\n"+command+"\n```") {
-			t.Errorf("9.monitoring.md does not give %q", command)
+			t.Errorf("the Kubernetes page does not give %q", command)
 		}
 	}
 }
@@ -116,14 +116,10 @@ func TestKubernetesDocsNameTheMinimumHelm(t *testing.T) {
 
 	want := "The chart needs Helm " + strings.TrimPrefix(minimumHelmVersion, "v") + " or later."
 
-	for _, name := range []string{
-		"1.overview.md",
-		"2.quick-start.md",
-	} {
-		if !strings.Contains(strings.Join(strings.Fields(docsPage(t, name)), " "), want) {
-			t.Errorf("%s does not say %q", name, want)
-		}
+	if !strings.Contains(strings.Join(strings.Fields(kubernetesDocs(t)), " "), want) {
+		t.Errorf("the Kubernetes page does not say %q", want)
 	}
+
 }
 
 func TestKubernetesDocsNameTheBundledServices(t *testing.T) {
@@ -152,18 +148,18 @@ func TestKubernetesDocsNameTheBundledServices(t *testing.T) {
 		}
 	}
 
-	quickStart := docsPage(t, "2.quick-start.md")
+	page := kubernetesDocs(t)
 	for _, name := range []string{
 		"`<release>-cluster`",
 		"`<release>-cluster-app`",
 		"`<release>-seaweedfs`",
 	} {
-		if !strings.Contains(quickStart, name) {
-			t.Errorf("2.quick-start.md does not name %s", name)
+		if !strings.Contains(page, name) {
+			t.Errorf("the Kubernetes page does not name %s", name)
 		}
 	}
 
-	if !strings.Contains(docsPage(t, "1.overview.md"), "| `cnpg/cluster` (`cluster`) |") {
-		t.Error("1.overview.md does not give cluster as the PostgreSQL chart's values key")
+	if !strings.Contains(page, "| `cnpg/cluster` (`cluster`) |") {
+		t.Error("the Kubernetes page does not give cluster as the PostgreSQL chart's values key")
 	}
 }
