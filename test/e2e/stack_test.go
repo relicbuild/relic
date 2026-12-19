@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +32,11 @@ var (
 		"scenarios",
 		"",
 		"space-separated scenarios to run instead of every scenario of the tier",
+	)
+	suitesFlag = flag.String(
+		"suites",
+		"scenarios ui",
+		"what to run on core: scenarios (with the SDK suite), ui (the UI tests), or both",
 	)
 	keepFlag = flag.Bool("keep", false, "leave the stack running after the tests")
 	urlFlag  = flag.String(
@@ -85,6 +91,18 @@ func (s stack) network() string { return s.project + "_default" }
 // remote is the address of a running server the tests use instead of the
 // stack, or "".
 func (s stack) remote() string { return strings.TrimSuffix(*urlFlag, "/") }
+
+// runsScenarios reports whether -suites includes the scenarios.
+func (s stack) runsScenarios() bool {
+	return s.tier != "core" || slices.Contains(strings.Fields(*suitesFlag), "scenarios")
+}
+
+// runsUI reports whether the UI tests run: on core, with every scenario
+// selected, against the stack's own server.
+func (s stack) runsUI() bool {
+	return s.tier == "core" && *scenariosFlag == "" && s.remote() == "" &&
+		slices.Contains(strings.Fields(*suitesFlag), "ui")
+}
 
 // services are the Relic services the tier runs.
 func (s stack) services() []string {

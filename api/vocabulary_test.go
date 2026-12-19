@@ -56,6 +56,10 @@ func TestJFrogStaysInTheAdapter(t *testing.T) {
 			continue
 		}
 
+		if !mayNameJFrog(strings.ToLower(string(b))) {
+			continue
+		}
+
 		for i, line := range strings.Split(string(b), "\n") {
 			if m := jfrogWord(line); m != "" {
 				t.Errorf("%s:%d names %q outside the adapter: %s", f, i+1, m, strings.TrimSpace(line))
@@ -65,7 +69,17 @@ func TestJFrogStaysInTheAdapter(t *testing.T) {
 }
 
 func jfrogWord(line string) string {
+	if !mayNameJFrog(strings.ToLower(line)) {
+		return ""
+	}
+
 	return jfrogWords.FindString(adapterPaths.ReplaceAllString(line, ""))
+}
+
+// mayNameJFrog reports whether jfrogWords can match text, which is in lower
+// case; it is much faster than the expression.
+func mayNameJFrog(text string) bool {
+	return strings.Contains(text, "jf") || strings.Contains(text, "artifactory") || strings.Contains(text, "xray")
 }
 
 func TestJFrogWord(t *testing.T) {
@@ -90,6 +104,16 @@ func TestJFrogWord(t *testing.T) {
 			name: "word glued to the adapter path",
 			line: "api/adapters/artifactory-jfrog-client",
 			want: "jfrog",
+		},
+		{
+			name: "short name in capitals",
+			line: "run JF now",
+			want: "JF",
+		},
+		{
+			name: "short name inside a word",
+			line: "a jffs image",
+			want: "",
 		},
 		{
 			name: "word outside a path",
