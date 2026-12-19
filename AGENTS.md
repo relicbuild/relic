@@ -262,7 +262,9 @@ task test:perf       # memory under load: one server with a memory limit, a repo
   TestStack -tier core|platform` starts the tier's Compose stack and the
   containers it needs (testcontainers). `-scenarios 'npm maven'` runs some
   scenarios, `-keep` leaves the stack up, `-url https://…` runs against a
-  running server. `-tier k8s` runs `TestKubernetes` (`test/e2e/k8s.sh`).
+  running server. On core, `-suites ui` runs only the UI tests and `-suites
+  scenarios` everything else. `-tier k8s` runs `TestKubernetes`
+  (`test/e2e/k8s.sh`).
 - Each tier is its own Compose project on free host ports, so tiers run at
   once. Scenarios run in parallel (`-parallel` sets the width; the Taskfile
   runs four at a time, `E2E_PARALLELISM` changes it). Every container has a

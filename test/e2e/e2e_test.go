@@ -33,8 +33,19 @@ func TestStack(t *testing.T) {
 		t.Fatalf("-tier %q: core, platform or k8s", *tierFlag)
 	}
 
+	for _, suite := range strings.Fields(*suitesFlag) {
+		if suite != "scenarios" && suite != "ui" {
+			t.Fatalf("-suites %q: scenarios, ui or both", *suitesFlag)
+		}
+	}
+
 	start := time.Now()
 	s := newStack(*tierFlag)
+
+	if !s.runsScenarios() && !s.runsUI() {
+		t.Fatal("-suites, -scenarios and -url leave nothing to run")
+	}
+
 	ctx := t.Context()
 
 	if r := s.remote(); r != "" && !strings.HasPrefix(r, "https://") {
@@ -57,7 +68,7 @@ func TestStack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := os.MkdirAll(s.results, 0o750); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.results, "logs"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,7 +132,7 @@ func TestStack(t *testing.T) {
 
 		// The UI tests start while the daemons and the client get ready;
 		// Lighthouse, which measures speed, runs alone after the scenarios.
-		if s.tier == "core" && *scenariosFlag == "" {
+		if s.runsUI() {
 			if err := os.RemoveAll(filepath.Join(root, "web", "e2e", "results")); err != nil {
 				t.Fatal(err)
 			}
@@ -193,18 +204,15 @@ func TestStack(t *testing.T) {
 			}
 		})
 
-		if s.tier != "core" {
-			return
-		}
-
-		if *scenariosFlag == "" || slices.Contains(strings.Fields(*scenariosFlag), sdkScenario) {
+		if s.tier == "core" && s.runsScenarios() &&
+			(*scenariosFlag == "" || slices.Contains(strings.Fields(*scenariosFlag), sdkScenario)) {
 			t.Run("sdk", func(t *testing.T) {
 				t.Parallel()
 				sdk(t, address, &results)
 			})
 		}
 
-		if *scenariosFlag == "" && s.remote() == "" {
+		if s.runsUI() {
 			t.Run("ui", func(t *testing.T) {
 				t.Parallel()
 				ui(t, s, "ui", uiContainer, uiErr)
@@ -222,7 +230,7 @@ func TestStack(t *testing.T) {
 		}
 	})
 
-	if s.tier == "core" && *scenariosFlag == "" && s.remote() == "" {
+	if s.runsUI() {
 		t.Run("lighthouse", func(t *testing.T) {
 			c, err := startUI(
 				t.Context(),
@@ -266,6 +274,10 @@ func TestStack(t *testing.T) {
 // scenarios lists the tier's scenarios, or those -scenarios names that
 // belong to it.
 func (s stack) scenarios() ([]string, error) {
+	if !s.runsScenarios() {
+		return nil, nil
+	}
+
 	dir := filepath.Join(root, scenarioDir)
 
 	only := slices.DeleteFunc(strings.Fields(*scenariosFlag), func(n string) bool {
