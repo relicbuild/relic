@@ -215,6 +215,38 @@ func TestCLI(t *testing.T) {
 		t.Fatalf("without a context on the service's machine, get users = %q, %v", administrators.String(), err)
 	}
 
+	clientHome := t.TempDir()
+
+	for _, args := range [][]string{
+		{
+			"repository",
+			"create",
+			"setup-npm",
+			"--format",
+			"npm",
+			"--local",
+		},
+		{
+			"package",
+			"setup",
+			"npm",
+			"setup-npm",
+			"--write",
+			"--home",
+			clientHome,
+		},
+	} {
+		onServiceMachine.SetArgs(args)
+
+		if err := onServiceMachine.ExecuteContext(t.Context()); err != nil {
+			t.Fatalf("without a context on the service's machine, relic %s: %v", strings.Join(args, " "), err)
+		}
+	}
+
+	if npmrc, err := os.ReadFile(filepath.Join(clientHome, ".npmrc")); err != nil || authToken(string(npmrc)) == "" {
+		t.Errorf("without a context on the service's machine, .npmrc = %q, %v; want a token", npmrc, err)
+	}
+
 	if _, err := relic(
 		t,
 		config,
