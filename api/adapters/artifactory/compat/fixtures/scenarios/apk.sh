@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: apk
+# images: alpine:3.24
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_URL:-}" || -z "${SCENARIO_USER:-}" ]] || ! docker info >/dev/null 2>&1; then
   echo "skipped: SCENARIO_URL/SCENARIO_USER or a docker daemon missing" >&2

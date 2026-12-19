@@ -8,8 +8,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math/rand/v2"
 	"net"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +32,11 @@ var (
 		"scenarios",
 		"",
 		"space-separated scenarios to run instead of every scenario of the tier",
+	)
+	withoutFlag = flag.String(
+		"without",
+		"",
+		"space-separated scenarios to leave out, which another run covers",
 	)
 	suitesFlag = flag.String(
 		"suites",
@@ -146,25 +151,33 @@ func (s stack) environment() []string {
 	}
 }
 
-// publishedPorts are three free ports on 127.0.0.1, chosen once per run by
-// the kernel: Docker Engine's own choice for port 0 can be a port in use.
+// publishedPorts are three free ports on 127.0.0.1, chosen once per run below
+// 32768, where the range starts that Docker gives other containers ports from.
 var publishedPorts = sync.OnceValue(func() []string {
+	const first, end = 20000, 32768
+
 	ports := make([]string, 0, 3)
 
-	for range 3 {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
+	for range 1000 {
+		//nolint:gosec // a port number is no secret
+		port := strconv.Itoa(first + rand.IntN(end-first))
+
+		ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
 		if err != nil {
-			panic(fmt.Sprintf("pick a free port: %v", err))
+			continue
 		}
 
 		defer func() {
 			_ = ln.Close()
 		}()
 
-		ports = append(ports, strconv.Itoa(int(netip.MustParseAddrPort(ln.Addr().String()).Port())))
+		ports = append(ports, port)
+		if len(ports) == cap(ports) {
+			return ports
+		}
 	}
 
-	return ports
+	panic("no free ports between 20000 and 32767")
 })
 
 // up starts the tier's services from the server image, which images built.

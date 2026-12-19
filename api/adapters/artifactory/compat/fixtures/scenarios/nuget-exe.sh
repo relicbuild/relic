@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: nuget, nuget-config
+# images: mono:6.12
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_URL:-}" || -z "${SCENARIO_USER:-}" ]] || ! docker info >/dev/null 2>&1; then
   echo "skipped: SCENARIO_URL/SCENARIO_USER or a docker daemon missing" >&2

@@ -25,6 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # After "|", unlike ",", go also goes on when the proxy does not answer.
+  GOPROXY: https://proxy.golang.org|direct
   GOLANGCI_LINT_VERSION: v2.16.0
   GOVULNCHECK_VERSION: v1.11.0
 
@@ -38,6 +40,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
@@ -53,6 +56,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - run: go tool -modfile=tools/protogen/go.mod buf lint
       - run: go vet ./...
       - run: go mod tidy -diff
@@ -84,6 +88,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - run: go run golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION ./...
 
   go-test:
@@ -95,6 +100,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v3.17.0
@@ -116,6 +122,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - name: one PostgreSQL for every package
         if: matrix.database == 'postgresql'
         run: echo "RELIC_TEST_POSTGRESQL_URL=$(test/postgresql.sh)" >>"$GITHUB_ENV"
@@ -123,7 +130,7 @@ jobs:
       # with it, the integration suite when the race input is set.
       - run: >-
           go test ${{ inputs.race && '-race' || '' }} -tags integration
-          ${{ matrix.database == 'sqlite' && '$(test/database-packages.sh)' || './...' }}
+          ${{ matrix.database == 'sqlite' && '$(test/database-packages.sh)' || '$(test/integration-packages.sh)' }}
 
   web-check:
     name: web:check
@@ -158,6 +165,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - run: go run ./api/adapters/artifactory/compat/inventory generate -cli "$(api/adapters/artifactory/compat/jf.sh)"
       - run: go run ./api/adapters/artifactory/compat/inventory matrix
       - run: git diff --exit-code api/adapters/artifactory/compat/docs/
@@ -229,15 +237,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: e2e:core-package-builds
+            tier: core
+            part: package-builds
+            arguments: -suites scenarios -scenarios 'gradle mvnw native-maven native-nuget native-package-setup native-pypi native-ruby nuget'
           - name: e2e:core-scenarios
             tier: core
-            suites: scenarios
+            part: scenarios
+            arguments: -suites scenarios -without 'gradle mvnw native-maven native-nuget native-package-setup native-pypi native-ruby nuget'
           - name: e2e:core-ui
             tier: core
-            suites: ui
-          - name: e2e:platform
+            part: ui
+            arguments: -suites ui
+          - name: e2e:platform-audit
             tier: platform
-            suites: scenarios
+            part: audit
+            arguments: -scenarios 'audit'
+          - name: e2e:platform-scan
+            tier: platform
+            part: scan
+            arguments: -scenarios 'scan'
+          - name: e2e:platform-scenarios
+            tier: platform
+            part: scenarios
+            arguments: -without 'audit scan'
     steps:
       - name: docker on the larger disk
         run: |
@@ -251,16 +274,17 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        if: matrix.suites == 'ui'
+        if: matrix.part == 'ui'
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@v7
-        if: matrix.suites == 'ui'
+        if: matrix.part == 'ui'
         with:
           node-version: 26
       - run: pnpm install --frozen-lockfile
-        if: matrix.suites == 'ui'
+        if: matrix.part == 'ui'
         working-directory: web
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -279,21 +303,24 @@ jobs:
           docker load -i "$RUNNER_TEMP/server-image/image.tar"
           wait $!
           rm "$RUNNER_TEMP/server-image/image.tar"
-      - run: go test -tags e2e -count=1 -v -timeout 80m ./test/e2e -run TestStack -tier ${{ matrix.tier }} -suites ${{ matrix.suites }}
+      - run: go test -tags e2e -count=1 -v -timeout 80m ./test/e2e -run TestStack -tier ${{ matrix.tier }} ${{ matrix.arguments }}
         env:
           RELIC_E2E_SERVER_IMAGE: relic:ci
           RELIC_E2E_CLIENT_IMAGE: ${{ needs.client-image.outputs.image }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: e2e-results-${{ matrix.tier }}-${{ matrix.suites }}
+          name: e2e-results-${{ matrix.tier }}-${{ matrix.part }}
           path: |
             test/e2e/results/
             web/e2e/results/
 
-  # The check main requires: both halves of the core tier passed.
-  e2e-core:
-    name: e2e:core
+  # The checks main requires: every part of both tiers passed.
+  e2e-tiers:
+    name: ${{ matrix.name }}
+    strategy:
+      matrix:
+        name: [e2e:core, e2e:platform]
     needs: e2e
     if: always()
     runs-on: ubuntu-latest
@@ -321,6 +348,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
       - run: go test -tags e2e -count=1 -v -timeout 110m ./test/e2e -run TestKubernetes -tier k8s
       - uses: actions/upload-artifact@v7
         if: always()
@@ -329,18 +357,51 @@ jobs:
           path: test/e2e/results/
 
   # The server image the e2e jobs test, with the indexer for their own platform
-  # only; go:vet builds it for the others.
+  # only; go:vet builds it for the others. The indexer and govulncheck are kept
+  # in the registry like the client image, under a hash of their sources.
   image-build:
     name: image:build
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          cleanup: false
+      - name: the indexer and govulncheck, unless built before
+        id: tools
+        env:
+          REPOSITORY: ${{ github.repository }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          SOURCES: ${{ hashFiles('Dockerfile', 'go.mod', 'go.sum', 'api/adapters/artifactory/xray/xraymap/**', 'api/adapters/artifactory/relic-indexer/**') }}
+        run: |
+          tools="ghcr.io/${REPOSITORY,,}-e2e-tools"
+          builds=()
+          for stage in indexer govulncheck; do
+            name="$tools:$stage-$SOURCES"
+            echo "$stage=$name" >>"$GITHUB_OUTPUT"
+            if ! docker buildx imagetools inspect "$name" >/dev/null 2>&1; then
+              docker buildx build --target "$stage" --build-arg INDEXER_PLATFORMS=linux/amd64 --provenance=false \
+                --label "org.opencontainers.image.source=$SOURCE" --tag "$name" --push . &
+              builds+=($!)
+            fi
+          done
+          for build in "${builds[@]}"; do wait "$build"; done
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           build-args: INDEXER_PLATFORMS=linux/amd64
+          build-contexts: |
+            indexer=docker-image://${{ steps.tools.outputs.indexer }}
+            govulncheck=docker-image://${{ steps.tools.outputs.govulncheck }}
           tags: relic:ci
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
       - uses: actions/upload-artifact@v7

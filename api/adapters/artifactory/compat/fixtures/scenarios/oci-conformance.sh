@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # covers:
 # tier: platform (chunked upload sessions on S3)
+# images: ghcr.io/opencontainers/distribution-spec/conformance:v1.1.1
 # The OCI distribution-spec conformance suite (v1.1.1) against a local
 # Docker repository: pull, push, content discovery (tags list, referrers)
 # and content management (deleting tags, manifests and blobs). Needs a

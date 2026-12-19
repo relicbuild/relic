@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: rt podman-push, rt podman-pull
+# images: quay.io/podman/stable:v5
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_REGISTRY:-}" || -z "${SCENARIO_USER:-}" ]] || ! docker info >/dev/null 2>&1; then
   echo "skipped: SCENARIO_REGISTRY/SCENARIO_USER or a docker daemon missing" >&2

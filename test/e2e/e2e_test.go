@@ -101,7 +101,17 @@ func TestStack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	containers := s.startContainers(t, names)
+	images, err := imagesOf(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The scenarios without an image run first, while the images load.
+	slices.SortStableFunc(names, func(a, b string) int {
+		return len(images.needed[a]) - len(images.needed[b])
+	})
+
+	containers := s.startContainers(t, names, images)
 
 	if s.remote() == "" {
 		if err := s.serveVulnerabilityDatabases(t); err != nil {
@@ -198,6 +208,11 @@ func TestStack(t *testing.T) {
 				if _, serial := Serial[n]; !serial {
 					t.Run(n, func(t *testing.T) {
 						t.Parallel()
+
+						if err := images.wait(t.Context(), n); err != nil {
+							t.Fatal(err)
+						}
+
 						scenario(t, cl, n, required[n], &results)
 					})
 				}
@@ -224,6 +239,10 @@ func TestStack(t *testing.T) {
 		for _, n := range names {
 			if _, serial := Serial[n]; serial {
 				t.Run(n, func(t *testing.T) {
+					if err := images.wait(t.Context(), n); err != nil {
+						t.Fatal(err)
+					}
+
 					scenario(t, cl, n, required[n], &results)
 				})
 			}
@@ -290,6 +309,16 @@ func (s stack) scenarios() ([]string, error) {
 	all, err := Names(dir, only)
 	if err != nil {
 		return nil, err
+	}
+
+	if without := strings.Fields(*withoutFlag); len(without) > 0 {
+		if _, err := Names(dir, without); err != nil {
+			return nil, err
+		}
+
+		all = slices.DeleteFunc(all, func(n string) bool {
+			return slices.Contains(without, n)
+		})
 	}
 
 	var out []string
@@ -366,7 +395,7 @@ func (c *testContainers) wait() error {
 // startContainers starts the Docker daemons, the collector and the TLS
 // proxy in the background; wait returns when all are ready. Each is stopped
 // when t ends.
-func (s stack) startContainers(t *testing.T, names []string) *testContainers {
+func (s stack) startContainers(t *testing.T, names []string, images *scenarioImages) *testContainers {
 	ctx := t.Context()
 	out := &testContainers{
 		done: make(chan struct{}),
@@ -401,20 +430,23 @@ func (s stack) startContainers(t *testing.T, names []string) *testContainers {
 		}
 	})
 
-	aliases := map[string][]string{
-		"relic-e2e-dind": clientImages,
+	if len(names) > 0 {
+		wg.Go(func() {
+			c, err := daemon(ctx, s, "relic-e2e-dind")
+			keep(c, err)
+
+			if err == nil {
+				images.load(ctx, c)
+			}
+		})
 	}
 
 	for _, n := range names {
 		if _, ok := OwnDaemon[n]; ok {
-			aliases["relic-e2e-dind-"+n] = nil
+			wg.Go(func() {
+				keep(daemon(ctx, s, "relic-e2e-dind-"+n))
+			})
 		}
-	}
-
-	for alias, images := range aliases {
-		wg.Go(func() {
-			keep(daemon(ctx, s, alias, images))
-		})
 	}
 
 	if s.remote() == "" {

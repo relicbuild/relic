@@ -261,10 +261,10 @@ task test:perf       # memory under load: one server with a memory limit, a repo
 - Every e2e suite is in one Go package: `go test -tags e2e ./test/e2e -run
   TestStack -tier core|platform` starts the tier's Compose stack and the
   containers it needs (testcontainers). `-scenarios 'npm maven'` runs some
-  scenarios, `-keep` leaves the stack up, `-url https://…` runs against a
-  running server. On core, `-suites ui` runs only the UI tests and `-suites
-  scenarios` everything else. `-tier k8s` runs `TestKubernetes`
-  (`test/e2e/k8s.sh`).
+  scenarios and `-without 'npm maven'` the others, `-keep` leaves the stack
+  up, `-url https://…` runs against a running server. On core, `-suites ui`
+  runs only the UI tests and `-suites scenarios` everything else. `-tier k8s`
+  runs `TestKubernetes` (`test/e2e/k8s.sh`).
 - Each tier is its own Compose project on free host ports, so tiers run at
   once. Scenarios run in parallel (`-parallel` sets the width; the Taskfile
   runs four at a time, `E2E_PARALLELISM` changes it). Every container has a
@@ -317,7 +317,8 @@ compatibility matrix and the route inventory.
   scenario joins `compat/e2e/required.txt` in the change that makes it pass
   and never leaves. It is in the core tier unless a `# tier: platform` line
   under its `# covers:` line says why it needs the worker, S3 or PostgreSQL
-  (`TestEveryRequiredScenarioHasATier`). A scenario is independent: it uses
+  (`TestEveryRequiredScenarioHasATier`). An `# images:` line names the images
+  it runs in Docker, which the suite loads for it. A scenario is independent: it uses
   `$REPO`, `$REPO2`, `$BUILD` from `lib.sh` or names of its own, and leaves
   global settings as it found them; one that cannot goes in `e2e.Serial` with
   the reason.

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers:
+# images: rockylinux/rockylinux:10.2
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_URL:-}" || -z "${SCENARIO_USER:-}" || -z "${SCENARIO_PASSWORD:-}" ]] ||
   ! command -v rpmbuild >/dev/null || ! docker info >/dev/null 2>&1; then
