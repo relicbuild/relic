@@ -30,13 +30,13 @@ import (
 // daemon; the host's Docker keeps them, and each run loads them into the
 // daemon.
 var clientImages = []string{
-	"alpine:3.24",
+	"alpine:3.25",
 	"debian:trixie-slim",
 	"mono:6.12",
-	"nixos/nix:2.35.3",
+	"nixos/nix:2.36.1",
 	"osixia/openldap:1.5.0",
 	"quay.io/podman/stable:v5",
-	"rockylinux/rockylinux:10.2",
+	"rockylinux/rockylinux:10.3",
 	"ghcr.io/opencontainers/distribution-spec/conformance:v1.1.1",
 }
 
@@ -412,7 +412,7 @@ func collector(ctx context.Context, s stack) (testcontainers.Container, error) {
 
 	return testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image: "otel/opentelemetry-collector-contrib:0.163.1",
+			Image: "otel/opentelemetry-collector-contrib:0.167.0",
 			Name:  s.project + "-otel",
 			Cmd: []string{
 				"--config=/etc/otelcol/config.yaml",

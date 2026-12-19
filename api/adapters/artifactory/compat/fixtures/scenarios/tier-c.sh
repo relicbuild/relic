@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# covers: apptrust app-create, apptrust app-update, apptrust app-delete, apptrust app-export, apptrust app-import, apptrust package-bind, apptrust package-unbind, apptrust ping, apptrust version-create, apptrust version-promote, apptrust version-rollback, apptrust version-release, apptrust version-delete, apptrust version-distribute, apptrust version-delete-remote, apptrust version-update, apptrust version-update-sources, ds release-bundle-create, ds release-bundle-update, ds release-bundle-sign, ds release-bundle-distribute, ds release-bundle-delete, mc jpd-add, mc jpd-delete, mc license-acquire, mc license-deploy, mc license-release, pl status, pl sync, pl sync-status, pl trigger, pl version, worker init, worker test-run, worker deploy, worker execute, worker undeploy, worker list, worker add-secret, worker list-event, worker edit-schedule, worker execution-history, rt transfer-config, rt transfer-config-merge, rt transfer-files, rt transfer-plugin-install, rt transfer-settings, exchange-oidc-token, stats, sbom-enrich, rt oc
+# covers: apptrust app-create, apptrust app-update, apptrust app-delete, apptrust app-export, apptrust app-import, apptrust package-bind, apptrust package-unbind, apptrust ping, apptrust version-create, apptrust version-promote, apptrust version-rollback, apptrust version-release, apptrust version-delete, apptrust version-distribute, apptrust version-delete-remote, apptrust version-update, apptrust version-update-sources, ds release-bundle-create, ds release-bundle-update, ds release-bundle-sign, ds release-bundle-distribute, ds release-bundle-delete, mc jpd-add, mc jpd-delete, mc license-acquire, mc license-deploy, mc license-release, pl status, pl sync, pl sync-status, pl trigger, pl version, worker init, worker test-run, worker deploy, worker execute, worker undeploy, worker list, worker add-secret, worker list-event, worker edit-schedule, worker execution-history, rt transfer-config, rt transfer-config-merge, rt transfer-files, rt transfer-settings, exchange-oidc-token, stats, sbom-enrich, rt oc
 source "$(dirname "$0")/lib.sh"
 
 # check <outcome> <regex> <args...>: outcome is fail (a non-zero exit is
@@ -74,7 +74,6 @@ step "transfer commands"
 check fail "data-transfer|plugin|error" rt transfer-files relic relic
 check fail "error|cancel|same|identical" rt transfer-config relic relic
 check fail "identical|different|error" rt transfer-config-merge relic relic
-check fail "directory|plugin|error" rt transfer-plugin-install relic
 # transfer-settings only asks for local settings.
 check any "." rt transfer-settings
 

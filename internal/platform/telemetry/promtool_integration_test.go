@@ -9,7 +9,7 @@ import (
 )
 
 // The same version as kube-prometheus-stack's Prometheus and the Compose profile's.
-const prometheusImage = "prom/prometheus:v3.15.0"
+const prometheusImage = "prom/prometheus:v3.17.0"
 
 func TestPromtool(t *testing.T) {
 	t.Parallel()

@@ -18,9 +18,9 @@ import (
 
 // k8sImages are loaded into the kind cluster besides Relic's own image.
 var k8sImages = []string{
-	"chrislusf/seaweedfs:4.48",
-	"curlimages/curl:8.23.0",
-	"alpine/k8s:1.37.1",
+	"chrislusf/seaweedfs:4.58",
+	"curlimages/curl:8.24.0",
+	"alpine/k8s:1.37.4",
 }
 
 // TestKubernetes runs k8s.sh in the client image against the host's Docker

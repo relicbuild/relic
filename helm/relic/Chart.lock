@@ -1,24 +1,24 @@
 dependencies:
 - name: cloudnative-pg
   repository: https://cloudnative-pg.github.io/charts
-  version: 0.29.1
+  version: 0.30.0
 - name: cluster
   repository: https://cloudnative-pg.github.io/charts
   version: 0.9.0
 - name: seaweedfs
   repository: https://seaweedfs.github.io/seaweedfs/helm
-  version: 4.48.0
+  version: 4.58.0
 - name: kube-prometheus-stack
   repository: https://prometheus-community.github.io/helm-charts
-  version: 92.10.1
+  version: 96.8.2
 - name: tempo
   repository: https://grafana.github.io/helm-charts
   version: 1.24.4
 - name: loki
   repository: https://grafana.github.io/helm-charts
-  version: 7.3.0
+  version: 7.7.0
 - name: alloy
   repository: https://grafana.github.io/helm-charts
-  version: 1.13.1
-digest: sha256:66e8e604caea3e7826ee667b9e9da898fb26cd887afe1640138caf9da80906a1
-generated: "2026-10-20T11:23:06.584417+04:00"
+  version: 1.17.0
+digest: sha256:de51f02489ee42f663bbcdffc683150fd850360bb2fb7fdb7edea7294eaec8ef
+generated: "2026-12-19T12:23:14.682027+04:00"

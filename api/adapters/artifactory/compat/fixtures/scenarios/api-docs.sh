@@ -8,16 +8,15 @@ jf api docs >/dev/null
 step "jf api docs search"
 jf api docs search ping --method GET --format json >search.json
 jq -e '.matches | length > 0' search.json >/dev/null
-suggested=$(jq -r '.matches[] | select(.path == "/artifactory/api/system/ping") | .jf_api' search.json)
-[[ "$suggested" == "jf api /artifactory/api/system/ping" ]]
+suggested=$(jq -r '.matches[] | select(.path == "/mc/api/v1/system/ping") | .jf_api' search.json)
+[[ "$suggested" == "jf api /mc/api/v1/system/ping" ]]
 
 step "jf api docs describe"
-jf api docs describe GET /artifactory/api/system/ping --format json |
-  jq -e '.method == "GET" and .path == "/artifactory/api/system/ping"' >/dev/null
+jf api docs describe GET /mc/api/v1/system/ping --format json |
+  jq -e '.method == "GET" and .path == "/mc/api/v1/system/ping"' >/dev/null
 
-step "the suggested command against Relic"
-read -ra command <<<"$suggested"
-[[ "$("${command[@]}")" == "OK" ]]
+step "jf api against Relic"
+[[ "$(jf api /artifactory/api/system/ping)" == "OK" ]]
 
 step "Access v2 groups through jf api, against Relic"
 group="relic-scenario-api-group${SCENARIO_SUFFIX:-}"

@@ -41,6 +41,7 @@ func TestGoVulnerabilityDatabaseUpdate(t *testing.T) {
 		"index/db.json":        `{"modified":"2026-10-01T00:00:00Z"}`,
 		"ID/GO-2021-0113.json": `{"id":"GO-2021-0113"}`,
 		"../escape.json":       `{}`,
+		`ID/..\..\escape.json`: `{}`,
 	})
 
 	var served atomic.Int32
@@ -91,6 +92,11 @@ func TestGoVulnerabilityDatabaseUpdate(t *testing.T) {
 
 	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape.json")); err == nil {
 		t.Error("an entry outside the database was written")
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dir, "ID"))
+	if err != nil || len(entries) != 1 {
+		t.Errorf("ID holds %v, %v; want one entry: a backslash separates directories on Windows", entries, err)
 	}
 
 	if changed, err := db.Update(t.Context()); err != nil || changed {

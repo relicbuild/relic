@@ -149,7 +149,7 @@ func (d GoVulnerabilityDatabase) install(archive io.ReaderAt, size int64) error 
 
 	for _, f := range zr.File {
 		name := path.Clean(f.Name)
-		if f.FileInfo().IsDir() || strings.HasPrefix(name, "../") || path.IsAbs(name) ||
+		if f.FileInfo().IsDir() || strings.Contains(name, `\`) || !filepath.IsLocal(filepath.FromSlash(name)) ||
 			f.UncompressedSize64 > 64<<20 ||
 			(!strings.HasPrefix(name, "ID/") && !strings.HasPrefix(name, "index/")) {
 			continue

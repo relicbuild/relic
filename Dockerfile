@@ -2,16 +2,16 @@
 
 ARG INDEXER_PLATFORMS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64"
 
-FROM --platform=$BUILDPLATFORM node:24-alpine3.24 AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine3.25 AS web
 ARG VERSION=dev
 WORKDIR /src/web
-RUN corepack enable
 COPY web/ ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 RUN --mount=type=cache,id=relic-pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store && NUXT_PUBLIC_RELIC_VERSION=$VERSION pnpm generate \
  && node scripts/third-party-notices.ts > /src/web-notices.txt
 
-FROM --platform=$BUILDPLATFORM golang:1.27.2-alpine3.24 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS build
 ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum* ./
@@ -26,7 +26,7 @@ ARG REVISION
 RUN --mount=type=cache,id=relic-go-mod,target=/go/pkg/mod --mount=type=cache,id=relic-go-build,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.revision=${REVISION}" -o /out/relic ./cmd/relic
 
-FROM --platform=$BUILDPLATFORM golang:1.27.2-alpine3.24 AS indexer
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS indexer
 ARG INDEXER_PLATFORMS
 WORKDIR /src
 COPY go.mod go.sum* ./
@@ -40,16 +40,16 @@ RUN --mount=type=cache,id=relic-go-mod,target=/go/pkg/mod --mount=type=cache,id=
       CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o /out/relic-indexer-$os-$arch$ext . || exit 1; \
     done
 
-FROM --platform=$BUILDPLATFORM golang:1.27.2-alpine3.24 AS govulncheck
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25 AS govulncheck
 ARG TARGETOS TARGETARCH
 RUN --mount=type=cache,id=relic-go-mod,target=/go/pkg/mod --mount=type=cache,id=relic-go-build,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go install golang.org/x/vuln/cmd/govulncheck@v1.9.0 \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 \
  && mkdir -p /out && cp "$(find /go/bin -name govulncheck -type f | head -n 1)" /out/govulncheck
 
-FROM anchore/syft:v1.54.1@sha256:3eb5379ba7b409c3f4069b686110527af0c47df993fa5c10d13e7cf34f49b1aa AS syft
-FROM anchore/grype:v0.120.1@sha256:e4a44ef45d285b829ce6efe2642980329661bd2d18eab5fc539138d4adaebbbe AS grype
+FROM anchore/syft:v1.58.0@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 AS syft
+FROM anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 AS grype
 FROM zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f AS gitleaks
-FROM aquasec/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222 AS trivy
+FROM aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS trivy
 
 FROM build AS dirs
 RUN mkdir -p /out/var/lib/relic/grype /out/var/lib/relic/data /out/etc/relic/tls
@@ -62,11 +62,11 @@ COPY --from=web /src/web-notices.txt /tmp/web-notices.txt
 RUN --mount=type=cache,id=relic-go-mod,target=/go/pkg/mod --mount=type=cache,id=relic-go-build,target=/root/.cache/go-build \
     go run ./tools/thirdpartynotices -output /out/licenses/THIRD_PARTY_NOTICES \
       -platforms "$TARGETOS/$TARGETARCH,$(echo ${INDEXER_PLATFORMS} | tr ' ' ',')" \
-      -program syft=github.com/anchore/syft@v1.54.1 \
-      -program grype=github.com/anchore/grype@v0.120.1 \
+      -program syft=github.com/anchore/syft@v1.58.0 \
+      -program grype=github.com/anchore/grype@v0.124.0 \
       -program gitleaks=github.com/zricethezav/gitleaks/v8@v8.30.1 \
-      -program trivy=github.com/aquasecurity/trivy@v0.76.0 \
-      -program govulncheck=golang.org/x/vuln@v1.9.0 \
+      -program trivy=github.com/aquasecurity/trivy@v0.77.0 \
+      -program govulncheck=golang.org/x/vuln@v1.11.0 \
       -include /tmp/web-notices.txt \
       ./cmd/relic ./api/adapters/artifactory/relic-indexer
 

@@ -134,7 +134,6 @@ rules:
       - rt transfer-config
       - rt transfer-config-merge
       - rt transfer-files
-      - rt transfer-plugin-install
       - rt transfer-settings
     tier: B
     category: migration

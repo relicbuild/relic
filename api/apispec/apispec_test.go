@@ -17,9 +17,7 @@ type operation struct {
 	RequestBody struct {
 		Content map[string]struct {
 			Schema struct {
-				AllOf []struct {
-					Ref string `json:"$ref"`
-				} `json:"allOf"`
+				Ref string `json:"$ref"`
 			} `json:"schema"`
 		} `json:"content"`
 	} `json:"requestBody"`
@@ -74,9 +72,9 @@ func TestRequestBodiesKeepTheirNestedMessages(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			body := op.RequestBody.Content["application/json"].Schema.AllOf
-			if len(body) != 1 || !strings.HasSuffix(body[0].Ref, "."+tt.wantRef) {
-				t.Errorf("request body = %+v, want a reference to %s", body, tt.wantRef)
+			body := op.RequestBody.Content["application/json"].Schema.Ref
+			if !strings.HasSuffix(body, "."+tt.wantRef) {
+				t.Errorf("request body = %q, want a reference to %s", body, tt.wantRef)
 			}
 
 			if !slices.Contains(op.Parameters, parameter{
