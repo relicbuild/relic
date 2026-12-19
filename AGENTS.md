@@ -234,6 +234,12 @@ chart name (`cloudnative-pg`, `cluster`, `seaweedfs`), with no `alias`,
   inventories: no design notes, plans, runbooks or decision records.
 - Every claim in the docs is checked against the code before it is written.
   Plain sentences, no narrative or marketing.
+- Pages use Docus components: `::steps` for a sequence, `::note`, `::tip`,
+  `::warning` and `::caution` for what a reader must not miss, `::accordion`
+  for common problems, `::card-group` for next steps. A block to save has its
+  file name: ```` ```yaml [npm.yaml] ````.
+- Create repositories with `relic repository create`; YAML files are explained
+  on their own page.
 - The docs name the server `https://relic.example.com` and Relic's release
   `vX.Y.Z` (a chart version `X.Y.Z`); builds fill in the real ones.
 - One tool command per code block (environment exports may share one); the

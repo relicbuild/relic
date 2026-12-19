@@ -12,6 +12,13 @@ export default defineAppConfig({
       code: {
         base: 'wrap-anywhere'
       },
+      codeIcon: {
+        env: 'i-lucide-file-cog',
+        json: 'i-lucide-file-braces',
+        vars: 'i-lucide-file-cog',
+        xml: 'i-lucide-file-code',
+        yaml: 'i-lucide-file-code'
+      },
       collapsible: {
         slots: {
           triggerLabel: 'text-start whitespace-normal'
