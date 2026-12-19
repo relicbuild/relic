@@ -173,7 +173,7 @@ func TestCIRunsTheScenariosItLeavesOut(t *testing.T) {
 		out := make([]string, 0, len(matches))
 
 		for _, m := range matches {
-			out = append(out, m[1])
+			out = append(out, strings.Fields(m[1])...)
 		}
 
 		slices.Sort(out)

@@ -25,6 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # After "|", unlike ",", go also goes on when the proxy does not answer.
+  GOPROXY: https://proxy.golang.org|direct
   GOLANGCI_LINT_VERSION: v2.16.0
   GOVULNCHECK_VERSION: v1.11.0
 
@@ -247,10 +249,14 @@ jobs:
             tier: core
             part: ui
             arguments: -suites ui
-          - name: e2e:platform-scans
+          - name: e2e:platform-audit
             tier: platform
-            part: scans
-            arguments: -scenarios 'audit scan'
+            part: audit
+            arguments: -scenarios 'audit'
+          - name: e2e:platform-scan
+            tier: platform
+            part: scan
+            arguments: -scenarios 'scan'
           - name: e2e:platform-scenarios
             tier: platform
             part: scenarios
