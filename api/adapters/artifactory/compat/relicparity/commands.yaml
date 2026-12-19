@@ -25,11 +25,11 @@ commands:
   rt git-lfs-clean:
     relic: artifact lfs clean
   rt repo-create:
-    relic: apply
+    relic: repository create
   rt repo-update:
-    relic: apply
+    relic: repository update
   rt repo-delete:
-    relic: delete
+    relic: repository delete
   rt user-create:
     relic: apply
   rt users-create:
