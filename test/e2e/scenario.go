@@ -43,6 +43,23 @@ func Tier(path string) (string, error) {
 	return "core", nil
 }
 
+// Images returns the images the scenario script at path runs in the shared
+// Docker daemon, from its "# images:" line.
+func Images(path string) ([]string, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // a scenario script of this repository
+	if err != nil {
+		return nil, err
+	}
+
+	for line := range strings.Lines(string(b)) {
+		if rest, ok := strings.CutPrefix(line, "# images:"); ok {
+			return strings.Fields(rest), nil
+		}
+	}
+
+	return nil, nil
+}
+
 // Paths of the compatibility suite, relative to the repository.
 const (
 	scenarioDir  = "api/adapters/artifactory/compat/fixtures/scenarios"

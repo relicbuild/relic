@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -114,6 +115,47 @@ func TestTier(t *testing.T) {
 				t.Errorf("Tier() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestScenariosRunTheImagesTheyDeclare(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join("../..", scenarioDir)
+
+	names, err := Names(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	declared := 0
+
+	for _, name := range names {
+		path := filepath.Join(dir, name+".sh")
+
+		images, err := Images(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		script, err := os.ReadFile(path) //nolint:gosec // a scenario script of this repository
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, body, _ := strings.Cut(string(script), "\nsource ")
+
+		for _, image := range images {
+			declared++
+
+			if !strings.Contains(body, image+" ") {
+				t.Errorf("%s declares the image %s and does not run it", name, image)
+			}
+		}
+	}
+
+	if declared == 0 {
+		t.Error("no scenario declares an image")
 	}
 }
 

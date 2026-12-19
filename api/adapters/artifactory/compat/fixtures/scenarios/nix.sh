@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers: nix
+# images: nixos/nix:2.35.3
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_TLS_URL:-}" || -z "${TLS_CA:-}" || -z "${SCENARIO_USER:-}" ]] || ! docker info >/dev/null 2>&1; then
   echo "skipped: SCENARIO_TLS_URL/TLS_CA/SCENARIO_USER or a docker daemon missing" >&2

@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -26,23 +25,87 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
-// clientImages are the images scenarios run inside the shared Docker
-// daemon; the host's Docker keeps them, and each run loads them into the
-// daemon.
-var clientImages = []string{
-	"alpine:3.25",
-	"debian:trixie-slim",
-	"mono:6.12",
-	"nixos/nix:2.36.1",
-	"osixia/openldap:1.5.0",
-	"quay.io/podman/stable:v5",
-	"rockylinux/rockylinux:10.3",
-	"ghcr.io/opencontainers/distribution-spec/conformance:v1.1.1",
+// imageCopies bounds how many images load into the shared Docker daemon at once.
+const imageCopies = 3
+
+// scenarioImages are the images the scenarios run in the shared Docker
+// daemon. The host's Docker keeps them, and each run copies them into the
+// daemon while the scenarios that need none already run.
+type scenarioImages struct {
+	needed map[string][]string
+	copies map[string]*imageCopy
 }
 
-// daemon starts a Docker daemon on the stack's network under alias, holding
-// images; its storage is an anonymous volume, removed with it.
-func daemon(ctx context.Context, s stack, alias string, images []string) (testcontainers.Container, error) {
+type imageCopy struct {
+	done chan struct{}
+	err  error
+}
+
+func imagesOf(names []string) (*scenarioImages, error) {
+	out := &scenarioImages{
+		needed: map[string][]string{},
+		copies: map[string]*imageCopy{},
+	}
+
+	for _, name := range names {
+		images, err := Images(filepath.Join(root, scenarioDir, name+".sh"))
+		if err != nil {
+			return nil, err
+		}
+
+		out.needed[name] = images
+
+		for _, image := range images {
+			out.copies[image] = &imageCopy{
+				done: make(chan struct{}),
+			}
+		}
+	}
+
+	return out, nil
+}
+
+// load copies every image into c in the background.
+func (i *scenarioImages) load(ctx context.Context, c testcontainers.Container) {
+	slots := make(chan struct{}, imageCopies)
+
+	for image, copied := range i.copies {
+		go func() {
+			defer close(copied.done)
+
+			slots <- struct{}{}
+
+			defer func() {
+				<-slots
+			}()
+
+			copied.err = loadImage(ctx, c, image)
+		}()
+	}
+}
+
+// wait returns once the images of the scenario name are in the daemon.
+func (i *scenarioImages) wait(ctx context.Context, name string) error {
+	for _, image := range i.needed[name] {
+		copied := i.copies[image]
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-copied.done:
+		}
+
+		if copied.err != nil {
+			return copied.err
+		}
+	}
+
+	return nil
+}
+
+// daemon starts a Docker daemon on the stack's network under alias; its
+// storage is an anonymous volume, removed with it.
+func daemon(ctx context.Context, s stack, alias string) (testcontainers.Container, error) {
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			Image: "docker:29-dind",
@@ -78,48 +141,17 @@ func daemon(ctx context.Context, s stack, alias string, images []string) (testco
 		return c, fmt.Errorf("docker daemon %s: %w", alias, err)
 	}
 
-	if err := loadImages(ctx, c, images); err != nil {
-		return c, fmt.Errorf("docker daemon %s: %w", alias, err)
-	}
-
 	return c, nil
 }
 
-func loadImages(ctx context.Context, c testcontainers.Container, images []string) error {
-	var (
-		mu    sync.Mutex
-		errs  []error
-		pulls sync.WaitGroup
-	)
-
-	for _, image := range images {
-		pulls.Go(func() {
-			if _, err := command(ctx, "docker", "image", "inspect", image); err == nil {
-				return
-			}
-
-			if err := pull(ctx, image); err != nil {
-				mu.Lock()
-				defer mu.Unlock()
-
-				errs = append(errs, err)
-			}
-		})
-	}
-
-	pulls.Wait()
-
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
-
-	for _, image := range images {
-		if err := copyImage(ctx, c, image); err != nil {
+func loadImage(ctx context.Context, c testcontainers.Container, image string) error {
+	if _, err := command(ctx, "docker", "image", "inspect", image); err != nil {
+		if err := pull(ctx, image); err != nil {
 			return err
 		}
 	}
 
-	return nil
+	return copyImage(ctx, c, image)
 }
 
 func copyImage(ctx context.Context, c testcontainers.Container, image string) error {

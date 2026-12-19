@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers:
+# images: osixia/openldap:1.5.0
 source "$(dirname "$0")/lib.sh"
 if [[ ${SCENARIO_REMOTE_SERVER:-} == true ]]; then
   echo "skipped: a remote server cannot reach the scenario's LDAP server" >&2

@@ -33,6 +33,11 @@ var (
 		"",
 		"space-separated scenarios to run instead of every scenario of the tier",
 	)
+	withoutFlag = flag.String(
+		"without",
+		"",
+		"space-separated scenarios to leave out, which another run covers",
+	)
 	suitesFlag = flag.String(
 		"suites",
 		"scenarios ui",

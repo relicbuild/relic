@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # covers:
+# images: rockylinux/rockylinux:10.2
 # dnf set up with relic package setup dnf keeps working when the
 # repository's signing key is rotated: dnf makecache after the rotation
 # refetches the key from what setup wrote. It passes once setup writes
