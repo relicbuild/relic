@@ -1,6 +1,7 @@
 # Weekly update pull requests: minor and patch versions grouped per
 # ecosystem, each major version in its own pull request. A release must be
 # public for a week (a month for a major version) before it is proposed.
+# Security updates come as they are published, in one group per ecosystem.
 version: 2
 
 updates:
@@ -27,6 +28,10 @@ updates:
         update-types:
           - minor
           - patch
+      go-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: npm
     directories:
@@ -46,6 +51,10 @@ updates:
         update-types:
           - minor
           - patch
+      web-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
@@ -63,6 +72,10 @@ updates:
         update-types:
           - minor
           - patch
+      actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: docker
     directories:
@@ -85,6 +98,10 @@ updates:
         update-types:
           - minor
           - patch
+      images-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: docker-compose
     directory: /deploy
@@ -102,6 +119,10 @@ updates:
         update-types:
           - minor
           - patch
+      compose-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: helm
     directory: /helm/relic
@@ -119,3 +140,7 @@ updates:
         update-types:
           - minor
           - patch
+      chart-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
