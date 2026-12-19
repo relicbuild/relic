@@ -184,7 +184,8 @@ done
 kubectl delete pod pulled anonymous --wait=false >/dev/null
 sk=(skopeo --override-os linux)
 creds=(--creds "admin:$password" --tls-verify=false)
-"${sk[@]}" inspect "${creds[@]}" "docker://$image" | jq -e '.Architecture == "amd64"' >/dev/null
+architecture=$(docker version --format '{{.Server.Arch}}')
+"${sk[@]}" inspect "${creds[@]}" "docker://$image" | jq -e --arg want "$architecture" '.Architecture == $want' >/dev/null
 "${sk[@]}" list-tags "${creds[@]}" "docker://localhost:$port/k8s-docker/curl" | jq -e '.Tags == ["1"]' >/dev/null
 "${sk[@]}" copy --src-creds "admin:$password" --dest-creds "admin:$password" --src-tls-verify=false --dest-tls-verify=false \
   "docker://$image" "docker://localhost:$port/k8s-docker/copied/curl:1"
