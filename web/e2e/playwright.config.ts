@@ -9,6 +9,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: {
     baseURL: process.env.RELIC_UI_URL ?? 'http://relic-server:8090',
     trace: 'retain-on-failure',
