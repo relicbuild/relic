@@ -22,12 +22,6 @@ test('a link to a docs section opens at that section', async ({ page }) => {
   await expect(page.locator('#relicdown')).toBeInViewport()
 })
 
-test('the old address of a docs page opens the section it moved to', async ({ page }) => {
-  await page.goto('/docs/guides/package-types/cargo')
-  await expect(page).toHaveURL(/\/docs\/repositories\/other-languages#rust$/)
-  await expect(page.locator('#rust')).toBeInViewport()
-})
-
 test('docs pages with long code words fit a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const path of ['/docs/repositories/containers-and-helm', '/docs/reference/cli']) {

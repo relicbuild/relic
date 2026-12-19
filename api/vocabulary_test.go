@@ -14,7 +14,6 @@ var jfrogAllowed = []string{
 	"api/adapters/artifactory/",
 	"test/e2e/",
 	"web/layers/site/content/",
-	"web/layers/site/docs-redirects.ts",
 	"docs/",
 	"README.md",
 	"AGENTS.md",

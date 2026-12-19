@@ -1,5 +1,4 @@
 import { fileURLToPath } from 'node:url'
-import { docsRedirects } from './docs-redirects'
 
 export default defineNuxtConfig({
   extends: ['docus'],
@@ -48,8 +47,7 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/docs': { redirect: '/docs/overview/introduction' },
-    ...Object.fromEntries(Object.entries(docsRedirects).map(([from, to]) => [from, { redirect: to }]))
+    '/docs': { redirect: '/docs/overview/introduction' }
   },
 
   compatibilityDate: '2026-06-30',
