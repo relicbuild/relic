@@ -16,3 +16,23 @@ test('the landing page shows the server address and a sign-in button', async ({ 
   await page.getByRole('tab', { name: 'relic' }).click()
   await expect(page.getByText(`relic auth login ${new URL(baseURL!).origin}`)).toBeVisible()
 })
+
+test('a link to a docs section opens at that section', async ({ page }) => {
+  await page.goto('/docs/guides/monitoring#relicdown')
+  await expect(page.locator('#relicdown')).toBeInViewport()
+})
+
+test('the old address of a docs page opens the section it moved to', async ({ page }) => {
+  await page.goto('/docs/guides/package-types/cargo')
+  await expect(page).toHaveURL(/\/docs\/guides\/package-types\/other-languages#rust$/)
+  await expect(page.locator('#rust')).toBeInViewport()
+})
+
+test('docs pages with long code words fit a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const path of ['/docs/guides/package-types/docker', '/docs/cli/setup']) {
+    await page.goto(path)
+    await expect(page.locator('h1')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBe(0)
+  }
+})

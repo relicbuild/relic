@@ -8,6 +8,16 @@ export default defineAppConfig({
       primary: 'green',
       neutral: 'slate'
     },
+    prose: {
+      code: {
+        base: 'wrap-anywhere'
+      },
+      collapsible: {
+        slots: {
+          triggerLabel: 'text-start whitespace-normal'
+        }
+      }
+    },
     select: {
       slots: {
         placeholder: 'truncate text-muted'
