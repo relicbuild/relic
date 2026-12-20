@@ -79,7 +79,7 @@ jf rt s "$LOCAL/relic-native/1.0.0/*" | expect_count 2
 step "pip install through the virtual (local and pypi.org), then hash-checking mode"
 python3 -m venv venv
 venv/bin/pip install -q --index-url "$(authed "$simple")" relic-native==1.0.0
-venv/bin/python -c 'import relic_native, six; print(relic_native.hello())' | grep -q "hello from relic"
+venv/bin/python -c 'import relic_native, six; print(relic_native.hello())' | output_matches "hello from relic"
 jf rt s "$REMOTE/packages/*/six-*-py2.py3-none-any.whl" | jq -e 'length >= 1' >/dev/null
 venv/bin/pip download -q --no-deps --index-url "$(authed "$simple")" -d dl six==1.16.0
 printf 'six==1.16.0 --hash=sha256:%s\n' "$(sha256sum dl/six-1.16.0-py2.py3-none-any.whl | cut -d' ' -f1)" >requirements.txt

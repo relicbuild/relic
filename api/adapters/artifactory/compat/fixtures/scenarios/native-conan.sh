@@ -72,7 +72,7 @@ conan lock create --requires="relicnative/[>=1.0 <1.1]" -r relic --lockfile-out=
 grep -q "relicnative/1.0#" conan.lock
 conan remove "*" -c >/dev/null
 conan install --requires="relicnative/[>=1.0 <1.1]" --lockfile=conan.lock -r relic
-conan list "relicnative/1.0#*" | grep -q "relicnative/1.0"
+conan list "relicnative/1.0#*" | output_matches "relicnative/1.0"
 cd ..
 
 step "a ConanCenter package through the remote member"

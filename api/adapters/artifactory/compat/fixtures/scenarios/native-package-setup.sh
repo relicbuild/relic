@@ -72,7 +72,7 @@ step "Poetry for a repository named pypi: its own name, the printed source add a
 login "$SCENARIO_TLS_URL" plain
 relic package setup poetry "$PYPI" --write | tee poetry-setup.txt
 grep -q "poetry publish -r relic-pypi" poetry-setup.txt
-poetry config repositories.relic-pypi | grep -q "/pypi/$PYPI"
+poetry config repositories.relic-pypi | output_matches "/pypi/$PYPI"
 if grep -q 'http-basic.pypi\]' "$HOME/.config/pypoetry/auth.toml" 2>/dev/null ||
   poetry config http-basic.pypi >/dev/null 2>&1; then
   echo "setup stored credentials under Poetry's pypi name" >&2
@@ -97,7 +97,7 @@ step "pip: setup writes cert to pip.conf; a download trusts it without the syste
 relic package setup pip "$PYPI" --write
 python3 -m venv venv
 without_system_trust venv/bin/pip download -q --no-deps --no-cache-dir -d dl relic-setup-demo==0.2.0
-ls dl | grep -q 'relic_setup_demo-0.2.0'
+ls dl | output_matches 'relic_setup_demo-0.2.0'
 
 step "npm: refuses the authority before setup; setup writes cafile to ~/.npmrc, publish and install trust it, and npmjs.org still works"
 if npm ping --registry="$SCENARIO_TLS_URL/npm/$NPM/" --fetch-retries=0 >npm-untrusted.txt 2>&1; then

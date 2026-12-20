@@ -56,7 +56,7 @@ jf rbdell "$RB" 1.0 PROD --quiet
 curl -sf -u "$SCENARIO_USER:$SCENARIO_PASSWORD" "$SCENARIO_URL/lifecycle/api/v2/promotion/records/$RB/1.0" |
   jq -e '.total == 0' >/dev/null
 jf rbdelr "$RB" 2.0 --quiet
-jf rbs versions "$RB" | grep -q "2.0"
+jf rbs versions "$RB" | output_matches "2.0"
 
 for v in 1.0 2.0 3.0; do jf rbdell "$RB" "$v" --quiet >/dev/null 2>&1 || true; done
 jf rt bdi "$BUILD" --max-builds 0 >/dev/null 2>&1 || true

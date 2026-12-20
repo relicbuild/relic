@@ -47,7 +47,7 @@ chmod 755 %{buildroot}/usr/bin/relic-dnfkey
 SPEC
 rpmbuild -bb --define "_topdir $WORK/rpmbuild" rpmbuild/SPECS/relic-dnfkey.spec >/dev/null
 jf rt u rpmbuild/RPMS/noarch/relic-dnfkey-1.0-1.noarch.rpm "$LOCAL/r/"
-jf rt curl -sf "/$LOCAL/repodata/repomd.xml" | grep -q primary
+jf rt curl -sf "/$LOCAL/repodata/repomd.xml" | output_matches primary
 
 step "relic package setup dnf writes the repository file and its key; a Rocky Linux client installs with them"
 printf '%s\n' "$SCENARIO_PASSWORD" | relic auth login "$SCENARIO_URL" --user "$SCENARIO_USER" --password-stdin >/dev/null

@@ -56,7 +56,7 @@ jf rt u app.txt "$LOCAL/app/1.0/" --server-id cli | jq -e '.totals.success == 1'
 
 step "relic get, search and download see it"
 relic get repositories -o name | grep -x "$LOCAL" >/dev/null
-relic get repository "$LOCAL" -o yaml | grep -q 'description: relic CLI scenario'
+relic get repository "$LOCAL" -o yaml | output_matches 'description: relic CLI scenario'
 [[ "$(relic artifact search app.txt --repository "$LOCAL" -o json | jq -r '.items[] | .repository + "/" + .path')" == "$LOCAL/app/1.0/app.txt" ]]
 [[ "$(relic artifact download "$LOCAL/app/1.0/app.txt" -o -)" == hello ]]
 

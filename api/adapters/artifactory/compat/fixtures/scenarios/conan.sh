@@ -57,7 +57,7 @@ grep -q "relicpkg/1.0" list.txt
 conan remove "relicpkg/*" -c >/dev/null
 cd "$WORK"
 jf conan install --requires=relicpkg/1.0 -r relic
-conan list "relicpkg/1.0:*" | grep -q "relicpkg/1.0"
+conan list "relicpkg/1.0:*" | output_matches "relicpkg/1.0"
 
 step "a ConanCenter package through the remote member"
 jf conan install --requires=nlohmann_json/3.11.3 -r relic
@@ -65,7 +65,7 @@ jf rt s "$REMOTE/_/nlohmann_json/3.11.3/_/*/export/conanfile.py" | jq -e 'length
 
 step "remove from the server"
 conan remove "relicpkg/1.0" -r relic -c
-if conan list "relicpkg/*" -r relic 2>/dev/null | grep -q "relicpkg/1.0"; then
+if conan list "relicpkg/*" -r relic 2>/dev/null | output_matches "relicpkg/1.0"; then
   echo "relicpkg still listed after remove" >&2; exit 1
 fi
 

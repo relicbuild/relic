@@ -27,7 +27,7 @@ jf rt curl -sf "/$LOCAL/demo-0.3.0.tgz" -o /dev/null
 
 step "helm repo add and pull through the virtual"
 helm repo add relic "$SCENARIO_TLS_URL/artifactory/api/helm/$VIRTUAL" --username "$SCENARIO_USER" --password "$SCENARIO_PASSWORD"
-helm search repo relic/demo --version 0.3.0 | grep -q demo
+helm search repo relic/demo --version 0.3.0 | output_matches demo
 rm -f demo-0.3.0.tgz
 helm pull relic/demo --version 0.3.0
 test -f demo-0.3.0.tgz

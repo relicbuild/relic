@@ -52,7 +52,7 @@ jf rt s "$REMOTE/is-number/*" | expect_count 1
 
 step "dist-tags"
 npm dist-tag add relic-scenario-pkg@1.0.0 beta
-npm dist-tag ls relic-scenario-pkg | grep -q "beta: 1.0.0"
+npm dist-tag ls relic-scenario-pkg | output_matches "beta: 1.0.0"
 
 step "jf npm-config, jf npm install and jf npm publish with build info"
 rm -f "$WORK/.npmrc"

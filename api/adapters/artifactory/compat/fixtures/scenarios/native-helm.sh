@@ -41,14 +41,14 @@ done
 step "helm repo add, update, search, pull, show, template through the virtual"
 helm repo add relic "$repo_url" --username "$SCENARIO_USER" --password "$SCENARIO_PASSWORD"
 helm repo update relic
-helm search repo relic/web --versions | grep -q "1.0.0"
+helm search repo relic/web --versions | output_matches "1.0.0"
 [[ "$(helm search repo relic/web -o json | jq -r '.[0].version')" == "1.1.0" ]]
 helm search repo relic/cert-manager --version v1.16.2 -o json | jq -e 'any(.[]; .name == "relic/cert-manager")' >/dev/null
 mkdir pulled
 helm pull relic/web --version 1.0.0 -d pulled && test -f pulled/web-1.0.0.tgz
 helm pull relic/cert-manager --version v1.16.2 -d pulled && test -f pulled/cert-manager-v1.16.2.tgz
-helm show chart relic/web | grep -q "^version: 1.1.0"
-helm template demo relic/web --version 1.0.0 | grep -q "kind: Deployment"
+helm show chart relic/web | output_matches "^version: 1.1.0"
+helm template demo relic/web --version 1.0.0 | output_matches "kind: Deployment"
 jf rt s "$REMOTE/charts/cert-manager-v1.16.2.tgz" | expect_count 1
 
 step "a remote whose index lists charts on another host: helm pulls them through Relic, which caches them"
@@ -82,9 +82,9 @@ echo "$SCENARIO_PASSWORD" | helm registry login "$host" -u "$SCENARIO_USER" --pa
 chart api 2.0.0
 helm push api-2.0.0.tgz "oci://$host/$OCI" 2>&1 | tee push.log
 grep -q "Digest: sha256:" push.log
-helm show chart "oci://$host/$OCI/api" --version 2.0.0 | grep -q "^name: api"
+helm show chart "oci://$host/$OCI/api" --version 2.0.0 | output_matches "^name: api"
 helm pull "oci://$host/$OCI/api" --version 2.0.0 -d pulled && test -f pulled/api-2.0.0.tgz
-helm template demo "oci://$host/$OCI/api" --version 2.0.0 | grep -q "kind: Service"
+helm template demo "oci://$host/$OCI/api" --version 2.0.0 | output_matches "kind: Service"
 jf rt s "$OCI/api/2.0.0/manifest.json" | expect_count 1
 helm registry logout "$host"
 mkdir -p "$WORK/anon"
@@ -128,5 +128,5 @@ test -f helmfile.lock
 helmfile template >rendered.yaml
 grep -q "name: web" rendered.yaml && grep -q "name: api" rendered.yaml && grep -q "cert-manager" rendered.yaml
 helmfile fetch --output-dir fetched
-find fetched -name 'web-1.1.0.tgz' | grep -q . && find fetched -name 'api-2.0.0.tgz' | grep -q .
+find fetched -name 'web-1.1.0.tgz' | output_matches . && find fetched -name 'api-2.0.0.tgz' | output_matches .
 cd ..

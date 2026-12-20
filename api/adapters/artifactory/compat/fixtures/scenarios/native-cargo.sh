@@ -60,7 +60,7 @@ jf rt s "$LOCAL/crates/relic_native_crate/*" | expect_count 2
 jf rt s "$REMOTE-cache/*itoa*" | jq -e 'length >= 1' >/dev/null
 
 step "cargo search and cargo add against the local registry"
-cargo search --registry relic relic_native | grep -q 'relic_native_crate = "0.2.0"'
+cargo search --registry relic relic_native | output_matches 'relic_native_crate = "0.2.0"'
 cargo new -q app && cd app
 cargo add --registry relic relic_native_crate@0.1.0
 grep -q 'relic_native_crate = { version = "0.1.0", registry = "relic" }' Cargo.toml

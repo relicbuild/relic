@@ -70,7 +70,7 @@ project "$WORK/lib" lib 1.0.0
 project "$WORK/snap" snap 2.0.0-SNAPSHOT
 (cd "$WORK/snap" && "${MVN[@]}" deploy && "${MVN[@]}" deploy)
 jf rt s "$REL/relic/scenario/lib/1.0.0/*.jar" | expect_count 1
-curl -sf -u "$SCENARIO_USER:$SCENARIO_PASSWORD" "$art/$SNAP/relic/scenario/snap/2.0.0-SNAPSHOT/maven-metadata.xml" | grep -q "<buildNumber>2</buildNumber>"
+curl -sf -u "$SCENARIO_USER:$SCENARIO_PASSWORD" "$art/$SNAP/relic/scenario/snap/2.0.0-SNAPSHOT/maven-metadata.xml" | output_matches "<buildNumber>2</buildNumber>"
 
 step "a consumer resolves both, plus commons-lang3 from Central, through the virtual"
 project "$WORK/app" app 0.1.0 "<dependency><groupId>relic.scenario</groupId><artifactId>lib</artifactId><version>1.0.0</version></dependency>
@@ -78,7 +78,7 @@ project "$WORK/app" app 0.1.0 "<dependency><groupId>relic.scenario</groupId><art
 <dependency><groupId>org.apache.commons</groupId><artifactId>commons-lang3</artifactId><version>3.14.0</version></dependency>"
 rm -rf "$WORK/m2/repository/relic"
 (cd "$WORK/app" && "${MVN[@]}" package)
-ls "$WORK/m2/repository/relic/scenario/snap/2.0.0-SNAPSHOT/" | grep -q -- '-2.jar$'
+ls "$WORK/m2/repository/relic/scenario/snap/2.0.0-SNAPSHOT/" | output_matches -- '-2.jar$'
 jf rt s "$CENTRAL/org/apache/commons/commons-lang3/3.14.0/*.jar" | expect_count 1
 
 step "jf mvn deploy with build info (extractor fetched through Relic)"
@@ -90,7 +90,7 @@ project "$WORK/jfmvn" jfmvn 3.0.0 "<dependency><groupId>org.apache.commons</grou
   jf mvn deploy -B -q -s "$WORK/m2/settings.xml" --build-name "$BUILD-mvn" --build-number 1 &&
   jf rt bp "$BUILD-mvn" 1)
 jf rt s "$REL/relic/scenario/jfmvn/3.0.0/*" | expect_count 2
-curl -sf -u "$SCENARIO_USER:$SCENARIO_PASSWORD" "$art/$REL/relic/scenario/jfmvn/maven-metadata.xml" | grep -q "<release>3.0.0</release>"
+curl -sf -u "$SCENARIO_USER:$SCENARIO_PASSWORD" "$art/$REL/relic/scenario/jfmvn/maven-metadata.xml" | output_matches "<release>3.0.0</release>"
 jf rt curl -s "/api/build/$BUILD-mvn/1" | jq -e '.buildInfo.modules[0].artifacts | length == 2' >/dev/null
 jf rt curl -s "/api/build/$BUILD-mvn/1" | jq -e '.buildInfo.modules[0].dependencies | length >= 1' >/dev/null
 jf rt s --build "$BUILD-mvn/1" "$REL/" | expect_count 2
