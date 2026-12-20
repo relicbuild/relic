@@ -480,7 +480,7 @@ func (s *Service) remotePackage(
 }
 
 func (s *Service) upstreamJSON(ctx context.Context, m repository.Repository, u, cachePath string, v any) error {
-	item, err := s.repos.ResolveURL(ctx, m, u, cachePath)
+	item, err := s.repos.ResolveMetadataURL(ctx, m, u, cachePath)
 	if errors.Is(err, repository.ErrNotFound) {
 		return ErrNotFound
 	}
