@@ -7,6 +7,7 @@ import (
 	"crypto/sha1" //nolint:gosec // wire checksum
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -82,6 +83,64 @@ func TestRemoteMissedRetrievals(t *testing.T) {
 
 	if n := hits.Load(); n != 2 {
 		t.Errorf("with the period off, upstream asked %d times, want every time", n)
+	}
+}
+
+func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+	srv, hits := countingUpstream(t, func(w http.ResponseWriter, n int32) {
+		_, _ = fmt.Fprintf(w, "answer %d", n)
+	})
+	r := remoteRepo("go-remote", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	now := time.Now()
+	s.now = func() time.Time {
+		return now
+	}
+
+	for _, tt := range []struct {
+		name    string
+		after   time.Duration
+		resolve func(context.Context, Repository, string, string) (Item, error)
+		want    int32
+	}{
+		{
+			name:    "first request",
+			resolve: s.ResolveMetadataURL,
+			want:    1,
+		},
+		{
+			name:    "within the period",
+			after:   time.Hour,
+			resolve: s.ResolveMetadataURL,
+			want:    1,
+		},
+		{
+			name:    "after the period, a file that is not metadata",
+			after:   2 * time.Hour,
+			resolve: s.ResolveURL,
+			want:    1,
+		},
+		{
+			name:    "after the period",
+			resolve: s.ResolveMetadataURL,
+			want:    2,
+		},
+	} {
+		now = now.Add(tt.after)
+
+		if _, err := tt.resolve(t.Context(), r, srv.URL+"/lookup/lib@v1.0.0", "lookup/lib@v1.0.0"); err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+
+		if n := hits.Load(); n != tt.want {
+			t.Errorf("%s: upstream asked %d times, want %d", tt.name, n, tt.want)
+		}
 	}
 }
 

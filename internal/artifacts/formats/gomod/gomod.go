@@ -334,7 +334,12 @@ func (s *Service) SumDB(ctx context.Context, m repository.Repository, name, p st
 
 	u := "https://" + name + "/" + p
 	if p != "latest" {
-		item, err := s.repos.ResolveURL(ctx, m, u, ".sumdb/"+name+"/"+p)
+		resolve := s.repos.ResolveURL
+		if strings.HasPrefix(p, "lookup/") {
+			resolve = s.repos.ResolveMetadataURL
+		}
+
+		item, err := resolve(ctx, m, u, ".sumdb/"+name+"/"+p)
 		if errors.Is(err, repository.ErrNotFound) {
 			err = ErrNotFound
 		}
