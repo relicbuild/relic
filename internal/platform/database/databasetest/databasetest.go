@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"relic/internal/platform/database"
 	"relic/migrations"
@@ -90,6 +91,29 @@ func RequirePostgreSQL(t *testing.T) {
 
 	if SQLite() {
 		t.Skip("PostgreSQL only")
+	}
+}
+
+// AgeItems makes every stored file look last updated age ago, so that a
+// test need not wait for a remote repository's cache period.
+func AgeItems(t testing.TB, db *database.DB, age time.Duration) {
+	t.Helper()
+
+	updated := time.Now().Add(-age).UTC().Format("2006-01-02 15:04:05.000000-07:00")
+
+	rows, err := db.Query(t.Context(), "UPDATE items SET updated = '"+updated+"' RETURNING name")
+	if err != nil {
+		t.Fatalf("age items: %v", err)
+	}
+
+	defer rows.Close()
+
+	for rows.Next() {
+		continue
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("age items: %v", err)
 	}
 }
 

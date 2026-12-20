@@ -102,7 +102,7 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 
 	if base, _, ok := checksumOf(t.Path); ok {
 		rp, err := h.repos.GetRepository(ctx, t.Repo)
-		if err == nil && rp.Class == repository.ClassLocal {
+		if err == nil && (rp.Class == repository.ClassLocal || replacedUpstream(rp, base)) {
 			readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
 			if err != nil {
 				h.writeError(w, r, err)

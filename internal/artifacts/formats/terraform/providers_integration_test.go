@@ -3,6 +3,7 @@
 package terraform_test
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -95,84 +96,142 @@ func TestRemoteProviderArchives(t *testing.T) {
 	}
 }
 
-func TestRemoteProviderPackageFollowsANewDownloadURL(t *testing.T) {
+func TestRemoteProviderPackageFollowsItsRegistry(t *testing.T) {
 	t.Parallel()
 
 	const filename = "terraform-provider-random_1.0.0_linux_amd64.zip"
 
-	ctx := t.Context()
-	log := slog.New(slog.DiscardHandler)
-	repos := repository.NewService(databasetest.NewDB(t), objectstoretest.NewMemory(), log)
-	repos.AllowPrivateUpstreams(true)
+	type registry struct {
+		url, content string
+		status       int
+	}
 
-	svc := terraform.NewService(repos, log)
+	for _, tt := range []struct {
+		name          string
+		before, after registry
+		// age is how old the cached documents are at the second download.
+		age time.Duration
+		// missing is whether the first download fails.
+		missing bool
+	}{
+		{
+			name: "an expired URL within the cache period",
+			before: registry{
+				url:    "/expired.zip",
+				status: http.StatusForbidden,
+			},
+			after: registry{
+				url:     "/current.zip",
+				content: "provider",
+			},
+			age:     10 * time.Minute,
+			missing: true,
+		},
+		{
+			name: "an expired URL that answers not found",
+			before: registry{
+				url:    "/expired.zip",
+				status: http.StatusNotFound,
+			},
+			after: registry{
+				url:     "/current.zip",
+				content: "provider",
+			},
+			age:     10 * time.Minute,
+			missing: true,
+		},
+		{
+			name: "a version published again",
+			before: registry{
+				url:     "/random.zip",
+				content: "first",
+			},
+			after: registry{
+				url:     "/random.zip",
+				content: "second",
+			},
+			age: 3 * time.Hour,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	var expired atomic.Bool
+			ctx := t.Context()
+			log := slog.New(slog.DiscardHandler)
+			db := databasetest.NewDB(t)
+			repos := repository.NewService(db, objectstoretest.NewMemory(), log)
+			repos.AllowPrivateUpstreams(true)
 
-	expired.Store(true)
+			svc := terraform.NewService(repos, log)
 
-	mux := http.NewServeMux()
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
+			var current atomic.Pointer[registry]
 
-	mux.HandleFunc(
-		"/v1/providers/hashicorp/random/1.0.0/download/linux/amd64",
-		func(w http.ResponseWriter, _ *http.Request) {
-			file := "/current.zip"
-			if expired.Load() {
-				file = "/expired.zip"
+			current.Store(&tt.before)
+
+			var srv *httptest.Server
+
+			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				now := current.Load()
+
+				switch r.URL.Path {
+				case "/v1/providers/hashicorp/random/1.0.0/download/linux/amd64":
+					_, _ = fmt.Fprintf(
+						w,
+						`{"filename":%q,"download_url":%q,"shasum":"%x"}`,
+						filename,
+						srv.URL+now.url,
+						sha256.Sum256([]byte(now.content)),
+					)
+				case now.url:
+					w.WriteHeader(cmp.Or(now.status, http.StatusOK))
+
+					_, _ = io.WriteString(w, now.content)
+				default:
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(srv.Close)
+
+			upstream, err := url.Parse(srv.URL)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			_, _ = fmt.Fprintf(
-				w,
-				`{"filename":%q,"download_url":%q,"shasum":"%x"}`,
-				filename,
-				srv.URL+file,
-				sha256.Sum256([]byte("provider")),
-			)
-		},
-	)
-	mux.HandleFunc("/expired.zip", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusForbidden)
-	})
-	mux.HandleFunc("/current.zip", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "provider")
-	})
+			r := repository.Repository{
+				Name:   "terraform-remote",
+				Class:  repository.ClassRemote,
+				Format: repository.FormatTerraform,
+				Config: repository.Config{
+					Remote: &repository.RemoteConfig{
+						URL: srv.URL,
+					},
+				},
+			}
+			if err := repos.CreateRepository(ctx, r); err != nil {
+				t.Fatal(err)
+			}
 
-	upstream, err := url.Parse(srv.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
+			a := terraform.Address{
+				Hostname:  upstream.Hostname(),
+				Namespace: "hashicorp",
+				Type:      "random",
+			}
 
-	r := repository.Repository{
-		Name:   "terraform-remote",
-		Class:  repository.ClassRemote,
-		Format: repository.FormatTerraform,
-		Config: repository.Config{
-			Remote: &repository.RemoteConfig{
-				URL:                srv.URL,
-				CachePeriodSeconds: 1,
-			},
-		},
-	}
-	if err := repos.CreateRepository(ctx, r); err != nil {
-		t.Fatal(err)
-	}
+			if _, err := svc.Package(ctx, r, a, filename); errors.Is(err, terraform.ErrNotFound) != tt.missing {
+				t.Fatalf("first download = %v, want it missing: %t", err, tt.missing)
+			}
 
-	a := terraform.Address{
-		Hostname:  upstream.Hostname(),
-		Namespace: "hashicorp",
-		Type:      "random",
-	}
+			current.Store(&tt.after)
+			databasetest.AgeItems(t, db, tt.age)
 
-	if _, err := svc.Package(ctx, r, a, filename); !errors.Is(err, terraform.ErrNotFound) {
-		t.Fatalf("Package with an expired download URL = %v, want ErrNotFound", err)
-	}
+			item, err := svc.Package(ctx, r, a, filename)
+			if err != nil {
+				t.Fatalf("second download: %v", err)
+			}
 
-	expired.Store(false)
-	time.Sleep(1100 * time.Millisecond)
-
-	if _, err := svc.Package(ctx, r, a, filename); err != nil {
-		t.Errorf("Package after the registry answers a new download URL: %v", err)
+			if want := fmt.Sprintf("%x", sha256.Sum256([]byte(tt.after.content))); item.Checksums.SHA256 != want {
+				t.Errorf("second download has checksum %s, want %s", item.Checksums.SHA256, want)
+			}
+		})
 	}
 }

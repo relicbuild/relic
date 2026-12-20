@@ -90,36 +90,75 @@ func (s *Service) resolveRemote(ctx context.Context, r Repository, path string) 
 		return Item{}, ErrNotFound
 	}
 
-	_, name := SplitPath(clean)
-	upstreamURL := strings.TrimSuffix(cfg.URL, "/") + "/" + escapeSegments(clean)
-
-	return s.resolveCached(ctx, r, cfg, upstreamURL, clean, s.isMetadata(name))
+	return s.resolveCached(ctx, r, cfg, UpstreamFile{
+		URL:      strings.TrimSuffix(cfg.URL, "/") + "/" + escapeSegments(clean),
+		Path:     clean,
+		Metadata: s.isMetadata(r.Format, clean),
+	})
 }
 
-// ResolveURL is Resolve for a remote repository's file whose upstream URL
-// is not <url>/<path>, such as a PyPI simple page on the registry host: it
-// is cached at path and, if metadata, re-validated after the cache period.
-func (s *Service) ResolveURL(ctx context.Context, r Repository, upstreamURL, path string) (Item, error) {
-	return s.resolveURL(ctx, r, upstreamURL, path, false)
+// UpstreamFile is a file of a remote repository whose upstream URL is not
+// <url>/<path>, such as a PyPI simple page on the registry host.
+type UpstreamFile struct {
+	URL string
+	// Path is where the repository caches the file.
+	Path string
+	// Metadata marks a file that can change upstream: it is re-validated
+	// after the cache period. A file that is metadata by its path is always.
+	Metadata bool
+	// MaxAge re-validates metadata sooner than the cache period; 0 does not.
+	MaxAge time.Duration
+	// SHA256 is the file's checksum when it is known: a cached file with
+	// another one is fetched again.
+	SHA256 string
 }
 
-// ResolveMetadataURL is ResolveURL for a file that is metadata whatever its name.
-func (s *Service) ResolveMetadataURL(ctx context.Context, r Repository, upstreamURL, path string) (Item, error) {
-	return s.resolveURL(ctx, r, upstreamURL, path, true)
+func (f UpstreamFile) current(cached Item, now time.Time, cfg RemoteConfig) bool {
+	switch {
+	case cached.IsFolder():
+		return true
+	case f.SHA256 != "":
+		return strings.EqualFold(cached.Checksums.SHA256, f.SHA256)
+	default:
+		return !f.Metadata || now.Sub(cached.Updated) < f.period(cfg)
+	}
 }
 
-func (s *Service) resolveURL(
-	ctx context.Context,
-	r Repository,
-	upstreamURL, path string,
-	metadata bool,
-) (Item, error) {
-	cfg := r.Upstream()
-	if cfg.Offline {
-		return s.cachedOnly(ctx, r.Name, path)
+func (f UpstreamFile) period(cfg RemoteConfig) time.Duration {
+	if f.MaxAge > 0 {
+		return min(f.MaxAge, cfg.CachePeriod())
 	}
 
-	clean, err := CleanPath(path)
+	return cfg.CachePeriod()
+}
+
+// key names the file among the fetches: a file with a known checksum is
+// another one when its URL changes.
+func (f UpstreamFile) key(repoKey string) string {
+	if f.SHA256 != "" {
+		return repoKey + "\x00" + f.Path + "\x00" + f.URL + "\x00" + f.SHA256
+	}
+
+	return repoKey + "\x00" + f.Path
+}
+
+// ResolveURL is ResolveUpstream for the file at upstreamURL cached at path.
+func (s *Service) ResolveURL(ctx context.Context, r Repository, upstreamURL, path string) (Item, error) {
+	return s.ResolveUpstream(ctx, r, UpstreamFile{
+		URL:  upstreamURL,
+		Path: path,
+	})
+}
+
+// ResolveUpstream finds a remote repository's file in its cache, or fetches
+// it from its own URL.
+func (s *Service) ResolveUpstream(ctx context.Context, r Repository, file UpstreamFile) (Item, error) {
+	cfg := r.Upstream()
+	if cfg.Offline {
+		return s.cachedOnly(ctx, r.Name, file.Path)
+	}
+
+	clean, err := CleanPath(file.Path)
 	if err != nil {
 		return Item{}, err
 	}
@@ -128,68 +167,40 @@ func (s *Service) resolveURL(
 		return Item{}, ErrNotFound
 	}
 
-	_, name := SplitPath(clean)
+	file.Path = clean
+	file.Metadata = file.Metadata || s.isMetadata(r.Format, clean)
 
-	return s.resolveCached(ctx, r, cfg, upstreamURL, clean, metadata || s.isMetadata(name))
+	return s.resolveCached(ctx, r, cfg, file)
 }
 
 func (s *Service) cachedOnly(ctx context.Context, repoKey, path string) (Item, error) {
 	return s.Stat(ctx, repoKey, path)
 }
 
-func (s *Service) resolveCached(
-	ctx context.Context,
-	r Repository,
-	cfg RemoteConfig,
-	upstreamURL, path string,
-	metadata bool,
-) (Item, error) {
+func (s *Service) resolveCached(ctx context.Context, r Repository, cfg RemoteConfig, file UpstreamFile) (Item, error) {
 	if cfg.DisableCache {
-		return s.fetchUncached(ctx, r, cfg, upstreamURL, path)
+		return s.fetchUncached(ctx, r, cfg, file)
 	}
 
-	cached, err := s.Stat(ctx, r.Name, path)
-	if err == nil {
-		period := cfg.CachePeriod()
-		if cached.IsFolder() || !metadata || s.now().Sub(cached.Updated) < period {
-			telemetry.RemoteCache(r.Name, string(r.Format), "hit")
-			return cached, nil
-		}
+	cached, err := s.Stat(ctx, r.Name, file.Path)
 
-		refreshKey := r.Name + "\x00" + path
-		if s.failedRefresh.recent(refreshKey, s.now()) {
-			telemetry.RemoteCache(r.Name, string(r.Format), "stale")
-			return cached, nil
-		}
-
-		fresh, ferr := s.fetchShared(ctx, r, cfg, upstreamURL, path, metadata)
-		if ferr != nil {
-			if ctx.Err() == nil {
-				s.failedRefresh.remember(refreshKey, s.now().Add(min(period, failedRefreshPeriod)))
-			}
-
-			telemetry.RemoteCache(r.Name, string(r.Format), "stale")
-			s.log.WarnContext(ctx, "serving stale remote metadata", "repo", r.Name, "path", path, "error", ferr)
-
-			return cached, nil
-		}
-
-		telemetry.RemoteCache(r.Name, string(r.Format), "miss")
-
-		return fresh, nil
-	}
-
-	if !errors.Is(err, ErrNotFound) {
+	switch {
+	case err == nil && file.current(cached, s.now(), cfg):
+		telemetry.RemoteCache(r.Name, string(r.Format), "hit")
+		return cached, nil
+	case err == nil && file.SHA256 == "":
+		return s.refreshCached(ctx, r, cfg, file, cached)
+	case err != nil && !errors.Is(err, ErrNotFound):
 		return cached, err
 	}
 
-	missedKey := r.Name + "\x00" + path
+	missedKey := file.key(r.Name)
 	if s.missed.recent(missedKey, s.now()) {
 		telemetry.RemoteCache(r.Name, string(r.Format), "absent")
 		return Item{}, ErrNotFound
 	}
 
-	item, err := s.fetchShared(ctx, r, cfg, upstreamURL, path, metadata)
+	item, err := s.fetchShared(ctx, r, cfg, file)
 	switch {
 	case errors.Is(err, errUpstreamAbsent):
 		if period := cfg.MissedRetrievalPeriod(); period > 0 {
@@ -206,20 +217,94 @@ func (s *Service) resolveCached(
 	return item, err
 }
 
-func (s *Service) fetchShared(
+func (s *Service) refreshCached(
 	ctx context.Context,
 	r Repository,
 	cfg RemoteConfig,
-	upstreamURL, clean string,
-	metadata bool,
+	file UpstreamFile,
+	cached Item,
 ) (Item, error) {
-	return s.fetches.Do(ctx, r.Name+"\x00"+clean, func(ctx context.Context) (Item, error) {
+	fresh, err := Refresh(
+		ctx,
+		s,
+		r.Name,
+		file.Path,
+		file.period(cfg),
+		func(ctx context.Context) (Item, error) {
+			return s.fetchShared(ctx, r, cfg, file)
+		},
+	)
+	if err == nil {
+		telemetry.RemoteCache(r.Name, string(r.Format), "miss")
+
+		return fresh, nil
+	}
+
+	telemetry.RemoteCache(r.Name, string(r.Format), "stale")
+
+	if !errors.Is(err, ErrRefreshPaused) {
+		s.log.WarnContext(ctx, "serving stale remote metadata", "repo", r.Name, "path", file.Path, "error", err)
+	}
+
+	return cached, nil
+}
+
+// ErrRefreshPaused is a cached file whose last refresh failed a moment ago.
+var ErrRefreshPaused = errors.New("the last refresh failed: the upstream is asked again later")
+
+// Refresh fetches a newer version of the file a remote repository has cached
+// at path. The fetch goes on when its caller leaves, so that a failure is
+// remembered: for a minute, or the cache period if that is shorter, Refresh
+// answers ErrRefreshPaused without asking the upstream.
+func Refresh[T any](
+	ctx context.Context,
+	s *Service,
+	repoKey, path string,
+	period time.Duration,
+	fetch func(context.Context) (T, error),
+) (T, error) {
+	var none T
+
+	key := repoKey + "\x00" + path
+	if s.failedRefresh.recent(key, s.now()) {
+		return none, ErrRefreshPaused
+	}
+
+	type answer struct {
+		fresh T
+		err   error
+	}
+
+	answers := make(chan answer, 1)
+
+	go func() {
+		fresh, err := fetch(context.WithoutCancel(ctx))
+		if err != nil {
+			s.failedRefresh.remember(key, s.now().Add(min(period, FailedRefreshPeriod)))
+		}
+
+		answers <- answer{
+			fresh: fresh,
+			err:   err,
+		}
+	}()
+
+	select {
+	case a := <-answers:
+		return a.fresh, a.err
+	case <-ctx.Done():
+		return none, ctx.Err()
+	}
+}
+
+func (s *Service) fetchShared(ctx context.Context, r Repository, cfg RemoteConfig, file UpstreamFile) (Item, error) {
+	return s.fetches.Do(ctx, file.key(r.Name), func(ctx context.Context) (Item, error) {
 		var item Item
 
 		// Replicas fetch a path once: a waiter finds the file the holder cached.
-		err := s.db.WithLock(ctx, "remote-fetch:"+r.Name+"\x00"+clean, func() error {
-			cached, err := s.Stat(ctx, r.Name, clean)
-			if err == nil && (!metadata || s.now().Sub(cached.Updated) < cfg.CachePeriod()) {
+		err := s.db.WithLock(ctx, "remote-fetch:"+r.Name+"\x00"+file.Path, func() error {
+			cached, err := s.Stat(ctx, r.Name, file.Path)
+			if err == nil && file.current(cached, s.now(), cfg) {
 				item = cached
 				return nil
 			}
@@ -228,7 +313,7 @@ func (s *Service) fetchShared(
 				return err
 			}
 
-			item, err = s.fetchRemote(ctx, r, cfg, upstreamURL, clean)
+			item, err = s.fetchRemote(ctx, r, cfg, file)
 
 			return err
 		})
@@ -244,10 +329,10 @@ func (s *Service) fetchUncached(
 	ctx context.Context,
 	r Repository,
 	cfg RemoteConfig,
-	upstreamURL, path string,
+	file UpstreamFile,
 ) (Item, error) {
-	item, err := s.fetches.Do(ctx, r.Name+"\x00"+path, func(ctx context.Context) (Item, error) {
-		item, err := s.fetchRemote(ctx, r, cfg, upstreamURL, path)
+	item, err := s.fetches.Do(ctx, file.key(r.Name), func(ctx context.Context) (Item, error) {
+		item, err := s.fetchRemote(ctx, r, cfg, file)
 		if err != nil {
 			return Item{}, err
 		}
@@ -259,7 +344,7 @@ func (s *Service) fetchUncached(
 
 			return deleteEmptyParents(ctx, q, r.Name, item.Parent)
 		}); err != nil {
-			return Item{}, fmt.Errorf("drop the uncached %s/%s: %w", r.Name, path, err)
+			return Item{}, fmt.Errorf("drop the uncached %s/%s: %w", r.Name, file.Path, err)
 		}
 
 		return item, nil
@@ -309,13 +394,13 @@ func (s *Service) fetchRemote(
 	ctx context.Context,
 	r Repository,
 	cfg RemoteConfig,
-	upstreamURL, clean string,
+	file UpstreamFile,
 ) (Item, error) {
 	// The retries share one budget: the per-request timeout per attempt.
 	deadline := s.now().Add(upstreamAttempts * requestTimeout(cfg))
 
 	for attempt := 1; ; attempt++ {
-		item, wait, retry, err := s.fetchRemoteOnce(ctx, r, cfg, upstreamURL, clean)
+		item, wait, retry, err := s.fetchRemoteOnce(ctx, r, cfg, file)
 		if !retry || attempt == upstreamAttempts {
 			return item, err
 		}
@@ -328,7 +413,18 @@ func (s *Service) fetchRemote(
 			return item, err
 		}
 
-		s.log.WarnContext(ctx, "retrying remote fetch", "repo", r.Name, "path", clean, "attempt", attempt, "error", err)
+		s.log.WarnContext(
+			ctx,
+			"retrying remote fetch",
+			"repo",
+			r.Name,
+			"path",
+			file.Path,
+			"attempt",
+			attempt,
+			"error",
+			err,
+		)
 
 		select {
 		case <-ctx.Done():
@@ -352,9 +448,10 @@ func (s *Service) fetchRemoteOnce(
 	ctx context.Context,
 	r Repository,
 	cfg RemoteConfig,
-	upstreamURL, clean string,
+	file UpstreamFile,
 ) (item Item, wait time.Duration, retry bool, err error) {
 	timeout := requestTimeout(cfg)
+	upstreamURL, clean := file.URL, file.Path
 
 	fetchCtx, cancel := context.WithCancel(telemetry.WithUpstream(ctx, r.Name, string(r.Format)))
 	defer cancel()
@@ -418,6 +515,10 @@ func (s *Service) fetchRemoteOnce(
 			MD5:    resp.Header.Get("X-Checksum-Md5"),
 		},
 		cache: true,
+	}
+
+	if file.SHA256 != "" {
+		in.Expected.SHA256 = file.SHA256
 	}
 
 	if fn := s.upstreamCheckFor(r.Format); fn != nil {

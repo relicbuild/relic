@@ -40,6 +40,12 @@ func IsChecksumName(p string) bool {
 	return ok
 }
 
+// replacedUpstream reports whether r caches base, a file its upstream may
+// replace: its checksums come from the cached file, so that both match.
+func replacedUpstream(r repository.Repository, base string) bool {
+	return r.Class == repository.ClassRemote && maven.IsMavenType(r.Format) && maven.IsMutable(base)
+}
+
 func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target) bool {
 	base, get, ok := checksumOf(t.Path)
 	if !ok {

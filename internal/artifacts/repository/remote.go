@@ -46,9 +46,9 @@ func (c RemoteConfig) MissedRetrievalPeriod() time.Duration {
 	return time.Duration(*c.MissedRetrievalCachePeriodSeconds) * time.Second
 }
 
-// failedRefreshPeriod is how long cached metadata is served without asking
+// FailedRefreshPeriod is how long cached metadata is served without asking
 // an upstream that just failed to refresh it.
-const failedRefreshPeriod = time.Minute
+const FailedRefreshPeriod = time.Minute
 
 // expiringPaths remembers paths, each until a time of its own.
 type expiringPaths struct {

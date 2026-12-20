@@ -258,7 +258,7 @@ func TestRefreshedFileIsReadableWhenItsContentIsBeingCollected(t *testing.T) {
 			})
 			createRepo(t, s, r)
 
-			if _, err := s.ResolveMetadataURL(ctx, r, srv.URL+"/index", "index"); err != nil {
+			if _, err := s.ResolveUpstream(ctx, r, metadataFile(srv.URL)); err != nil {
 				t.Fatal(err)
 			}
 
@@ -306,7 +306,7 @@ func TestRefreshedFileIsReadableWhenItsContentIsBeingCollected(t *testing.T) {
 				return time.Now().UTC().Add(3 * time.Hour)
 			}
 
-			item, err := s.ResolveMetadataURL(ctx, r, srv.URL+"/index", "index")
+			item, err := s.ResolveUpstream(ctx, r, metadataFile(srv.URL))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -85,14 +85,25 @@ func (s *Service) Manifest(ctx context.Context, r repository.Repository, image, 
 		return Manifest{}, ErrManifestUnknown
 	}
 
-	fresh, ferr := s.manifestFetches.Do(
-		ctx,
-		r.Name+"\x00"+image+"\x00"+ref,
-		func(ctx context.Context) (Manifest, error) {
-			return s.fetchManifest(ctx, r, up, image, ref)
-		},
-	)
-	if ferr != nil && err == nil {
+	fetch := func(ctx context.Context) (Manifest, error) {
+		return s.manifestFetches.Do(
+			ctx,
+			r.Name+"\x00"+image+"\x00"+ref,
+			func(ctx context.Context) (Manifest, error) {
+				return s.fetchManifest(ctx, r, up, image, ref)
+			},
+		)
+	}
+	if err != nil {
+		return fetch(ctx)
+	}
+
+	fresh, err := repository.Refresh(ctx, s.repos, r.Name, cached.Item.Path(), up.CachePeriod, fetch)
+	if errors.Is(err, repository.ErrRefreshPaused) {
+		return cached, nil
+	}
+
+	if err != nil {
 		s.log.WarnContext(
 			ctx,
 			"serving stale docker manifest",
@@ -103,13 +114,13 @@ func (s *Service) Manifest(ctx context.Context, r repository.Repository, image, 
 			"ref",
 			ref,
 			"error",
-			ferr,
+			err,
 		)
 
 		return cached, nil
 	}
 
-	return fresh, ferr
+	return fresh, nil
 }
 
 func (s *Service) fetchManifest(

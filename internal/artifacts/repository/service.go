@@ -46,6 +46,7 @@ type Service struct {
 	deleteHooks   map[Format]DeployHook
 	removalHooks  []RemovalHook
 	metadata      []func(name string) bool
+	metadataPaths map[Format]func(path string) bool
 	box           *sealing.Box
 	fetches       Coalescer[Item]
 	missed        expiringPaths
@@ -66,7 +67,23 @@ func (s *Service) RegisterMetadata(isMetadata func(name string) bool) {
 	s.metadata = append(s.metadata, isMetadata)
 }
 
-func (s *Service) isMetadata(name string) bool {
+// RegisterMetadataPaths is RegisterMetadata for the files of one format,
+// which isMetadata tells by their paths.
+func (s *Service) RegisterMetadataPaths(format Format, isMetadata func(path string) bool) {
+	if s.metadataPaths == nil {
+		s.metadataPaths = map[Format]func(path string) bool{}
+	}
+
+	s.metadataPaths[format] = isMetadata
+}
+
+func (s *Service) isMetadata(format Format, path string) bool {
+	if f := s.metadataPaths[format]; f != nil && f(path) {
+		return true
+	}
+
+	_, name := SplitPath(path)
+
 	for _, f := range s.metadata {
 		if f(name) {
 			return true

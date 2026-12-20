@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -293,7 +294,7 @@ func (s *Service) memberArchives(
 		}
 
 		g.Go(func() error {
-			d, err := s.upstreamDownload(ctx, m, a, version, p)
+			d, err := s.upstreamDownload(ctx, m, a, version, p, 0)
 			if errors.Is(err, ErrNotFound) {
 				return nil
 			}
@@ -410,8 +411,10 @@ func (s *Service) upstreamVersions(
 	err := s.upstreamJSON(
 		ctx,
 		m,
-		base+"/v1/providers/"+a.Namespace+"/"+a.Type+"/versions",
-		".terraform/"+a.dir()+"/"+versionsCache,
+		repository.UpstreamFile{
+			URL:  base + "/v1/providers/" + a.Namespace + "/" + a.Type + "/versions",
+			Path: ".terraform/" + a.dir() + "/" + versionsCache,
+		},
 		&doc,
 	)
 
@@ -423,6 +426,7 @@ func (s *Service) upstreamDownload(
 	m repository.Repository,
 	a Address,
 	version, platform string,
+	maxAge time.Duration,
 ) (upstreamDownloadDoc, error) {
 	var doc upstreamDownloadDoc
 
@@ -435,7 +439,14 @@ func (s *Service) upstreamDownload(
 
 	p := "/v1/providers/" + a.Namespace + "/" + a.Type + "/" + url.PathEscape(version) +
 		"/download/" + osName + "/" + arch
-	if err := s.upstreamJSON(ctx, m, base+p, ".terraform/"+a.dir()+"/"+version+"/"+platform+".json", &doc); err != nil {
+
+	file := repository.UpstreamFile{
+		URL:      base + p,
+		Path:     ".terraform/" + a.dir() + "/" + version + "/" + platform + ".json",
+		Metadata: true,
+		MaxAge:   maxAge,
+	}
+	if err := s.upstreamJSON(ctx, m, file, &doc); err != nil {
 		return doc, err
 	}
 
@@ -452,18 +463,44 @@ func (s *Service) upstreamDownload(
 	return doc, nil
 }
 
+// remotePackage resolves a provider's archive at the URL its registry
+// answered. Registries may let that URL expire, so when it fails a newer one
+// is asked for once.
 func (s *Service) remotePackage(
 	ctx context.Context,
 	m repository.Repository,
 	a Address,
 	version, platform string,
 ) (repository.Item, error) {
-	d, err := s.upstreamDownload(ctx, m, a, version, platform)
+	d, err := s.upstreamDownload(ctx, m, a, version, platform, 0)
 	if err != nil {
 		return repository.Item{}, err
 	}
 
-	item, err := s.repos.ResolveURL(ctx, m, d.DownloadURL, a.dir()+"/"+d.Filename)
+	item, err := s.archiveAt(ctx, m, a, d)
+	if !errors.Is(err, ErrNotFound) && !errors.Is(err, repository.ErrUpstream) {
+		return item, err
+	}
+
+	newer, newerErr := s.upstreamDownload(ctx, m, a, version, platform, repository.FailedRefreshPeriod)
+	if newerErr != nil || newer == d {
+		return repository.Item{}, err
+	}
+
+	return s.archiveAt(ctx, m, a, newer)
+}
+
+func (s *Service) archiveAt(
+	ctx context.Context,
+	m repository.Repository,
+	a Address,
+	d upstreamDownloadDoc,
+) (repository.Item, error) {
+	item, err := s.repos.ResolveUpstream(ctx, m, repository.UpstreamFile{
+		URL:    d.DownloadURL,
+		Path:   a.dir() + "/" + d.Filename,
+		SHA256: strings.ToLower(d.Shasum),
+	})
 	if errors.Is(err, repository.ErrNotFound) {
 		return repository.Item{}, ErrNotFound
 	}
@@ -479,8 +516,13 @@ func (s *Service) remotePackage(
 	return item, err
 }
 
-func (s *Service) upstreamJSON(ctx context.Context, m repository.Repository, u, cachePath string, v any) error {
-	item, err := s.repos.ResolveMetadataURL(ctx, m, u, cachePath)
+func (s *Service) upstreamJSON(
+	ctx context.Context,
+	m repository.Repository,
+	file repository.UpstreamFile,
+	v any,
+) error {
+	item, err := s.repos.ResolveUpstream(ctx, m, file)
 	if errors.Is(err, repository.ErrNotFound) {
 		return ErrNotFound
 	}
@@ -499,7 +541,7 @@ func (s *Service) upstreamJSON(ctx context.Context, m repository.Repository, u, 
 	}()
 
 	if err := json.NewDecoder(io.LimitReader(rc, maxMetadata)).Decode(v); err != nil {
-		return fmt.Errorf("%w: %s: %w", repository.ErrUpstream, u, err)
+		return fmt.Errorf("%w: %s: %w", repository.ErrUpstream, file.URL, err)
 	}
 
 	return nil

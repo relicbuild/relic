@@ -87,7 +87,15 @@ func TestRemoteMissedRetrievals(t *testing.T) {
 	}
 }
 
-func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
+func metadataFile(upstream string) UpstreamFile {
+	return UpstreamFile{
+		URL:      upstream + "/index",
+		Path:     "index",
+		Metadata: true,
+	}
+}
+
+func TestResolveUpstreamAsksAgainAfterTheCachePeriod(t *testing.T) {
 	t.Parallel()
 
 	s, _, _ := newTestService(t)
@@ -109,52 +117,62 @@ func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
 	}
 
 	for _, tt := range []struct {
-		name    string
-		after   time.Duration
-		path    string
-		resolve func(context.Context, Repository, string, string) (Item, error)
-		want    int32
+		name     string
+		after    time.Duration
+		path     string
+		metadata bool
+		maxAge   time.Duration
+		want     int32
 	}{
 		{
-			name:    "first request",
-			resolve: s.ResolveMetadataURL,
-			want:    1,
+			name:     "first request",
+			metadata: true,
+			want:     1,
 		},
 		{
-			name:    "within the period",
-			after:   time.Hour,
-			resolve: s.ResolveMetadataURL,
-			want:    1,
+			name:     "within the period",
+			after:    time.Hour,
+			metadata: true,
+			want:     1,
 		},
 		{
-			name:    "after the period, a file that is not metadata",
-			after:   2 * time.Hour,
-			resolve: s.ResolveURL,
-			want:    1,
+			name:  "after the period, a file that is not metadata",
+			after: 2 * time.Hour,
+			want:  1,
 		},
 		{
-			name:    "after the period",
-			resolve: s.ResolveMetadataURL,
-			want:    2,
+			name:     "after the period",
+			metadata: true,
+			want:     2,
 		},
 		{
-			name:    "a file that is metadata by name",
-			path:    "lib/index.json",
-			resolve: s.ResolveURL,
-			want:    3,
+			name: "a file that is metadata by name",
+			path: "lib/index.json",
+			want: 3,
 		},
 		{
-			name:    "the same file after the period, with a trailing slash",
-			after:   3 * time.Hour,
-			path:    "lib/index.json/",
-			resolve: s.ResolveURL,
-			want:    4,
+			name:  "the same file after the period, with a trailing slash",
+			after: 3 * time.Hour,
+			path:  "lib/index.json/",
+			want:  4,
+		},
+		{
+			name:   "within the period, with a shorter maximum age",
+			after:  2 * time.Minute,
+			path:   "lib/index.json",
+			maxAge: time.Minute,
+			want:   5,
 		},
 	} {
 		now = now.Add(tt.after)
 
 		path := cmp.Or(tt.path, "lookup/lib@v1.0.0")
-		if _, err := tt.resolve(t.Context(), r, srv.URL+"/"+path, path); err != nil {
+		if _, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:      srv.URL + "/" + path,
+			Path:     path,
+			Metadata: tt.metadata,
+			MaxAge:   tt.maxAge,
+		}); err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
 
@@ -226,13 +244,139 @@ func TestFailedRefreshIsNotRepeatedAtOnce(t *testing.T) {
 
 		down.Store(tt.down)
 
-		item, err := s.ResolveMetadataURL(t.Context(), r, srv.URL+"/index", "index")
+		item, err := s.ResolveUpstream(t.Context(), r, metadataFile(srv.URL))
 		if err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
 
 		if item.Checksums.SHA256 != sha256Hex(tt.want) || hits.Load() != tt.hits {
 			t.Errorf("%s: upstream asked %d times, want %d and %q", tt.name, hits.Load(), tt.hits, tt.want)
+		}
+	}
+}
+
+func TestFailedRefreshIsRememberedWhenTheClientGivesUp(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	srv, hits := countingUpstream(t, func(w http.ResponseWriter, n int32) {
+		if n > 1 {
+			time.Sleep(300 * time.Millisecond)
+			return
+		}
+
+		_, _ = io.WriteString(w, "first")
+	})
+	r := remoteRepo("go-remote", RemoteConfig{
+		URL:                 srv.URL,
+		TimeoutMilliseconds: 100,
+	})
+	createRepo(t, s, r)
+
+	if _, err := s.ResolveUpstream(t.Context(), r, metadataFile(srv.URL)); err != nil {
+		t.Fatal(err)
+	}
+
+	s.now = func() time.Time {
+		return time.Now().Add(3 * time.Hour)
+	}
+
+	impatient, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	if _, err := s.ResolveUpstream(impatient, r, metadataFile(srv.URL)); err != nil {
+		t.Fatal(err)
+	}
+
+	for !s.failedRefresh.recent("go-remote\x00index", s.now()) {
+		select {
+		case <-t.Context().Done():
+			t.Fatal("the failed refresh was not remembered")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+
+	asked := hits.Load()
+
+	item, err := s.ResolveUpstream(t.Context(), r, metadataFile(srv.URL))
+	if err != nil || item.Checksums.SHA256 != sha256Hex("first") {
+		t.Fatalf("after the failure = %+v, %v; want the cached file", item.Checksums, err)
+	}
+
+	if n := hits.Load(); n != asked {
+		t.Errorf("upstream asked %d more times", n-asked)
+	}
+}
+
+func TestResolveUpstreamReplacesAFileWithAnotherChecksum(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	var content atomic.Value
+
+	content.Store("first")
+
+	srv, hits := countingUpstream(t, func(w http.ResponseWriter, _ int32) {
+		_, _ = io.WriteString(w, content.Load().(string))
+	})
+	r := remoteRepo("archives", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	for _, tt := range []struct {
+		name, serves, expects string
+		hits                  int32
+		err                   error
+	}{
+		{
+			name:    "a body that is not the file",
+			serves:  "login page",
+			expects: "first",
+			hits:    1,
+			err:     ErrUpstream,
+		},
+		{
+			name:    "the file",
+			serves:  "first",
+			expects: "first",
+			hits:    2,
+		},
+		{
+			name:    "the cached file",
+			serves:  "second",
+			expects: "first",
+			hits:    2,
+		},
+		{
+			name:    "its replacement",
+			serves:  "second",
+			expects: "second",
+			hits:    3,
+		},
+	} {
+		content.Store(tt.serves)
+
+		item, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:    srv.URL + "/archive.zip",
+			Path:   "archive.zip",
+			SHA256: sha256Hex(tt.expects),
+		})
+		if !errors.Is(err, tt.err) {
+			t.Fatalf("%s: %v, want %v", tt.name, err, tt.err)
+		}
+
+		if err == nil && item.Checksums.SHA256 != sha256Hex(tt.expects) || hits.Load() != tt.hits {
+			t.Errorf(
+				"%s: %+v after %d requests, want %q after %d",
+				tt.name,
+				item.Checksums,
+				hits.Load(),
+				tt.expects,
+				tt.hits,
+			)
 		}
 	}
 }

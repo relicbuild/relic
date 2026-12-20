@@ -51,6 +51,15 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 
 	for _, f := range []repository.Format{
 		Format,
+		repository.FormatGradle,
+		repository.FormatIvy,
+		repository.FormatSbt,
+	} {
+		repos.RegisterMetadataPaths(f, IsMutable)
+	}
+
+	for _, f := range []repository.Format{
+		Format,
 		"gradle",
 	} {
 		repos.RegisterHook(f, s.afterDeploy)
@@ -562,10 +571,11 @@ func (s *Service) ServesMergedMetadata(ctx context.Context, repoKey, path string
 
 	r, err := s.repos.GetRepository(ctx, repoKey)
 
-	return err == nil && r.Class == "virtual" && isMavenType(r.Format)
+	return err == nil && r.Class == "virtual" && IsMavenType(r.Format)
 }
 
-func isMavenType(t repository.Format) bool {
+// IsMavenType reports whether repositories of type t have the Maven layout.
+func IsMavenType(t repository.Format) bool {
 	return t == Format || t == repository.FormatGradle || t == repository.FormatIvy || t == repository.FormatSbt
 }
 
@@ -611,3 +621,11 @@ func (s *Service) MergedMetadata(ctx context.Context, virtualKey, path string) (
 // IsMetadata reports whether a file name is Maven metadata, which remote
 // repositories re-fetch after their retrieval cache period.
 func IsMetadata(name string) bool { return name == MetadataFile }
+
+// IsMutable reports whether a repository may replace the file at p: metadata,
+// a snapshot without a timestamp, and the checksums and signatures of both.
+func IsMutable(p string) bool {
+	name := path.Base(p)
+
+	return strings.HasPrefix(name, MetadataFile) || strings.Contains(name, "-SNAPSHOT")
+}
