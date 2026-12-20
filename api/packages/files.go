@@ -103,9 +103,9 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 	if base, _, ok := checksumOf(t.Path); ok {
 		rp, err := h.repos.GetRepository(ctx, t.Repo)
 
-		here := false
+		source := ""
 		if err == nil {
-			here, err = h.checksummedHere(ctx, rp, base)
+			source, err = h.checksumSource(ctx, rp, t, base)
 		}
 
 		if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
@@ -113,14 +113,14 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 			return
 		}
 
-		if here {
+		if source != "" {
 			readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
 			if err != nil {
 				h.writeError(w, r, err)
 				return
 			}
 
-			if readable && h.checksumFile(w, r, t) {
+			if readable && h.checksumFile(w, r, t, source) {
 				return
 			}
 		}
@@ -128,7 +128,7 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 
 	item, err := h.repos.Resolve(ctx, t.Repo, t.Path)
 	if errors.Is(err, repository.ErrNotFound) {
-		if h.checksumFile(w, r, t) {
+		if h.checksumFile(w, r, t, t.Repo) {
 			return
 		}
 

@@ -135,6 +135,8 @@ func (s *Service) fetchManifest(
 		return Manifest{}, err
 	}
 
+	s.repos.HostAnswered(r.Name, up.URL)
+
 	if _, err := s.putManifest(
 		ctx,
 		r.Name,
@@ -258,6 +260,7 @@ func (s *Service) fetchBlob(
 		return repository.Item{}, err
 	}
 
+	s.repos.HostAnswered(r.Name, up.URL)
 	s.linkBlob(ctx, r.Name, image, h)
 
 	return item, nil
@@ -466,7 +469,13 @@ func (s *Service) fetchToken(
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&tr); err != nil {
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", 0, fmt.Errorf("%w: token: %w", repository.ErrUnavailable, err)
+	}
+
+	if err := json.Unmarshal(body, &tr); err != nil {
 		return "", 0, fmt.Errorf("%w: token: %w", repository.ErrUpstream, err)
 	}
 

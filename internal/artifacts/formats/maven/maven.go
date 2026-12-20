@@ -622,16 +622,34 @@ func (s *Service) MergedMetadata(ctx context.Context, virtualKey, path string) (
 // repositories re-fetch after their retrieval cache period.
 func IsMetadata(name string) bool { return name == MetadataFile }
 
-var timestampedSnapshot = regexp.MustCompile(`-\d{8}\.\d{6}-\d+`)
+const snapshotSuffix = "-SNAPSHOT"
+
+var (
+	snapshotTimestamp = regexp.MustCompile(`^-\d{8}\.\d{6}-\d+`)
+	ivyTypeFolder     = regexp.MustCompile(`^[a-z]+s$`)
+)
 
 // IsMutable reports whether a repository may replace the file at p: metadata,
 // the archetype catalog, a snapshot without a timestamp, and the checksums and
-// signatures of all three. Ivy names a snapshot only by its folder.
+// signatures of all three.
 func IsMutable(p string) bool {
-	name := path.Base(p)
+	folder, name := path.Split(p)
 	if strings.HasPrefix(name, MetadataFile) || strings.HasPrefix(name, "archetype-catalog.xml") {
 		return true
 	}
 
-	return !timestampedSnapshot.MatchString(name) && strings.Contains(p, "-SNAPSHOT")
+	folder = strings.TrimSuffix(folder, "/")
+	// Ivy keeps files in a folder of their type, such as 1.0-SNAPSHOT/jars.
+	if parent, typ := path.Split(folder); ivyTypeFolder.MatchString(typ) {
+		folder = strings.TrimSuffix(parent, "/")
+	}
+
+	version, ok := strings.CutSuffix(path.Base(folder), snapshotSuffix)
+	if !ok {
+		return false
+	}
+
+	_, rest, _ := strings.Cut(name, "-"+version)
+
+	return !snapshotTimestamp.MatchString(rest)
 }

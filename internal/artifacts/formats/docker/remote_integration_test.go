@@ -209,9 +209,17 @@ func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {
 		`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","size":2,` +
 		`"digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},"layers":[]}`
 
-	for name, tokens := range map[string]bool{
-		"the registry":     false,
-		"its token server": true,
+	for name, tt := range map[string]struct {
+		tokens, stalls bool
+	}{
+		"the registry": {},
+		"its token server": {
+			tokens: true,
+		},
+		"its token server, after the headers": {
+			tokens: true,
+			stalls: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -223,7 +231,7 @@ func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {
 			)
 
 			upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if busy.Load() && tokens && r.URL.Path != "/token" {
+				if busy.Load() && tt.tokens && r.URL.Path != "/token" {
 					w.Header().Set("WWW-Authenticate", `Bearer realm="`+upstream.URL+`/token"`)
 					w.WriteHeader(http.StatusUnauthorized)
 
@@ -232,6 +240,16 @@ func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {
 
 				if busy.Load() {
 					requests.Add(1)
+
+					if tt.stalls {
+						w.WriteHeader(http.StatusOK)
+						_ = http.NewResponseController(w).Flush()
+
+						<-r.Context().Done()
+
+						return
+					}
+
 					w.WriteHeader(http.StatusTooManyRequests)
 
 					return
@@ -277,6 +295,11 @@ func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {
 			pull()
 			databasetest.AgeItems(t, db, 3*time.Hour)
 			busy.Store(true)
+
+			if tt.stalls {
+				s.documentTimeout = 100 * time.Millisecond
+			}
+
 			pull()
 
 			if n := requests.Load(); n != 3 {

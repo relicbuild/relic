@@ -396,6 +396,73 @@ func TestUnavailableUpstreamPausesEveryRefreshOfItsHost(t *testing.T) {
 	}
 }
 
+func TestFirstDownloadEndsTheFailuresInARow(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	var down atomic.Bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() && strings.HasPrefix(r.URL.Path, "/failing") {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+
+		_, _ = fmt.Fprintf(w, "content, changed: %t", down.Load())
+	}))
+	t.Cleanup(srv.Close)
+
+	r := remoteRepo("npm-remote", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	resolve := func(path string) string {
+		t.Helper()
+
+		item, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:      srv.URL + "/" + path,
+			Path:     path,
+			Metadata: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return item.Checksums.SHA256
+	}
+
+	for _, path := range []string{
+		"failing-a",
+		"failing-b",
+		"failing-c",
+		"healthy",
+	} {
+		resolve(path)
+	}
+
+	down.Store(true)
+
+	now := time.Now().Add(3 * time.Hour)
+	s.now = func() time.Time {
+		return now
+	}
+
+	for _, path := range []string{
+		"failing-a",
+		"failing-b",
+		"new",
+		"failing-c",
+	} {
+		resolve(path)
+	}
+
+	if resolve("healthy") != sha256Hex("content, changed: true") {
+		t.Error("the host was paused although it answered a first download")
+	}
+}
+
 func TestHangingUpstreamIsLeftAloneAfterThreeFiles(t *testing.T) {
 	t.Parallel()
 

@@ -208,6 +208,10 @@ func (s *Service) resolveCached(ctx context.Context, r Repository, cfg RemoteCon
 	}
 
 	item, err := s.fetchShared(ctx, r, cfg, file)
+	if err == nil || errors.Is(err, errUpstreamAbsent) {
+		s.HostAnswered(r.Name, file.URL)
+	}
+
 	switch {
 	case errors.Is(err, errUpstreamAbsent):
 		if period := cfg.MissedRetrievalPeriod(); period > 0 {
@@ -275,7 +279,7 @@ func Refresh[T any](
 ) (T, error) {
 	var none T
 
-	key, host := repoKey+"\x00"+file.Path, repoKey+"\x00"+hostname(file.URL)
+	key, host := repoKey+"\x00"+file.Path, hostKey(repoKey, file.URL)
 	if s.failedRefresh.recent(key, s.now()) || s.troubledHosts.paused(host, s.now()) {
 		return none, ErrRefreshPaused
 	}
@@ -315,13 +319,19 @@ func Refresh[T any](
 	}
 }
 
-func hostname(rawURL string) string {
+// HostAnswered ends the failures in a row, and a pause, of the host at rawURL:
+// it answered a request of repoKey that was not a Refresh.
+func (s *Service) HostAnswered(repoKey, rawURL string) {
+	s.troubledHosts.forget(hostKey(repoKey, rawURL))
+}
+
+func hostKey(repoKey, rawURL string) string {
 	u, err := url.Parse(rawURL)
 	if err != nil {
-		return ""
+		return repoKey + "\x00"
 	}
 
-	return u.Host
+	return repoKey + "\x00" + u.Host
 }
 
 func (s *Service) fetchShared(ctx context.Context, r Repository, cfg RemoteConfig, file UpstreamFile) (Item, error) {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -121,7 +122,11 @@ func TestRemoteRepositoriesRefreshWhatTheirUpstreamReplaces(t *testing.T) {
 	databasetest.AgeItems(t, db, 3*time.Hour)
 
 	for _, f := range files {
-		_, body := adminContent(t, srv, strings.TrimPrefix(f.path, "/artifactory/"))
+		status, body := adminContent(t, srv, strings.TrimPrefix(f.path, "/artifactory/"))
+		if status != http.StatusOK {
+			t.Fatalf("GET %s after the cache period = %d %s", f.path, status, body)
+		}
+
 		if (body != first[f.path]) != f.refreshed {
 			t.Errorf(
 				"GET %s after the cache period = %q, first %q; want it refreshed: %t",
@@ -292,4 +297,86 @@ func TestChecksumsNeedReadAccessToTheMember(t *testing.T) {
 	}
 
 	read(http.StatusOK)
+}
+
+func TestChecksumsFollowTheOrderOfVirtualMembers(t *testing.T) {
+	t.Parallel()
+
+	const (
+		folder = "/org/acme/lib/1.1-SNAPSHOT/"
+		both   = folder + "both-1.1-SNAPSHOT.jar"
+		second = folder + "second-1.1-SNAPSHOT.jar"
+	)
+
+	var jars atomic.Int32
+
+	serve := func(content string, paths ...string) string {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path, sum := strings.CutSuffix(r.URL.Path, ".sha1")
+
+			switch {
+			case !slices.Contains(paths, path):
+				w.WriteHeader(http.StatusNotFound)
+			case sum:
+				_, _ = io.WriteString(w, sha1Hex(content))
+			default:
+				jars.Add(1)
+
+				_, _ = io.WriteString(w, content)
+			}
+		}))
+		t.Cleanup(upstream.Close)
+
+		return upstream.URL
+	}
+
+	srv := server(t)
+
+	for _, c := range []call{
+		{
+			path: "first-remote",
+			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, serve("first", both)),
+		},
+		{
+			path: "second-remote",
+			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, serve("second", both, second)),
+		},
+		{
+			path: "maven",
+			body: `{"rclass":"virtual","packageType":"maven","repositories":["first-remote","second-remote"]}`,
+		},
+	} {
+		c.method, c.path = "PUT", "/artifactory/api/repositories/"+c.path
+		if resp, body := do(t, srv, c); resp.StatusCode >= 300 {
+			t.Fatalf("PUT %s = %d %s", c.path, resp.StatusCode, body)
+		}
+	}
+
+	for _, path := range []string{
+		both,
+		second,
+	} {
+		if status, body := adminContent(t, srv, "second-remote"+path); status != http.StatusOK {
+			t.Fatalf("GET second-remote%s = %d %s", path, status, body)
+		}
+	}
+
+	stored := jars.Load()
+
+	for path, want := range map[string]string{
+		both:   "first",
+		second: "second",
+	} {
+		if _, sum := adminContent(t, srv, "maven"+path+".sha1"); sum != sha1Hex(want) {
+			t.Errorf("checksum of %s = %q, want the one of %q", path, sum, want)
+		}
+	}
+
+	if n := jars.Load(); n != stored {
+		t.Errorf("asking for checksums downloaded %d files", n-stored)
+	}
+
+	if _, jar := adminContent(t, srv, "maven"+both); jar != "first" {
+		t.Errorf("the virtual repository serves %q, want the file its checksum describes", jar)
+	}
 }

@@ -42,40 +42,56 @@ func IsChecksumName(p string) bool {
 	return ok
 }
 
-// checksummedHere reports whether the checksums of base in r come from the
-// stored file, and not from a checksum file of an upstream. An upstream may
-// replace a mutable file, and only the stored one's checksums match it; one
-// that is not stored yet is not downloaded for them.
-func (h *Handler) checksummedHere(ctx context.Context, r repository.Repository, base string) (bool, error) {
+// checksumSource returns the repository whose stored base the checksum file t
+// of r describes, or "" when the checksum file itself is served. An upstream
+// may replace a mutable file, and only the stored one's checksums match it; one
+// that is not stored yet is not downloaded for them. A virtual repository
+// serves base from its first member that has it, so that one decides.
+func (h *Handler) checksumSource(ctx context.Context, r repository.Repository, t Target, base string) (string, error) {
 	if r.Class == repository.ClassLocal {
-		return true, nil
+		return r.Name, nil
 	}
 
 	if !maven.IsMavenType(r.Format) || !maven.IsMutable(base) {
-		return false, nil
+		return "", nil
 	}
 
 	for _, member := range h.repos.Flatten(ctx, r, base) {
 		_, err := h.repos.Stat(ctx, member.Name, base)
 		if err == nil {
-			return true, nil
+			return member.Name, nil
 		}
 
 		if !errors.Is(err, repository.ErrNotFound) {
-			return false, err
+			return "", err
+		}
+
+		if member.Class != repository.ClassRemote {
+			continue
+		}
+
+		_, err = h.repos.Resolve(ctx, member.Name, t.Path)
+		if err == nil {
+			return "", nil
+		}
+
+		if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrUpstream) {
+			return "", err
 		}
 	}
 
-	return false, nil
+	return "", nil
 }
 
-func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target) bool {
+// checksumFile answers t with the checksum of the file it belongs to, as
+// source has it.
+func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target, source string) bool {
 	base, get, ok := checksumOf(t.Path)
 	if !ok {
 		return false
 	}
 
-	item, err := h.repos.Resolve(r.Context(), t.Repo, base)
+	item, err := h.repos.Resolve(r.Context(), source, base)
 	if err != nil && !errors.Is(err, repository.ErrNotFound) {
 		h.writeError(w, r, err)
 		return true
