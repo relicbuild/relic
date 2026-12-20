@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"strconv"
@@ -26,7 +27,7 @@ var errUpstreamAbsent = fmt.Errorf("%w: absent upstream", ErrNotFound)
 
 const (
 	defaultMissedRetrievalPeriod = 30 * time.Minute
-	missedMaxEntries             = 100_000
+	maxExpiringPaths             = 100_000
 	maxRetryAfter                = 30 * time.Second
 )
 
@@ -46,13 +47,17 @@ func (c RemoteConfig) MissedRetrievalPeriod() time.Duration {
 	return time.Duration(*c.MissedRetrievalCachePeriodSeconds) * time.Second
 }
 
-// missedRetrievals remembers paths upstreams did not have.
-type missedRetrievals struct {
+// FailedRefreshPeriod is how long cached metadata is served without asking
+// an upstream that just failed to refresh it.
+const FailedRefreshPeriod = time.Minute
+
+// expiringPaths remembers paths, each until a time of its own.
+type expiringPaths struct {
 	mu      sync.Mutex
 	expires map[string]time.Time
 }
 
-func (m *missedRetrievals) recent(key string, now time.Time) bool {
+func (m *expiringPaths) recent(key string, now time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -65,22 +70,104 @@ func (m *missedRetrievals) recent(key string, now time.Time) bool {
 	return ok
 }
 
-func (m *missedRetrievals) remember(key string, until time.Time) {
+func (m *expiringPaths) remember(key string, until time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.expires == nil || len(m.expires) >= missedMaxEntries {
+	if m.expires == nil || len(m.expires) >= maxExpiringPaths {
 		m.expires = map[string]time.Time{}
 	}
 
 	m.expires[key] = until
 }
 
-func (m *missedRetrievals) forget(key string) {
+func (m *expiringPaths) forget(key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	delete(m.expires, key)
+}
+
+const (
+	// troubledHostFiles is how many files of a host must fail in a row before
+	// the host is left alone: fewer may be the files' own trouble.
+	troubledHostFiles = 3
+	// failureStreakPeriod is how far apart those failures may be. A host that
+	// hangs needs twice the request timeout for each.
+	failureStreakPeriod = 30 * time.Minute
+)
+
+// troubledHost is a host that did not answer lately.
+type troubledHost struct {
+	pausedUntil time.Time
+	// failed is when each file failed since the last answer or pause.
+	failed map[string]time.Time
+}
+
+type troubledHosts struct {
+	mu    sync.Mutex
+	hosts map[string]troubledHost
+}
+
+func (h *troubledHosts) paused(host string, now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	return now.Before(h.hosts[host].pausedUntil)
+}
+
+// remember records that path failed, and pauses the host for period when it
+// is the last of several in a row.
+func (h *troubledHosts) remember(host, path string, now time.Time, period time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	t := h.hosts[host]
+	if now.Before(t.pausedUntil) {
+		return
+	}
+
+	if h.hosts == nil || len(h.hosts) >= maxExpiringPaths {
+		h.hosts = map[string]troubledHost{}
+	}
+
+	if t.failed == nil {
+		t.failed = map[string]time.Time{}
+	}
+
+	maps.DeleteFunc(t.failed, func(_ string, at time.Time) bool {
+		return now.Sub(at) > failureStreakPeriod
+	})
+
+	t.failed[path] = now
+	if len(t.failed) >= troubledHostFiles {
+		t = troubledHost{
+			pausedUntil: now.Add(period),
+		}
+	}
+
+	h.hosts[host] = t
+}
+
+func (h *troubledHosts) forget(host string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	delete(h.hosts, host)
+}
+
+// UnavailableStatus reports whether an upstream that answers with status asks
+// to be left alone for now.
+func UnavailableStatus(status int) bool {
+	switch status {
+	case http.StatusTooManyRequests,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
 }
 
 // retryable reports whether a failed request may be tried again: not when the

@@ -70,6 +70,10 @@ func NewService(db *database.DB, repos *repository.Service, keySvc *signingkey.S
 		}, name) ||
 			strings.HasPrefix(name, "Packages")
 	})
+	repos.RegisterMetadataPaths(Format, func(p string) bool {
+		return strings.HasPrefix(path.Base(p), "Sources") ||
+			strings.Contains("/"+p, "/dists/") && !strings.Contains(p, "/by-hash/")
+	})
 
 	return s
 }

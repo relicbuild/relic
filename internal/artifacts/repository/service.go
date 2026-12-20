@@ -46,9 +46,13 @@ type Service struct {
 	deleteHooks   map[Format]DeployHook
 	removalHooks  []RemovalHook
 	metadata      []func(name string) bool
+	metadataPaths map[Format]func(path string) bool
 	box           *sealing.Box
 	fetches       Coalescer[Item]
-	missed        missedRetrievals
+	missed        expiringPaths
+	failedRefresh expiringPaths
+	troubledHosts troubledHosts
+	validators    validatorCache
 	versionGate   VersionGate
 	events        events.Publisher
 	projectQuota  func(context.Context, string) (int64, error)
@@ -65,7 +69,26 @@ func (s *Service) RegisterMetadata(isMetadata func(name string) bool) {
 	s.metadata = append(s.metadata, isMetadata)
 }
 
-func (s *Service) isMetadata(name string) bool {
+// RegisterMetadataPaths is RegisterMetadata for the files of one format,
+// which isMetadata tells by their paths.
+func (s *Service) RegisterMetadataPaths(format Format, isMetadata func(path string) bool) {
+	if s.metadataPaths == nil {
+		s.metadataPaths = map[Format]func(path string) bool{}
+	}
+
+	s.metadataPaths[format] = isMetadata
+}
+
+// IsMetadata reports whether an upstream may replace the file at path in a
+// remote repository of format, which then asks for it again after the cache
+// period.
+func (s *Service) IsMetadata(format Format, path string) bool {
+	if f := s.metadataPaths[format]; f != nil && f(path) {
+		return true
+	}
+
+	_, name := SplitPath(path)
+
 	for _, f := range s.metadata {
 		if f(name) {
 			return true
@@ -464,16 +487,13 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 		}
 	}
 
-	if err := s.storeObject(ctx, key, tmpKey, b.Size); err != nil {
-		return Item{}, err
-	}
-
 	var (
 		item    database.Item
+		stored  bool
 		recheck bool
 	)
 
-	err = s.db.WithTx(ctx, func(q database.Querier) error {
+	record := func(q database.Querier) error {
 		if in.Authorize != nil {
 			existing, err := q.GetItemForUpdate(ctx, database.GetItemForUpdateParams{
 				RepoKey: in.Repository,
@@ -524,9 +544,28 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 		}
 
 		return checkProjectQuota(ctx, q, r.Project, projectQuota)
-	})
+	}
+
+	commit := func() error {
+		if err := s.storeObject(ctx, key, tmpKey, b.Size); err != nil {
+			return err
+		}
+
+		stored = true
+
+		return s.db.WithTx(ctx, record)
+	}
+
+	// No client retries a cached file, so a garbage collection must not
+	// delete its object before the item is committed.
+	if in.cache {
+		err = s.db.WithLock(ctx, blobLock(b.Sha256), commit)
+	} else {
+		err = commit()
+	}
+
 	if err != nil {
-		if tmpKey != "" {
+		if stored && tmpKey != "" {
 			s.discardObject(ctx, b.Sha256)
 		}
 

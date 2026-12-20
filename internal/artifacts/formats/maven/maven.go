@@ -51,6 +51,15 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 
 	for _, f := range []repository.Format{
 		Format,
+		repository.FormatGradle,
+		repository.FormatIvy,
+		repository.FormatSbt,
+	} {
+		repos.RegisterMetadataPaths(f, isMutable)
+	}
+
+	for _, f := range []repository.Format{
+		Format,
 		"gradle",
 	} {
 		repos.RegisterHook(f, s.afterDeploy)
@@ -565,6 +574,7 @@ func (s *Service) ServesMergedMetadata(ctx context.Context, repoKey, path string
 	return err == nil && r.Class == "virtual" && isMavenType(r.Format)
 }
 
+// isMavenType reports whether repositories of type t have the Maven layout.
 func isMavenType(t repository.Format) bool {
 	return t == Format || t == repository.FormatGradle || t == repository.FormatIvy || t == repository.FormatSbt
 }
@@ -611,3 +621,46 @@ func (s *Service) MergedMetadata(ctx context.Context, virtualKey, path string) (
 // IsMetadata reports whether a file name is Maven metadata, which remote
 // repositories re-fetch after their retrieval cache period.
 func IsMetadata(name string) bool { return name == MetadataFile }
+
+var (
+	// typeFolder is the folder of a file's type in an Ivy or Maven 1 layout,
+	// such as jars, test-jars or jar.
+	typeFolder = regexp.MustCompile(`^([a-z][a-z.-]*s|bundle|doc|ear|ivy|jar|javadoc|pom|source|src|war|zip)$`)
+	// snapshotVersion captures what comes before a snapshot's timestamp.
+	snapshotVersion   = regexp.MustCompile(`(?i)^(|.*[.-])SNAPSHOT$`)
+	snapshotName      = regexp.MustCompile(`(?i)[.-]SNAPSHOT([.-]|$)`)
+	snapshotTimestamp = regexp.MustCompile(`^\d{8}\.\d{6}-\d+`)
+)
+
+// isMutable reports whether a repository may replace the file at p: metadata,
+// the archetype catalog, a snapshot without a timestamp, and the checksums and
+// signatures of all three.
+func isMutable(p string) bool {
+	folder, name := path.Split(p)
+	if strings.HasPrefix(name, MetadataFile) || strings.HasPrefix(name, "archetype-catalog.xml") {
+		return true
+	}
+
+	folder = strings.TrimSuffix(folder, "/")
+
+	versioned := folder != ""
+	if parent, typ := path.Split(folder); typeFolder.MatchString(typ) {
+		folder, versioned = strings.TrimSuffix(parent, "/"), false
+	}
+
+	// The version is the folder, as in 1.0-SNAPSHOT or 1.0-SNAPSHOT/jars.
+	version := snapshotVersion.FindStringSubmatch(path.Base(folder))
+	if version == nil {
+		return !versioned && snapshotName.MatchString(name)
+	}
+
+	prefix := "-" + version[1]
+	for i := range name {
+		rest, ok := strings.CutPrefix(name[i:], prefix)
+		if ok && snapshotTimestamp.MatchString(rest) {
+			return false
+		}
+	}
+
+	return true
+}

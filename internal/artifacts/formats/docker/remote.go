@@ -85,14 +85,28 @@ func (s *Service) Manifest(ctx context.Context, r repository.Repository, image, 
 		return Manifest{}, ErrManifestUnknown
 	}
 
-	fresh, ferr := s.manifestFetches.Do(
-		ctx,
-		r.Name+"\x00"+image+"\x00"+ref,
-		func(ctx context.Context) (Manifest, error) {
-			return s.fetchManifest(ctx, r, up, image, ref)
-		},
-	)
-	if ferr != nil && err == nil {
+	fetch := func(ctx context.Context) (Manifest, error) {
+		return s.manifestFetches.Do(
+			ctx,
+			r.Name+"\x00"+image+"\x00"+ref,
+			func(ctx context.Context) (Manifest, error) {
+				return s.fetchManifest(ctx, r, up, image, ref)
+			},
+		)
+	}
+	if err != nil {
+		return fetch(ctx)
+	}
+
+	fresh, err := repository.Refresh(ctx, s.repos, r.Name, repository.UpstreamFile{
+		URL:  up.URL,
+		Path: cached.Item.Path(),
+	}, up.CachePeriod, fetch)
+	if err == nil {
+		return fresh, nil
+	}
+
+	if !errors.Is(err, repository.ErrRefreshPaused) && ctx.Err() == nil {
 		s.log.WarnContext(
 			ctx,
 			"serving stale docker manifest",
@@ -103,13 +117,11 @@ func (s *Service) Manifest(ctx context.Context, r repository.Repository, image, 
 			"ref",
 			ref,
 			"error",
-			ferr,
+			err,
 		)
-
-		return cached, nil
 	}
 
-	return fresh, ferr
+	return cached, nil
 }
 
 func (s *Service) fetchManifest(
@@ -118,32 +130,19 @@ func (s *Service) fetchManifest(
 	up repository.Upstream,
 	image, ref string,
 ) (Manifest, error) {
-	resp, err := s.upstreamGet(ctx, up, image, "/v2/"+image+"/manifests/"+ref, manifestAccept)
+	mediaType, body, err := s.upstreamManifest(ctx, up, image, ref)
 	if err != nil {
 		return Manifest{}, err
 	}
-	defer func() {
-		_ = resp.Body.Close()
-	}()
 
-	switch {
-	case notThere(resp.StatusCode):
-		return Manifest{}, ErrManifestUnknown
-	case resp.StatusCode != http.StatusOK:
-		return Manifest{}, fmt.Errorf("%w: manifest %s:%s: %s", repository.ErrUpstream, image, ref, resp.Status)
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxManifestBytes+1))
-	if err != nil || len(body) > MaxManifestBytes {
-		return Manifest{}, fmt.Errorf("%w: manifest %s:%s: unreadable or too large", repository.ErrUpstream, image, ref)
-	}
+	s.repos.HostAnswered(r.Name, up.URL)
 
 	if _, err := s.putManifest(
 		ctx,
 		r.Name,
 		image,
 		ref,
-		resp.Header.Get("Content-Type"),
+		mediaType,
 		body,
 		repository.SystemUser,
 		true,
@@ -161,6 +160,44 @@ func (s *Service) fetchManifest(
 	s.linkCached(ctx, r.Name, image, m)
 
 	return m, nil
+}
+
+func (s *Service) upstreamManifest(
+	ctx context.Context,
+	up repository.Upstream,
+	image, ref string,
+) (mediaType string, body []byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, s.documentTimeout)
+	defer cancel()
+
+	resp, err := s.upstreamGet(ctx, up, image, "/v2/"+image+"/manifests/"+ref, manifestAccept)
+	if err != nil {
+		return "", nil, err
+	}
+
+	defer func() {
+		_ = resp.Body.Close()
+	}()
+
+	switch {
+	case notThere(resp.StatusCode):
+		return "", nil, ErrManifestUnknown
+	case repository.UnavailableStatus(resp.StatusCode):
+		return "", nil, fmt.Errorf("%w: manifest %s:%s: %s", repository.ErrUnavailable, image, ref, resp.Status)
+	case resp.StatusCode != http.StatusOK:
+		return "", nil, fmt.Errorf("%w: manifest %s:%s: %s", repository.ErrUpstream, image, ref, resp.Status)
+	}
+
+	body, err = io.ReadAll(io.LimitReader(resp.Body, MaxManifestBytes+1))
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: manifest %s:%s: %w", repository.ErrUnavailable, image, ref, err)
+	}
+
+	if len(body) > MaxManifestBytes {
+		return "", nil, fmt.Errorf("%w: manifest %s:%s: too large", repository.ErrUpstream, image, ref)
+	}
+
+	return resp.Header.Get("Content-Type"), body, nil
 }
 
 // BlobIn finds a blob in any kind of repository, fetching it from a
@@ -223,6 +260,7 @@ func (s *Service) fetchBlob(
 		return repository.Item{}, err
 	}
 
+	s.repos.HostAnswered(r.Name, up.URL)
 	s.linkBlob(ctx, r.Name, image, h)
 
 	return item, nil
@@ -337,7 +375,7 @@ func (s *Service) upstreamGet(
 
 		resp, err := s.repos.UpstreamClient().Do(req.WithContext(telemetry.WithUpstream(ctx, up.Repository, up.Format)))
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", repository.ErrUpstream, err)
+			return nil, fmt.Errorf("%w: %w", repository.ErrUnavailable, err)
 		}
 
 		return resp, nil
@@ -382,6 +420,9 @@ func (s *Service) fetchToken(
 	params map[string]string,
 	scope string,
 ) (string, time.Duration, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.documentTimeout)
+	defer cancel()
+
 	realm, err := url.Parse(params["realm"])
 	if err != nil || (realm.Scheme != "https" && realm.Scheme != "http") {
 		return "", 0, fmt.Errorf("%w: invalid token realm %q", repository.ErrUpstream, params["realm"])
@@ -408,12 +449,16 @@ func (s *Service) fetchToken(
 
 	resp, err := s.repos.UpstreamClient().Do(req.WithContext(telemetry.WithUpstream(ctx, up.Repository, up.Format)))
 	if err != nil {
-		return "", 0, fmt.Errorf("%w: token: %w", repository.ErrUpstream, err)
+		return "", 0, fmt.Errorf("%w: token: %w", repository.ErrUnavailable, err)
 	}
 
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+
+	if repository.UnavailableStatus(resp.StatusCode) {
+		return "", 0, fmt.Errorf("%w: token: %s", repository.ErrUnavailable, resp.Status)
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		return "", 0, fmt.Errorf("%w: token: %s", repository.ErrUpstream, resp.Status)
@@ -424,7 +469,13 @@ func (s *Service) fetchToken(
 		AccessToken string `json:"access_token"`
 		ExpiresIn   int    `json:"expires_in"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&tr); err != nil {
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", 0, fmt.Errorf("%w: token: %w", repository.ErrUnavailable, err)
+	}
+
+	if err := json.Unmarshal(body, &tr); err != nil {
 		return "", 0, fmt.Errorf("%w: token: %w", repository.ErrUpstream, err)
 	}
 

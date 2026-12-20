@@ -35,13 +35,7 @@ func (h *Handler) serveRaw(w http.ResponseWriter, r *http.Request, m Mount, esca
 
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		if h.RequireRepo(w, r, RepoCheck{
-			Repo:   t.Repo,
-			Path:   t.Path,
-			Action: auth.ActionRead,
-		}) {
-			h.ServeFile(w, r, m, t)
-		}
+		h.ServeFile(w, r, m, t)
 	case http.MethodPut:
 		h.deployRaw(w, r, m, t)
 	default:

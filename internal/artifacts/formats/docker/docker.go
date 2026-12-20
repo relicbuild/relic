@@ -119,14 +119,16 @@ type Service struct {
 	manifestBlobs   manifestBlobsCache
 	manifestFetches repository.Coalescer[Manifest]
 	blobFetches     repository.Coalescer[repository.Item]
+	documentTimeout time.Duration
 }
 
 // NewService returns a Service.
 func NewService(repos *repository.Service, blobs objectstore.Store, log *slog.Logger) *Service {
 	return &Service{
-		repos: repos,
-		blobs: blobs,
-		log:   log,
+		repos:           repos,
+		blobs:           blobs,
+		log:             log,
+		documentTimeout: 30 * time.Second,
 	}
 }
 

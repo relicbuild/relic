@@ -29,6 +29,11 @@ func handler(prefix string, root fs.FS) http.Handler {
 		strings.TrimSuffix(prefix, "/"),
 		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+			if !exists(root, name) && !strings.Contains(name, "/") && path.Ext(name) != "" {
+				http.NotFound(w, r)
+				return
+			}
+
 			if name == "" || !exists(root, name) {
 				index, err := fs.ReadFile(root, "index.html")
 				if err != nil {

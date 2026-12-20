@@ -40,6 +40,10 @@ type Service struct {
 
 // NewService returns a Service.
 func NewService(repos *repository.Service, log *slog.Logger) *Service {
+	repos.RegisterMetadataPaths(repository.FormatNix, func(p string) bool {
+		return strings.HasSuffix(p, ".narinfo")
+	})
+
 	return &Service{
 		repos: repos,
 		log:   log,

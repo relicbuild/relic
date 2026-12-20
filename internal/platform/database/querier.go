@@ -361,6 +361,7 @@ type Querier interface {
 	// whose names match (case-insensitively; pass lower-cased names).
 	ReplaceSsoMemberships(ctx context.Context, arg ReplaceSsoMembershipsParams) error
 	RepositoryUsedBytes(ctx context.Context, repoKey string) (int64, error)
+	RevalidateItem(ctx context.Context, arg RevalidateItemParams) (int64, error)
 	RevokeAccessToken(ctx context.Context, id uuid.UUID) error
 	RevokeBoundAccessTokens(ctx context.Context, boundBy string) error
 	RevokeUserAccessTokens(ctx context.Context, username string) error

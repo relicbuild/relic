@@ -325,6 +325,16 @@ func (s *Service) SumDBRemote(ctx context.Context, r repository.Repository, name
 	return repository.Repository{}, false
 }
 
+// sumDBFile is file p of checksum database name. A lookup answer holds the
+// signed tree head of its day, so it changes; tiles never do.
+func sumDBFile(name, p string) repository.UpstreamFile {
+	return repository.UpstreamFile{
+		URL:      "https://" + name + "/" + p,
+		Path:     ".sumdb/" + name + "/" + p,
+		Metadata: strings.HasPrefix(p, "lookup/"),
+	}
+}
+
 // SumDB fetches p (latest, lookup/… or tile/…) of checksum database name
 // through remote m.
 func (s *Service) SumDB(ctx context.Context, m repository.Repository, name, p string) (repository.Item, []byte, error) {
@@ -332,9 +342,11 @@ func (s *Service) SumDB(ctx context.Context, m repository.Repository, name, p st
 		return repository.Item{}, nil, ErrNotFound
 	}
 
-	u := "https://" + name + "/" + p
+	file := sumDBFile(name, p)
+	u := file.URL
+
 	if p != "latest" {
-		item, err := s.repos.ResolveURL(ctx, m, u, ".sumdb/"+name+"/"+p)
+		item, err := s.repos.ResolveUpstream(ctx, m, file)
 		if errors.Is(err, repository.ErrNotFound) {
 			err = ErrNotFound
 		}

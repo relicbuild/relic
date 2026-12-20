@@ -63,8 +63,10 @@ func (s *Service) RemoteModuleVersions(ctx context.Context, r repository.Reposit
 	if err := s.upstreamJSON(
 		ctx,
 		r,
-		base+"/v1/modules/"+m.Folder()+"/versions",
-		".terraform/modules/"+m.Folder()+"/"+versionsCache,
+		repository.UpstreamFile{
+			URL:  base + "/v1/modules/" + m.Folder() + "/versions",
+			Path: ".terraform/modules/" + m.Folder() + "/" + versionsCache,
+		},
 		&doc,
 	); err != nil {
 		return nil, err

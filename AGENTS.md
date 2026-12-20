@@ -51,8 +51,8 @@ web/                    Nuxt + Nuxt UI single-page app, embedded in the binary a
   app/                  the dashboard: gen/ (generated Connect-ES client), composables/ (useRelic,
                         useSession), utils/ (view models, mappers), components/
   layers/site/          everything that works without a server: landing page, docs
-                        (content/docs), API reference, install.sh
-  site/                 relic.build: layers/site alone, prerendered (pnpm generate:site) and served
+                        (content/docs), API reference
+  site/                 relic.build: layers/site and install.sh, prerendered (pnpm generate:site) and served
                         by a Cloudflare Worker (wrangler.jsonc) that Workers Builds deploys from
                         main when web/ changes
 deploy/                 Compose stacks (docker-compose.yml with PostgreSQL and SeaweedFS and an

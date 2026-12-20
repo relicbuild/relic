@@ -1,4 +1,4 @@
-// Package install_test runs web/layers/site/public/install.sh against a fake GitHub release server.
+// Package install_test runs web/site/public/install.sh against a fake GitHub release server.
 package install_test
 
 import (
@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-const script = "../../web/layers/site/public/install.sh"
+const script = "../../web/site/public/install.sh"
 
 func archive(t *testing.T, name, version string) []byte {
 	t.Helper()

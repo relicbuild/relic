@@ -34,8 +34,16 @@ type Target struct {
 
 // ServeFile answers a GET or HEAD of t in the raw repository layout: the
 // file, a folder listing, or an index or metadata file the repository's
-// format generates. The caller has checked read permission on t.
+// format generates. It needs read permission on t.
 func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t Target) {
+	if !h.RequireRepo(w, r, RepoCheck{
+		t.Repo,
+		t.Path,
+		auth.ActionRead,
+	}) {
+		return
+	}
+
 	ctx := r.Context()
 	if t.Cached {
 		item, err := h.repos.Stat(ctx, t.Repo, t.Path)
@@ -47,6 +55,10 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 		h.serveItem(w, r, m, item)
 
 		return
+	}
+
+	if clean, err := repository.CleanPath(t.Path); err == nil && IsChecksumName(clean) {
+		t.Path = clean
 	}
 
 	if h.maven != nil && h.maven.ServesMergedMetadata(ctx, t.Repo, t.Path) {
@@ -100,27 +112,18 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 		return
 	}
 
-	if base, _, ok := checksumOf(t.Path); ok {
-		rp, err := h.repos.GetRepository(ctx, t.Repo)
-		if err == nil && rp.Class == repository.ClassLocal {
-			readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
-			if err != nil {
-				h.writeError(w, r, err)
-				return
-			}
+	item, err := repository.Item{}, repository.ErrNotFound
 
-			if readable && h.checksumFile(w, r, t) {
-				return
-			}
-		}
-	}
-
-	item, err := h.repos.Resolve(ctx, t.Repo, t.Path)
-	if errors.Is(err, repository.ErrNotFound) {
-		if h.checksumFile(w, r, t) {
+	rp, repositoryErr := h.repos.GetRepository(ctx, t.Repo)
+	if repositoryErr == nil && IsChecksumName(t.Path) {
+		if h.serveChecksum(w, r, m, t, rp) {
 			return
 		}
+	} else {
+		item, err = h.repos.Resolve(ctx, t.Repo, t.Path)
+	}
 
+	if errors.Is(err, repository.ErrNotFound) {
 		if gen, body, ok := h.GeneratedFile(r, t.Repo, t.Path); ok {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("X-Checksum-Sha256", gen.Checksums.SHA256)

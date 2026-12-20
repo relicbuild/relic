@@ -70,3 +70,18 @@ func TestSumDBPath(t *testing.T) {
 		})
 	}
 }
+
+func TestOnlyChecksumLookupsChange(t *testing.T) {
+	t.Parallel()
+
+	for p, want := range map[string]bool{
+		"lookup/github.com/google/uuid@v1.6.0": true,
+		"tile/8/0/x001/234":                    false,
+		"tile/8/data/000.p/17":                 false,
+	} {
+		file := sumDBFile("sum.golang.org", p)
+		if file.Metadata != want || file.URL != "https://sum.golang.org/"+p || file.Path != ".sumdb/sum.golang.org/"+p {
+			t.Errorf("sumDBFile(%q) = %+v, want metadata %t", p, file, want)
+		}
+	}
+}

@@ -98,6 +98,13 @@ type Permissions struct {
 
 func (p Permissions) adminOnly(repo Repository) bool { return slices.Contains(p.AdminOnly, repo.Name) }
 
+var checksumSuffixes = []string{
+	".md5",
+	".sha1",
+	".sha256",
+	".sha512",
+}
+
 // CanInRepository reports whether s may perform a on path in repo.
 func (p Permissions) CanInRepository(s Subject, repo Repository, itemPath string, a Action) bool {
 	if s.Admin {
@@ -251,9 +258,51 @@ func (sec *Section) coversPath(p string) bool {
 		return false
 	}
 
-	return !slices.ContainsFunc(sec.Exclude, func(pat string) bool {
-		return pat != "" && MatchesAntPattern(pat, p)
-	})
+	return !sec.excludes(p)
+}
+
+// maxChecksumSuffixes bounds the work for a path such as a.md5.md5.md5.
+const maxChecksumSuffixes = 4
+
+// excludes reports whether the rule excludes p, or the file that p is a
+// checksum file of. It also excludes a path with more checksum suffixes than
+// maxChecksumSuffixes.
+func (sec *Section) excludes(p string) bool {
+	if !slices.ContainsFunc(sec.Exclude, func(pat string) bool {
+		return pat != ""
+	}) {
+		return false
+	}
+
+	for range maxChecksumSuffixes + 1 {
+		if slices.ContainsFunc(sec.Exclude, func(pat string) bool {
+			return pat != "" && MatchesAntPattern(pat, p)
+		}) {
+			return true
+		}
+
+		base, ok := checksumBase(p)
+		if !ok {
+			return false
+		}
+
+		p = base
+	}
+
+	return true
+}
+
+func checksumBase(p string) (string, bool) {
+	p = strings.TrimRight(p, "/")
+
+	for _, suffix := range checksumSuffixes {
+		if base, ok := strings.CutSuffix(p, suffix); ok {
+			base = strings.TrimRight(base, "/")
+			return base, base != ""
+		}
+	}
+
+	return "", false
 }
 
 // Write and delete do not imply read.
