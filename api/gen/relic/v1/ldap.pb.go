@@ -465,7 +465,12 @@ type PutLdapServerRequest struct {
 	LdapServer *LdapServer            `protobuf:"bytes,1,opt,name=ldap_server,json=ldapServer,proto3" json:"ldap_server,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -510,6 +515,13 @@ func (x *PutLdapServerRequest) GetLdapServer() *LdapServer {
 func (x *PutLdapServerRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutLdapServerRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -715,7 +727,12 @@ type PutLdapGroupMappingRequest struct {
 	LdapGroupMapping *LdapGroupMapping      `protobuf:"bytes,1,opt,name=ldap_group_mapping,json=ldapGroupMapping,proto3" json:"ldap_group_mapping,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -760,6 +777,13 @@ func (x *PutLdapGroupMappingRequest) GetLdapGroupMapping() *LdapGroupMapping {
 func (x *PutLdapGroupMappingRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutLdapGroupMappingRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -1052,23 +1076,27 @@ const file_relic_v1_ldap_proto_rawDesc = "" +
 	"\bstrategy\x18\t \x01(\x0e2\x17.relic.v1.GroupStrategyR\bstrategy\"\x18\n" +
 	"\x16ListLdapServersRequest\"R\n" +
 	"\x17ListLdapServersResponse\x127\n" +
-	"\fldap_servers\x18\x01 \x03(\v2\x14.relic.v1.LdapServerR\vldapServers\"\x8a\x01\n" +
+	"\fldap_servers\x18\x01 \x03(\v2\x14.relic.v1.LdapServerR\vldapServers\"\xb8\x01\n" +
 	"\x14PutLdapServerRequest\x125\n" +
 	"\vldap_server\x18\x01 \x01(\v2\x14.relic.v1.LdapServerR\n" +
 	"ldapServer\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"\x17\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"\x17\n" +
 	"\x15PutLdapServerResponse\"-\n" +
 	"\x17DeleteLdapServerRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1a\n" +
 	"\x18DeleteLdapServerResponse\"\x1e\n" +
 	"\x1cListLdapGroupMappingsRequest\"k\n" +
 	"\x1dListLdapGroupMappingsResponse\x12J\n" +
-	"\x13ldap_group_mappings\x18\x01 \x03(\v2\x1a.relic.v1.LdapGroupMappingR\x11ldapGroupMappings\"\xa3\x01\n" +
+	"\x13ldap_group_mappings\x18\x01 \x03(\v2\x1a.relic.v1.LdapGroupMappingR\x11ldapGroupMappings\"\xd1\x01\n" +
 	"\x1aPutLdapGroupMappingRequest\x12H\n" +
 	"\x12ldap_group_mapping\x18\x01 \x01(\v2\x1a.relic.v1.LdapGroupMappingR\x10ldapGroupMapping\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"\x1d\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"\x1d\n" +
 	"\x1bPutLdapGroupMappingResponse\"3\n" +
 	"\x1dDeleteLdapGroupMappingRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\" \n" +
@@ -1171,6 +1199,8 @@ func file_relic_v1_ldap_proto_init() {
 		return
 	}
 	file_relic_v1_options_proto_init()
+	file_relic_v1_ldap_proto_msgTypes[5].OneofWrappers = []any{}
+	file_relic_v1_ldap_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

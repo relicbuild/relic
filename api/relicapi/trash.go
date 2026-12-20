@@ -60,6 +60,7 @@ func (s *trashServer) ListTrash(
 		Total:                total,
 		OriginalRepositories: repositories,
 		DeletedByUsers:       deleters,
+		Repository:           s.d.Repositories.TrashRepository(),
 	}
 	for _, e := range entries {
 		out.Entries = append(out.Entries, &relicv1.TrashEntry{

@@ -591,7 +591,12 @@ type PutUserRequest struct {
 	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -636,6 +641,13 @@ func (x *PutUserRequest) GetUser() *User {
 func (x *PutUserRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutUserRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -1033,7 +1045,12 @@ type PutGroupRequest struct {
 	Group *Group                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1078,6 +1095,13 @@ func (x *PutGroupRequest) GetGroup() *Group {
 func (x *PutGroupRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutGroupRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -1667,7 +1691,12 @@ type PutPermissionRequest struct {
 	Permission *Permission            `protobuf:"bytes,1,opt,name=permission,proto3" json:"permission,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1712,6 +1741,13 @@ func (x *PutPermissionRequest) GetPermission() *Permission {
 func (x *PutPermissionRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutPermissionRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -2369,11 +2405,13 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x0eGetUserRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"5\n" +
 	"\x0fGetUserResponse\x12\"\n" +
-	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\"q\n" +
+	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\"\x9f\x01\n" +
 	"\x0ePutUserRequest\x12\"\n" +
 	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"O\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"O\n" +
 	"\x0fPutUserResponse\x12\"\n" +
 	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"'\n" +
@@ -2393,11 +2431,13 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x0fGetGroupRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"9\n" +
 	"\x10GetGroupResponse\x12%\n" +
-	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\"u\n" +
+	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\"\xa3\x01\n" +
 	"\x0fPutGroupRequest\x12%\n" +
 	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"S\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"S\n" +
 	"\x10PutGroupResponse\x12%\n" +
 	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"(\n" +
@@ -2430,13 +2470,15 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x15GetPermissionResponse\x124\n" +
 	"\n" +
 	"permission\x18\x01 \x01(\v2\x14.relic.v1.PermissionR\n" +
-	"permission\"\x89\x01\n" +
+	"permission\"\xb7\x01\n" +
 	"\x14PutPermissionRequest\x124\n" +
 	"\n" +
 	"permission\x18\x01 \x01(\v2\x14.relic.v1.PermissionR\n" +
 	"permission\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"M\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"M\n" +
 	"\x15PutPermissionResponse\x124\n" +
 	"\n" +
 	"permission\x18\x01 \x01(\v2\x14.relic.v1.PermissionR\n" +
@@ -2665,10 +2707,13 @@ func file_relic_v1_security_proto_init() {
 		return
 	}
 	file_relic_v1_options_proto_init()
+	file_relic_v1_security_proto_msgTypes[5].OneofWrappers = []any{}
+	file_relic_v1_security_proto_msgTypes[14].OneofWrappers = []any{}
 	file_relic_v1_security_proto_msgTypes[19].OneofWrappers = []any{
 		(*PermissionGrant_User)(nil),
 		(*PermissionGrant_Group)(nil),
 	}
+	file_relic_v1_security_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

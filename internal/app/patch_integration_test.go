@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -317,6 +318,93 @@ func TestPutReplacesButKeepsGroups(t *testing.T) {
 	group := admin.item("/api/v1/groups/team")
 	if group["description"] != nil || group["members"] != nil {
 		t.Errorf("after PUT without fields = %v, want an empty group", group)
+	}
+}
+
+func TestChangesAtTheSameTimeAreAllKept(t *testing.T) {
+	t.Parallel()
+
+	srv := server(t)
+	admin := rest{
+		t: t,
+		srv: func(c call) (reply, string) {
+			return do(t, srv, c)
+		},
+	}
+
+	for round := range 10 {
+		admin.call(http.MethodPut, "/api/v1/groups/team", `{}`, http.StatusOK)
+		admin.call(http.MethodPut, "/api/v1/projects/acme", `{"name":"Acme"}`, http.StatusOK)
+		admin.call(
+			http.MethodPut,
+			"/api/v1/users/alice",
+			`{"password":"Alice-pass-1","email":"a@example.com"}`,
+			http.StatusOK,
+		)
+
+		var changes sync.WaitGroup
+
+		for _, change := range [][3]string{
+			{
+				http.MethodPatch,
+				"users/alice",
+				`{"disabled":true}`,
+			},
+			{
+				http.MethodPatch,
+				"users/alice",
+				`{"email":"b@example.com"}`,
+			},
+			{
+				http.MethodPatch,
+				"groups/team",
+				`{"members":["alice"]}`,
+			},
+			{
+				http.MethodPatch,
+				"groups/team",
+				`{"description":"ours"}`,
+			},
+			{
+				http.MethodPatch,
+				"projects/acme",
+				`{"description":"ours"}`,
+			},
+			{
+				http.MethodPost,
+				"projects/acme/members",
+				`{"name":"alice","role":"PROJECT_ROLE_DEVELOPER"}`,
+			},
+		} {
+			changes.Go(func() {
+				if answer, body := do(t, srv, call{
+					method: change[0],
+					path:   "/api/v1/" + change[1],
+					body:   change[2],
+					headers: map[string]string{
+						"Content-Type": "application/json",
+					},
+				}); answer.StatusCode != http.StatusOK {
+					t.Errorf("%s %s = %d %s", change[0], change[1], answer.StatusCode, body)
+				}
+			})
+		}
+
+		changes.Wait()
+
+		user, group := admin.item("/api/v1/users/alice"), admin.item("/api/v1/groups/team")
+		if user["disabled"] != true || user["email"] != "b@example.com" || user["groups"] == nil {
+			t.Fatalf("round %d: user = %v, want all three changes", round, user)
+		}
+
+		if group["description"] != "ours" || group["members"] == nil {
+			t.Fatalf("round %d: group = %v, want both changes", round, group)
+		}
+
+		if project := admin.item("/api/v1/projects/acme"); project["description"] != "ours" ||
+			project["members"] == nil {
+			t.Fatalf("round %d: project = %v, want both changes", round, project)
+		}
 	}
 }
 

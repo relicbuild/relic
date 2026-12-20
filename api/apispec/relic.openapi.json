@@ -5844,6 +5844,11 @@
               "type": "string"
             },
             "title": "deleted_by_users"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "description": "repository is where the entries are: ArtifactService.StatItem and\n ListChildren show what is in a deleted folder."
           }
         },
         "title": "ListTrashResponse",
@@ -7242,6 +7247,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutCleanupPolicyRequest",
@@ -7269,6 +7283,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutGroupRequest",
@@ -7324,6 +7347,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutIdentityProviderRequest",
@@ -7351,6 +7383,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutLdapGroupMappingRequest",
@@ -7372,6 +7413,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutLdapServerRequest",
@@ -7393,6 +7443,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutPermissionRequest",
@@ -7420,6 +7479,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutPolicyRequest",
@@ -7441,6 +7509,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutProjectRequest",
@@ -7468,6 +7545,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutPromotionGateRequest",
@@ -7495,6 +7581,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutReplicationRequest",
@@ -7516,6 +7611,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutUserRequest",
@@ -7547,6 +7651,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutWatchRequest",
@@ -7568,6 +7681,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutWebhookRequest",
@@ -7595,6 +7717,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "PutWorkloadIdentityRequest",
@@ -9226,6 +9357,15 @@
             "title": "update_mask",
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "$ref": "#/components/schemas/google.protobuf.FieldMask"
+          },
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "expected",
+            "format": "byte",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected."
           }
         },
         "title": "UpdateRepositoryRequest",
@@ -10875,6 +11015,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -10933,6 +11083,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -11468,6 +11628,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -11526,6 +11696,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -11819,6 +11999,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -11877,6 +12067,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -12344,6 +12544,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -12401,6 +12611,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -12536,6 +12756,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -12594,6 +12824,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -13069,6 +13309,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -13127,6 +13377,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -13261,6 +13521,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -13318,6 +13588,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -13807,6 +14087,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -13865,6 +14155,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -14039,6 +14339,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -14096,6 +14406,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -15314,6 +15634,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -15372,6 +15702,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -15434,6 +15774,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -15492,6 +15842,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -18212,6 +18572,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -18270,6 +18640,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -18924,6 +19304,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -18981,6 +19371,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -19356,6 +19756,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -19413,6 +19823,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
@@ -19588,6 +20008,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
+            }
           }
         ],
         "requestBody": {
@@ -19645,6 +20075,16 @@
             "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expected",
+            "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
+            "schema": {
+              "type": "string",
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],

@@ -133,6 +133,11 @@ message PutWebhookRequest {
   // update_mask names the fields to change; the others stay as they are. PATCH
   // fills it from the fields in the body. Without it every field is replaced.
   google.protobuf.FieldMask update_mask = 2;
+  // expected is the item as the caller read it, as a binary message, and empty
+  // when there was none. The call fails with ABORTED when a field in
+  // update_mask has changed since, and with ALREADY_EXISTS when an item exists
+  // and none was expected.
+  optional bytes expected = 3;
 }
 
 message PutWebhookResponse {

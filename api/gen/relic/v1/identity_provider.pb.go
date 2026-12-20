@@ -478,7 +478,12 @@ type PutIdentityProviderRequest struct {
 	IdentityProvider *IdentityProvider      `protobuf:"bytes,1,opt,name=identity_provider,json=identityProvider,proto3" json:"identity_provider,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -523,6 +528,13 @@ func (x *PutIdentityProviderRequest) GetIdentityProvider() *IdentityProvider {
 func (x *PutIdentityProviderRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutIdentityProviderRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -683,11 +695,13 @@ const file_relic_v1_identity_provider_proto_rawDesc = "" +
 	"\x1aGetIdentityProviderRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"f\n" +
 	"\x1bGetIdentityProviderResponse\x12G\n" +
-	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"\xa2\x01\n" +
+	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"\xd0\x01\n" +
 	"\x1aPutIdentityProviderRequest\x12G\n" +
 	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"f\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"f\n" +
 	"\x1bPutIdentityProviderResponse\x12G\n" +
 	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"3\n" +
 	"\x1dDeleteIdentityProviderRequest\x12\x12\n" +
@@ -760,6 +774,7 @@ func file_relic_v1_identity_provider_proto_init() {
 		(*IdentityProvider_Oidc)(nil),
 		(*IdentityProvider_Saml)(nil),
 	}
+	file_relic_v1_identity_provider_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

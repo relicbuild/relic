@@ -362,7 +362,12 @@ type PutWorkloadIdentityRequest struct {
 	WorkloadIdentity *WorkloadIdentity      `protobuf:"bytes,1,opt,name=workload_identity,json=workloadIdentity,proto3" json:"workload_identity,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -407,6 +412,13 @@ func (x *PutWorkloadIdentityRequest) GetWorkloadIdentity() *WorkloadIdentity {
 func (x *PutWorkloadIdentityRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutWorkloadIdentityRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -561,11 +573,13 @@ const file_relic_v1_workload_identity_proto_rawDesc = "" +
 	"\x1aGetWorkloadIdentityRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"f\n" +
 	"\x1bGetWorkloadIdentityResponse\x12G\n" +
-	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"\xa2\x01\n" +
+	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"\xd0\x01\n" +
 	"\x1aPutWorkloadIdentityRequest\x12G\n" +
 	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"f\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"f\n" +
 	"\x1bPutWorkloadIdentityResponse\x12G\n" +
 	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"3\n" +
 	"\x1dDeleteWorkloadIdentityRequest\x12\x12\n" +
@@ -634,6 +648,7 @@ func file_relic_v1_workload_identity_proto_init() {
 		return
 	}
 	file_relic_v1_options_proto_init()
+	file_relic_v1_workload_identity_proto_msgTypes[6].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -1,17 +1,22 @@
 package relicapi
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
+
 	relicv1 "relic/api/gen/relic/v1"
+	"relic/api/gen/relic/v1/relicv1connect"
 )
 
 func TestEveryPutOfAnItemHasAPatch(t *testing.T) {
@@ -19,6 +24,7 @@ func TestEveryPutOfAnItemHasAPatch(t *testing.T) {
 
 	stored := Dependencies{}.storedItems()
 	routes := patchRoutes()
+	locks := itemLocks()
 	masked := 0
 
 	protoregistry.GlobalFiles.RangeFilesByPackage("relic.v1", func(file protoreflect.FileDescriptor) bool {
@@ -42,6 +48,19 @@ func TestEveryPutOfAnItemHasAPatch(t *testing.T) {
 
 				if stored["/"+string(service.FullName())+"/"+name] == nil {
 					t.Errorf("%s has no stored item", method.FullName())
+				}
+
+				if method.Input().Fields().ByName("expected") == nil {
+					t.Errorf("%s cannot say which item it expects", method.FullName())
+				}
+
+				deletion := protoreflect.Name("Delete" + string(itemField(method.Input()).Message().Name()))
+				if service.Methods().ByName(deletion) == nil {
+					t.Errorf("%s deletes without the lock of %s", service.FullName(), method.FullName())
+				}
+
+				if _, ok := locks["/"+string(service.FullName())+"/"+name]; !ok {
+					t.Errorf("%s has no lock", method.FullName())
 				}
 
 				if !slices.ContainsFunc(routes, func(route patchRoute) bool {
@@ -201,5 +220,179 @@ func TestCopyField(t *testing.T) {
 	}
 	if !proto.Equal(stored, want) {
 		t.Errorf("merged = %v, want %v", stored, want)
+	}
+}
+
+func TestItemLockKeys(t *testing.T) {
+	t.Parallel()
+
+	locks := itemLocks()
+
+	tests := []struct {
+		name, procedure string
+		request         proto.Message
+		want            string
+	}{
+		{
+			name:      "a saved item",
+			procedure: relicv1connect.WebhookServicePutWebhookProcedure,
+			request: &relicv1.PutWebhookRequest{
+				Webhook: &relicv1.Webhook{
+					Name: "ci",
+				},
+			},
+			want: "item:Webhook:ci",
+		},
+		{
+			name:      "a deleted item",
+			procedure: relicv1connect.WebhookServiceDeleteWebhookProcedure,
+			request: &relicv1.DeleteWebhookRequest{
+				Name: "ci",
+			},
+			want: "item:Webhook:ci",
+		},
+		{
+			name:      "a member of a project",
+			procedure: relicv1connect.ProjectServiceAddProjectMemberProcedure,
+			request: &relicv1.AddProjectMemberRequest{
+				Key: "acme",
+			},
+			want: "item:Project:acme",
+		},
+		{
+			name:      "users and groups share one",
+			procedure: relicv1connect.SecurityServiceDeleteGroupProcedure,
+			request: &relicv1.DeleteGroupRequest{
+				Name: "team",
+			},
+			want: "item:users-and-groups",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := locks[tt.procedure].key(tt.request.ProtoReflect()); got != tt.want {
+				t.Errorf("lock = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCompleteRequestComparesWhatItChanges(t *testing.T) {
+	t.Parallel()
+
+	stored := &relicv1.Repository{
+		Name:        "mirror",
+		Description: "now",
+		UsedBytes:   9,
+		Remote: &relicv1.RemoteRepositorySettings{
+			Url:          "https://registry.example.com",
+			CooldownDays: 3,
+		},
+	}
+	read := func(context.Context, proto.Message) (proto.Message, error) {
+		return stored, nil
+	}
+	missing := func(context.Context, proto.Message) (proto.Message, error) {
+		return nil, connect.NewError(connect.CodeNotFound, "gone")
+	}
+	asRead := func(change func(*relicv1.Repository)) []byte {
+		r, _ := proto.Clone(stored).(*relicv1.Repository)
+		change(r)
+
+		b, err := proto.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return b
+	}
+
+	tests := []struct {
+		name     string
+		read     storedItem
+		paths    []string
+		expected []byte
+		want     connect.Code
+	}{
+		{
+			name: "another field changed",
+			read: read,
+			paths: []string{
+				"remote.cooldown_days",
+			},
+			expected: asRead(func(r *relicv1.Repository) {
+				r.Description, r.UsedBytes = "before", 1
+			}),
+		},
+		{
+			name: "the same field changed",
+			read: read,
+			paths: []string{
+				"remote.cooldown_days",
+			},
+			expected: asRead(func(r *relicv1.Repository) {
+				r.Remote.CooldownDays = 1
+			}),
+			want: connect.CodeAborted,
+		},
+		{
+			name: "not a message",
+			read: read,
+			paths: []string{
+				"description",
+			},
+			expected: []byte("\xff"),
+			want:     connect.CodeInvalidArgument,
+		},
+		{
+			name:     "no mask",
+			read:     read,
+			expected: asRead(func(*relicv1.Repository) {}),
+			want:     connect.CodeInvalidArgument,
+		},
+		{
+			name:     "none expected, one stored",
+			read:     read,
+			expected: []byte{},
+			want:     connect.CodeAlreadyExists,
+		},
+		{
+			name:     "none expected, none stored",
+			read:     missing,
+			expected: []byte{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			request := &relicv1.UpdateRepositoryRequest{
+				Repository: &relicv1.Repository{
+					Name: "mirror",
+					Remote: &relicv1.RemoteRepositorySettings{
+						CooldownDays: 7,
+					},
+				},
+				Expected: tt.expected,
+			}
+			if tt.paths != nil {
+				request.UpdateMask = &fieldmaskpb.FieldMask{
+					Paths: tt.paths,
+				}
+			}
+
+			err := completeRequest(t.Context(), request, tt.read)
+			if tt.want == 0 && err != nil || tt.want != 0 && connect.CodeOf(err) != tt.want {
+				t.Fatalf("error = %v, want code %v", err, tt.want)
+			}
+
+			if tt.want == 0 && tt.paths != nil &&
+				(request.GetRepository().GetDescription() != "now" ||
+					request.GetRepository().GetRemote().GetCooldownDays() != 7) {
+				t.Errorf("completed to %v", request.GetRepository())
+			}
+		})
 	}
 }

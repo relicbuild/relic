@@ -229,42 +229,123 @@ func (d Dependencies) storedItems() map[string]storedItem {
 	}
 }
 
-// patchInterceptor completes a request that has an update mask: the fields the mask does not name get their
-// stored values, so that the handler can save the whole item.
-func patchInterceptor(stored map[string]storedItem) connect.ServerInterceptor {
+// changeRequest saves an item, or the fields of it an update mask names.
+type changeRequest interface {
+	proto.Message
+	GetUpdateMask() *fieldmaskpb.FieldMask
+	GetExpected() []byte
+}
+
+// changeInterceptor runs the changes of one item one after the other, under a lock all servers share, and
+// completes a request that has an update mask: the fields the mask does not name get their stored values, so
+// that the handler can save the whole item.
+func changeInterceptor(
+	stored map[string]storedItem,
+	withLock func(ctx context.Context, key string, change func() error) error,
+) connect.ServerInterceptor {
+	locks := itemLocks()
+
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-			request, ok := requestMessage(ctx).(interface {
-				proto.Message
-				GetUpdateMask() *fieldmaskpb.FieldMask
-			})
-			if !ok || request.GetUpdateMask() == nil {
+			lock, ok := locks[spec.Procedure]
+
+			message := requestMessage(ctx)
+			if !ok || message == nil {
 				return next(ctx, spec, stream)
 			}
 
-			read, ok := stored[spec.Procedure]
-			if !ok {
-				return fmt.Errorf("%s has an update mask but no stored item", spec.Procedure)
-			}
+			return withLock(ctx, lock.key(message.ProtoReflect()), func() error {
+				if request, ok := message.(changeRequest); ok {
+					if err := completeRequest(ctx, request, stored[spec.Procedure]); err != nil {
+						return err
+					}
+				}
 
-			if err := completeRequest(ctx, request, request.GetUpdateMask(), read); err != nil {
-				return err
-			}
-
-			return next(ctx, spec, stream)
+				return next(ctx, spec, stream)
+			})
 		}
 	}
 }
 
-func completeRequest(ctx context.Context, request proto.Message, mask *fieldmaskpb.FieldMask, read storedItem) error {
-	m := request.ProtoReflect()
-	given := m.Mutable(itemField(m.Descriptor())).Message()
+// itemLock names the lock that a change of one item holds.
+type itemLock struct {
+	kind string
+	// shared is for kinds that store parts of each other, such as the members of groups.
+	shared bool
+}
 
-	if len(mask.GetPaths()) == 0 {
-		return connect.NewError(connect.CodeInvalidArgument, "name at least one field to change")
+func (l itemLock) key(request protoreflect.Message) string {
+	if l.shared {
+		return l.kind
 	}
 
-	if !mask.IsValid(given.Interface()) {
+	first := itemField(request.Descriptor())
+	if first.Message() != nil {
+		item := request.Get(first).Message()
+
+		return l.kind + ":" + item.Get(itemField(item.Descriptor())).String()
+	}
+
+	return l.kind + ":" + request.Get(first).String()
+}
+
+// itemLocks are the locks of the procedures that save an item with an update mask, delete such an item or
+// change the members of a project.
+func itemLocks() map[string]itemLock {
+	locks := map[string]itemLock{}
+
+	protoregistry.GlobalFiles.RangeFilesByPackage("relic.v1", func(file protoreflect.FileDescriptor) bool {
+		for i := range file.Services().Len() {
+			service := file.Services().Get(i)
+			for j := range service.Methods().Len() {
+				method := service.Methods().Get(j)
+				if method.Input().Fields().ByName(updateMaskField) == nil {
+					continue
+				}
+
+				item := itemField(method.Input()).Message()
+				lock := itemLock{
+					kind: "item:" + string(item.Name()),
+				}
+
+				if item.Name() == "User" || item.Name() == "Group" {
+					lock = itemLock{
+						kind:   "item:users-and-groups",
+						shared: true,
+					}
+				}
+
+				prefix := "/" + string(service.FullName()) + "/"
+				locks[prefix+string(method.Name())] = lock
+				locks[prefix+"Delete"+string(item.Name())] = lock
+			}
+		}
+
+		return true
+	})
+
+	project := locks[relicv1connect.ProjectServicePutProjectProcedure]
+	locks[relicv1connect.ProjectServiceSetProjectMembersProcedure] = project
+	locks[relicv1connect.ProjectServiceAddProjectMemberProcedure] = project
+	locks[relicv1connect.ProjectServiceRemoveProjectMemberProcedure] = project
+
+	return locks
+}
+
+func completeRequest(ctx context.Context, request changeRequest, read storedItem) error {
+	m := request.ProtoReflect()
+	given := m.Mutable(itemField(m.Descriptor())).Message()
+	mask := request.GetUpdateMask()
+	expects := m.Has(m.Descriptor().Fields().ByName("expected"))
+
+	switch {
+	case mask == nil && !expects:
+		return nil
+	case mask == nil && len(request.GetExpected()) > 0:
+		return connect.NewError(connect.CodeInvalidArgument, "expected needs an updateMask")
+	case mask != nil && len(mask.GetPaths()) == 0:
+		return connect.NewError(connect.CodeInvalidArgument, "name at least one field to change")
+	case mask != nil && !mask.IsValid(given.Interface()):
 		return connect.Errorf(
 			connect.CodeInvalidArgument,
 			"updateMask names a field %s does not have",
@@ -273,8 +354,37 @@ func completeRequest(ctx context.Context, request proto.Message, mask *fieldmask
 	}
 
 	item, err := read(ctx, given.Interface())
+
+	if expects && len(request.GetExpected()) == 0 {
+		if err == nil {
+			return connect.Errorf(connect.CodeAlreadyExists, "%s exists", itemName(given))
+		}
+
+		if codeOf(err).Code() == connect.CodeNotFound {
+			return nil
+		}
+	}
+
 	if err != nil {
 		return err
+	}
+
+	if expects {
+		expected := given.New()
+		if err := proto.Unmarshal(request.GetExpected(), expected.Interface()); err != nil {
+			return connect.Errorf(connect.CodeInvalidArgument, "expected is not a %s", given.Descriptor().Name())
+		}
+
+		for _, path := range mask.GetPaths() {
+			if !fieldEqual(item.ProtoReflect(), expected, strings.Split(path, ".")) {
+				return connect.Errorf(
+					connect.CodeAborted,
+					"%s of %s has changed since it was read",
+					path,
+					itemName(given),
+				)
+			}
+		}
 	}
 
 	merged := proto.Clone(item).ProtoReflect()
@@ -287,8 +397,27 @@ func completeRequest(ctx context.Context, request proto.Message, mask *fieldmask
 	return nil
 }
 
-func itemField(request protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
-	return request.Fields().ByNumber(1)
+func itemName(item protoreflect.Message) string {
+	return item.Get(itemField(item.Descriptor())).String()
+}
+
+func fieldEqual(a, b protoreflect.Message, path []string) bool {
+	field := a.Descriptor().Fields().ByName(protoreflect.Name(path[0]))
+	if len(path) > 1 {
+		return fieldEqual(a.Get(field).Message(), b.Get(field).Message(), path[1:])
+	}
+
+	return a.Has(field) == b.Has(field) && a.Get(field).Equal(b.Get(field))
+}
+
+// changesField reports whether a request saves field: all of them without an update mask.
+func changesField(mask *fieldmaskpb.FieldMask, field string) bool {
+	return mask == nil || slices.Contains(mask.GetPaths(), field)
+}
+
+// itemField is the item in a request, or the name in an item.
+func itemField(message protoreflect.MessageDescriptor) protoreflect.FieldDescriptor {
+	return message.Fields().ByNumber(1)
 }
 
 func copyField(to, from protoreflect.Message, path []string) {

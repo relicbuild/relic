@@ -3004,7 +3004,12 @@ type PutPolicyRequest struct {
 	Policy *Policy                `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3049,6 +3054,13 @@ func (x *PutPolicyRequest) GetPolicy() *Policy {
 func (x *PutPolicyRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutPolicyRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -3394,7 +3406,12 @@ type PutWatchRequest struct {
 	Watch *Watch                 `protobuf:"bytes,1,opt,name=watch,proto3" json:"watch,omitempty"`
 	// update_mask names the fields to change; the others stay as they are. PATCH
 	// fills it from the fields in the body. Without it every field is replaced.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3439,6 +3456,13 @@ func (x *PutWatchRequest) GetWatch() *Watch {
 func (x *PutWatchRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
 		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutWatchRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -5335,11 +5359,13 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	"\x05rules\x18\x04 \x03(\v2\x14.relic.v1.PolicyRuleR\x05rules\"\x15\n" +
 	"\x13ListPoliciesRequest\"D\n" +
 	"\x14ListPoliciesResponse\x12,\n" +
-	"\bpolicies\x18\x01 \x03(\v2\x10.relic.v1.PolicyR\bpolicies\"y\n" +
+	"\bpolicies\x18\x01 \x03(\v2\x10.relic.v1.PolicyR\bpolicies\"\xa7\x01\n" +
 	"\x10PutPolicyRequest\x12(\n" +
 	"\x06policy\x18\x01 \x01(\v2\x10.relic.v1.PolicyR\x06policy\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"\x13\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"\x13\n" +
 	"\x11PutPolicyResponse\")\n" +
 	"\x13DeletePolicyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x16\n" +
@@ -5357,11 +5383,13 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	"\bpolicies\x18\x05 \x03(\tR\bpolicies\"\x14\n" +
 	"\x12ListWatchesRequest\"@\n" +
 	"\x13ListWatchesResponse\x12)\n" +
-	"\awatches\x18\x01 \x03(\v2\x0f.relic.v1.WatchR\awatches\"u\n" +
+	"\awatches\x18\x01 \x03(\v2\x0f.relic.v1.WatchR\awatches\"\xa3\x01\n" +
 	"\x0fPutWatchRequest\x12%\n" +
 	"\x05watch\x18\x01 \x01(\v2\x0f.relic.v1.WatchR\x05watch\x12;\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
-	"updateMask\"\x12\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"\x12\n" +
 	"\x10PutWatchResponse\"(\n" +
 	"\x12DeleteWatchRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x15\n" +
@@ -5757,6 +5785,8 @@ func file_relic_v1_scan_proto_init() {
 	file_relic_v1_scan_proto_msgTypes[16].OneofWrappers = []any{}
 	file_relic_v1_scan_proto_msgTypes[19].OneofWrappers = []any{}
 	file_relic_v1_scan_proto_msgTypes[27].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[31].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[39].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

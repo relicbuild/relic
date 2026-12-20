@@ -141,7 +141,7 @@ func (d Dependencies) serverInterceptors(recorder audit.Recorder) []connect.Serv
 		auditInterceptor(recorder),
 		accessInterceptor(),
 		errorInterceptor(d.Log),
-		patchInterceptor(d.storedItems()),
+		changeInterceptor(d.storedItems(), d.Repositories.WithLock),
 	)
 }
 

@@ -96,7 +96,10 @@ func (s *securityServer) PutUser(
 	case err == nil:
 		u.Extensions = old.Extensions
 
-		if u.Groups == nil && req.GetUpdateMask() != nil {
+		switch {
+		case !changesField(req.GetUpdateMask(), "groups"):
+			u.Groups = nil
+		case u.Groups == nil && req.GetUpdateMask() != nil:
 			u.Groups = []string{}
 		}
 	case !errors.Is(err, security.ErrNotFound):
@@ -194,7 +197,11 @@ func (s *securityServer) PutGroup(
 	m := req.GetGroup()
 
 	members := m.GetMembers()
-	if members == nil {
+
+	switch {
+	case !changesField(req.GetUpdateMask(), "members"):
+		members = nil
+	case members == nil:
 		members = []string{}
 	}
 
