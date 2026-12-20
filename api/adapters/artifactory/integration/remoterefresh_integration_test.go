@@ -144,3 +144,76 @@ func TestRemoteRepositoriesRefreshWhatTheirUpstreamReplaces(t *testing.T) {
 		t.Errorf("maven-metadata.xml.sha1 = %q, not the checksum of the served file", sum)
 	}
 }
+
+func TestChecksumsMatchTheServedSnapshot(t *testing.T) {
+	t.Parallel()
+
+	const (
+		folder   = "/org/acme/lib/1.1-SNAPSHOT/"
+		snapshot = folder + "lib-1.1-SNAPSHOT.jar"
+		unseen   = folder + "unseen-1.1-SNAPSHOT.jar"
+	)
+
+	var (
+		generation atomic.Int32
+		unseenJars atomic.Int32
+	)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == unseen {
+			unseenJars.Add(1)
+		}
+
+		content := fmt.Sprintf("jar %d", generation.Load())
+		if strings.HasSuffix(r.URL.Path, ".sha1") {
+			content = sha1Hex(content)
+		}
+
+		_, _ = io.WriteString(w, content)
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv, db := serverDB(t)
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/maven-remote",
+		body:   fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, upstream.URL),
+	})
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/maven",
+		body:   `{"rclass":"virtual","packageType":"maven","repositories":["maven-remote"]}`,
+	})
+
+	for _, repo := range []string{
+		"maven",
+		"maven-remote",
+	} {
+		if _, sum := adminContent(t, srv, repo+unseen+".sha1"); sum != sha1Hex("jar 0") {
+			t.Errorf("%s: checksum of a snapshot that is not cached = %q", repo, sum)
+		}
+	}
+
+	if n := unseenJars.Load(); n != 0 {
+		t.Errorf("asking for a checksum downloaded the snapshot %d times", n)
+	}
+
+	for step := range 4 {
+		for _, repo := range []string{
+			"maven",
+			"maven-remote",
+		} {
+			_, jar := adminContent(t, srv, repo+snapshot)
+			if _, sum := adminContent(t, srv, repo+snapshot+".sha1"); sum != sha1Hex(jar) {
+				t.Errorf("step %d, %s: .sha1 = %q, want the checksum of %q", step, repo, sum, jar)
+			}
+		}
+
+		generation.Add(1)
+
+		if step%2 == 1 {
+			databasetest.AgeItems(t, db, 3*time.Hour)
+		}
+	}
+}

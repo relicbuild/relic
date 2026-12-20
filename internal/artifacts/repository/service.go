@@ -51,6 +51,7 @@ type Service struct {
 	fetches       Coalescer[Item]
 	missed        expiringPaths
 	failedRefresh expiringPaths
+	validators    validatorCache
 	versionGate   VersionGate
 	events        events.Publisher
 	projectQuota  func(context.Context, string) (int64, error)

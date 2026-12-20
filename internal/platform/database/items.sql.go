@@ -1084,6 +1084,24 @@ func (q *Queries) OverwriteFile(ctx context.Context, arg OverwriteFileParams) er
 	return err
 }
 
+const revalidateItem = `-- name: RevalidateItem :execrows
+UPDATE items SET updated = $1 WHERE id = $2 AND sha256 = $3
+`
+
+type RevalidateItemParams struct {
+	Now    time.Time
+	ID     uuid.UUID
+	Sha256 *string
+}
+
+func (q *Queries) RevalidateItem(ctx context.Context, arg RevalidateItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revalidateItem, arg.Now, arg.ID, arg.Sha256)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const searchItemsByName = `-- name: SearchItemsByName :many
 SELECT id, repo_key, path, name, type, size, sha1, sha256, md5, created, created_by, modified, modified_by, updated FROM items
 WHERE repo_key = $1 AND name ILIKE $2 AND name <> '.'

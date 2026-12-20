@@ -102,7 +102,18 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 
 	if base, _, ok := checksumOf(t.Path); ok {
 		rp, err := h.repos.GetRepository(ctx, t.Repo)
-		if err == nil && (rp.Class == repository.ClassLocal || replacedUpstream(rp, base)) {
+
+		here := false
+		if err == nil {
+			here, err = h.checksummedHere(ctx, rp, base)
+		}
+
+		if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
+			h.writeError(w, r, err)
+			return
+		}
+
+		if here {
 			readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
 			if err != nil {
 				h.writeError(w, r, err)

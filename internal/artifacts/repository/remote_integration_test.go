@@ -260,17 +260,24 @@ func TestFailedRefreshIsRememberedWhenTheClientGivesUp(t *testing.T) {
 
 	s, _, _ := newTestService(t)
 
+	impatient, giveUp := context.WithCancel(t.Context())
+	defer giveUp()
+
+	left := make(chan struct{})
+
 	srv, hits := countingUpstream(t, func(w http.ResponseWriter, n int32) {
 		if n > 1 {
-			time.Sleep(300 * time.Millisecond)
+			giveUp()
+			<-left
+			w.WriteHeader(http.StatusInternalServerError)
+
 			return
 		}
 
 		_, _ = io.WriteString(w, "first")
 	})
 	r := remoteRepo("go-remote", RemoteConfig{
-		URL:                 srv.URL,
-		TimeoutMilliseconds: 100,
+		URL: srv.URL,
 	})
 	createRepo(t, s, r)
 
@@ -282,30 +289,212 @@ func TestFailedRefreshIsRememberedWhenTheClientGivesUp(t *testing.T) {
 		return time.Now().Add(3 * time.Hour)
 	}
 
-	impatient, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-
 	if _, err := s.ResolveUpstream(impatient, r, metadataFile(srv.URL)); err != nil {
 		t.Fatal(err)
 	}
 
-	for !s.failedRefresh.recent("go-remote\x00index", s.now()) {
-		select {
-		case <-t.Context().Done():
-			t.Fatal("the failed refresh was not remembered")
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
+	close(left)
 
-	asked := hits.Load()
+	deadline := time.Now().Add(30 * time.Second)
+	for !s.failedRefresh.recent("go-remote\x00index", s.now()) {
+		if time.Now().After(deadline) {
+			t.Fatal("the failed refresh was not remembered")
+		}
+
+		time.Sleep(time.Millisecond)
+	}
 
 	item, err := s.ResolveUpstream(t.Context(), r, metadataFile(srv.URL))
 	if err != nil || item.Checksums.SHA256 != sha256Hex("first") {
 		t.Fatalf("after the failure = %+v, %v; want the cached file", item.Checksums, err)
 	}
 
-	if n := hits.Load(); n != asked {
-		t.Errorf("upstream asked %d more times", n-asked)
+	if n := hits.Load(); n != 2 {
+		t.Errorf("upstream asked %d times, want 2", n)
+	}
+}
+
+func TestUnavailableUpstreamPausesEveryRefreshOfItsHost(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	var down atomic.Bool
+
+	answer := func(w http.ResponseWriter, _ int32) {
+		if down.Load() {
+			w.Header().Set("Retry-After", "3600")
+			w.WriteHeader(http.StatusServiceUnavailable)
+
+			return
+		}
+
+		_, _ = io.WriteString(w, "content")
+	}
+	srv, hits := countingUpstream(t, answer)
+	other, otherHits := countingUpstream(t, answer)
+	r := remoteRepo("nix-remote", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	resolve := func(upstream, path string) {
+		t.Helper()
+
+		if _, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:      upstream + "/" + path,
+			Path:     path,
+			Metadata: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, path := range []string{
+		"a",
+		"b",
+		"c",
+	} {
+		resolve(srv.URL, path)
+	}
+
+	resolve(other.URL, "d")
+	down.Store(true)
+
+	now := time.Now().Add(3 * time.Hour)
+	s.now = func() time.Time {
+		return now
+	}
+
+	for _, path := range []string{
+		"a",
+		"b",
+		"c",
+	} {
+		resolve(srv.URL, path)
+	}
+
+	resolve(other.URL, "d")
+
+	if n, o := hits.Load(), otherHits.Load(); n != 4 || o != 2 {
+		t.Errorf("the hosts got %d and %d requests, want 4 and 2", n, o)
+	}
+
+	down.Store(false)
+
+	now = now.Add(2 * time.Minute)
+
+	resolve(srv.URL, "a")
+	resolve(srv.URL, "b")
+
+	if n := hits.Load(); n != 6 {
+		t.Errorf("the host got %d requests once it is back, want 6", n)
+	}
+}
+
+func TestRefreshDownloadsOnlyWhatChanged(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		// describe sets what identifies the version of content.
+		describe  func(h http.Header, content string)
+		downloads int32
+	}{
+		{
+			name: "an entity tag",
+			describe: func(h http.Header, content string) {
+				h.Set("ETag", `"`+content+`"`)
+			},
+			downloads: 2,
+		},
+		{
+			name: "a modification time",
+			describe: func(h http.Header, content string) {
+				h.Set("Last-Modified", map[string]string{
+					"first":  "Mon, 01 Jun 2026 10:00:00 GMT",
+					"second": "Tue, 02 Jun 2026 10:00:00 GMT",
+				}[content])
+			},
+			downloads: 2,
+		},
+		{
+			name: "a modification time that may hide another change",
+			describe: func(h http.Header, _ string) {
+				h.Set("Last-Modified", time.Now().UTC().Format(http.TimeFormat))
+			},
+			downloads: 4,
+		},
+		{
+			name:      "nothing",
+			describe:  func(http.Header, string) {},
+			downloads: 4,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			s, _, _ := newTestService(t)
+
+			var (
+				content   atomic.Value
+				downloads atomic.Int32
+			)
+
+			content.Store("first")
+
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				now := content.Load().(string)
+				tt.describe(w.Header(), now)
+
+				tag, modified := r.Header.Get("If-None-Match"), r.Header.Get("If-Modified-Since")
+				if tag != "" && tag == w.Header().Get("ETag") ||
+					modified != "" && modified == w.Header().Get("Last-Modified") {
+					w.WriteHeader(http.StatusNotModified)
+					return
+				}
+
+				downloads.Add(1)
+
+				_, _ = io.WriteString(w, now)
+			}))
+			t.Cleanup(srv.Close)
+
+			r := remoteRepo("debian-remote", RemoteConfig{
+				URL: srv.URL,
+			})
+			createRepo(t, s, r)
+
+			now := time.Now()
+			s.now = func() time.Time {
+				return now
+			}
+
+			for _, want := range []string{
+				"first",
+				"first",
+				"second",
+				"second",
+			} {
+				content.Store(want)
+
+				item, err := s.ResolveUpstream(t.Context(), r, metadataFile(srv.URL))
+				if err != nil || item.Checksums.SHA256 != sha256Hex(want) {
+					t.Fatalf("after a cache period = %+v, %v; want %q", item.Checksums, err, want)
+				}
+
+				stored, err := s.Stat(t.Context(), r.Name, "index")
+				if err != nil || now.Sub(stored.Updated) > time.Second {
+					t.Fatalf("the file was last updated at %s (%v), want %s", stored.Updated, err, now)
+				}
+
+				now = now.Add(3 * time.Hour)
+			}
+
+			if n := downloads.Load(); n != tt.downloads {
+				t.Errorf("%d downloads, want %d", n, tt.downloads)
+			}
+		})
 	}
 }
 

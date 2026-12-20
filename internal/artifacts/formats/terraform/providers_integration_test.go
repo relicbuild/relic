@@ -113,6 +113,9 @@ func TestRemoteProviderPackageFollowsItsRegistry(t *testing.T) {
 		age time.Duration
 		// missing is whether the first download fails.
 		missing bool
+		// asked is how often the registry is asked for the document, when not 2.
+		asked int32
+		err   error
 	}{
 		{
 			name: "an expired URL within the cache period",
@@ -152,6 +155,35 @@ func TestRemoteProviderPackageFollowsItsRegistry(t *testing.T) {
 			},
 			age: 3 * time.Hour,
 		},
+		{
+			name: "a URL that stays expired",
+			before: registry{
+				url:    "/expired.zip",
+				status: http.StatusForbidden,
+			},
+			after: registry{
+				url:    "/expired.zip",
+				status: http.StatusForbidden,
+			},
+			age:     10 * time.Minute,
+			missing: true,
+			err:     terraform.ErrNotFound,
+		},
+		{
+			name: "an archive host that is down",
+			before: registry{
+				url:    "/expired.zip",
+				status: http.StatusForbidden,
+			},
+			after: registry{
+				url:    "/expired.zip",
+				status: http.StatusServiceUnavailable,
+			},
+			age:     10 * time.Minute,
+			missing: true,
+			asked:   1,
+			err:     repository.ErrUnavailable,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -164,7 +196,10 @@ func TestRemoteProviderPackageFollowsItsRegistry(t *testing.T) {
 
 			svc := terraform.NewService(repos, log)
 
-			var current atomic.Pointer[registry]
+			var (
+				current atomic.Pointer[registry]
+				asked   atomic.Int32
+			)
 
 			current.Store(&tt.before)
 
@@ -175,6 +210,8 @@ func TestRemoteProviderPackageFollowsItsRegistry(t *testing.T) {
 
 				switch r.URL.Path {
 				case "/v1/providers/hashicorp/random/1.0.0/download/linux/amd64":
+					asked.Add(1)
+
 					_, _ = fmt.Fprintf(
 						w,
 						`{"filename":%q,"download_url":%q,"shasum":"%x"}`,
@@ -225,8 +262,16 @@ func TestRemoteProviderPackageFollowsItsRegistry(t *testing.T) {
 			databasetest.AgeItems(t, db, tt.age)
 
 			item, err := svc.Package(ctx, r, a, filename)
-			if err != nil {
-				t.Fatalf("second download: %v", err)
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("second download = %v, want %v", err, tt.err)
+			}
+
+			if n, want := asked.Load(), cmp.Or(tt.asked, 2); n != want {
+				t.Errorf("the registry was asked %d times, want %d", n, want)
+			}
+
+			if tt.err != nil {
+				return
 			}
 
 			if want := fmt.Sprintf("%x", sha256.Sum256([]byte(tt.after.content))); item.Checksums.SHA256 != want {

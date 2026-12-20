@@ -26,6 +26,9 @@ SET size = @size, sha1 = @sha1, sha256 = @sha256, md5 = @md5,
     modified = @now, modified_by = @username, updated = @now
 WHERE id = @id;
 
+-- name: RevalidateItem :execrows
+UPDATE items SET updated = @now WHERE id = @id AND sha256 = @sha256;
+
 -- name: SetItemCreated :exec
 UPDATE items SET created = @created, created_by = @created_by WHERE id = @id;
 

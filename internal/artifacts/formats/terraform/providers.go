@@ -464,8 +464,8 @@ func (s *Service) upstreamDownload(
 }
 
 // remotePackage resolves a provider's archive at the URL its registry
-// answered. Registries may let that URL expire, so when it fails a newer one
-// is asked for once.
+// answered. Registries may let that URL expire, so when it is refused or has
+// other content a newer one is asked for once.
 func (s *Service) remotePackage(
 	ctx context.Context,
 	m repository.Repository,
@@ -478,7 +478,8 @@ func (s *Service) remotePackage(
 	}
 
 	item, err := s.archiveAt(ctx, m, a, d)
-	if !errors.Is(err, ErrNotFound) && !errors.Is(err, repository.ErrUpstream) {
+	if !errors.Is(err, ErrNotFound) &&
+		(!errors.Is(err, repository.ErrUpstream) || errors.Is(err, repository.ErrUnavailable)) {
 		return item, err
 	}
 

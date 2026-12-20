@@ -20,6 +20,10 @@ const UserAgent = "Relic/0.1 (+https://github.com/relicbuild/relic; remote repos
 // ErrUpstream is returned when a remote repository's upstream fails.
 var ErrUpstream = errors.New("upstream error")
 
+// ErrUnavailable is an ErrUpstream whose upstream did not answer, or asked to
+// be left alone for now: its other files would fail too.
+var ErrUnavailable = fmt.Errorf("%w: unavailable", ErrUpstream)
+
 // MaxVirtualDepth is how deep virtual repositories nest before resolution stops.
 const MaxVirtualDepth = 8
 
@@ -111,6 +115,9 @@ type UpstreamFile struct {
 	// SHA256 is the file's checksum when it is known: a cached file with
 	// another one is fetched again.
 	SHA256 string
+
+	// cached is the stored file this one replaces, if there is one.
+	cached Item
 }
 
 func (f UpstreamFile) current(cached Item, now time.Time, cfg RemoteConfig) bool {
@@ -228,7 +235,7 @@ func (s *Service) refreshCached(
 		ctx,
 		s,
 		r.Name,
-		file.Path,
+		file,
 		file.period(cfg),
 		func(ctx context.Context) (Item, error) {
 			return s.fetchShared(ctx, r, cfg, file)
@@ -242,31 +249,34 @@ func (s *Service) refreshCached(
 
 	telemetry.RemoteCache(r.Name, string(r.Format), "stale")
 
-	if !errors.Is(err, ErrRefreshPaused) {
+	if !errors.Is(err, ErrRefreshPaused) && ctx.Err() == nil {
 		s.log.WarnContext(ctx, "serving stale remote metadata", "repo", r.Name, "path", file.Path, "error", err)
 	}
 
 	return cached, nil
 }
 
-// ErrRefreshPaused is a cached file whose last refresh failed a moment ago.
+// ErrRefreshPaused is a cached file that is not refreshed because its last
+// refresh failed a moment ago, or its upstream was unavailable.
 var ErrRefreshPaused = errors.New("the last refresh failed: the upstream is asked again later")
 
-// Refresh fetches a newer version of the file a remote repository has cached
-// at path. The fetch goes on when its caller leaves, so that a failure is
-// remembered: for a minute, or the cache period if that is shorter, Refresh
-// answers ErrRefreshPaused without asking the upstream.
+// Refresh fetches a newer version of a file a remote repository has cached.
+// The fetch goes on when its caller leaves, so it must end by itself, and a
+// failure is remembered: for a minute, or the cache period if that is shorter,
+// Refresh answers ErrRefreshPaused without asking the upstream. An unavailable
+// upstream pauses every file the repository caches from its host.
 func Refresh[T any](
 	ctx context.Context,
 	s *Service,
-	repoKey, path string,
+	repoKey string,
+	file UpstreamFile,
 	period time.Duration,
 	fetch func(context.Context) (T, error),
 ) (T, error) {
 	var none T
 
-	key := repoKey + "\x00" + path
-	if s.failedRefresh.recent(key, s.now()) {
+	fileKey, hostKey := repoKey+"\x00"+file.Path, repoKey+"\x00//"+hostname(file.URL)
+	if s.failedRefresh.recent(fileKey, s.now()) || s.failedRefresh.recent(hostKey, s.now()) {
 		return none, ErrRefreshPaused
 	}
 
@@ -279,8 +289,13 @@ func Refresh[T any](
 
 	go func() {
 		fresh, err := fetch(context.WithoutCancel(ctx))
-		if err != nil {
-			s.failedRefresh.remember(key, s.now().Add(min(period, FailedRefreshPeriod)))
+		until := s.now().Add(min(period, FailedRefreshPeriod))
+
+		switch {
+		case errors.Is(err, ErrUnavailable):
+			s.failedRefresh.remember(hostKey, until)
+		case err != nil:
+			s.failedRefresh.remember(fileKey, until)
 		}
 
 		answers <- answer{
@@ -297,6 +312,15 @@ func Refresh[T any](
 	}
 }
 
+func hostname(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+
+	return u.Host
+}
+
 func (s *Service) fetchShared(ctx context.Context, r Repository, cfg RemoteConfig, file UpstreamFile) (Item, error) {
 	return s.fetches.Do(ctx, file.key(r.Name), func(ctx context.Context) (Item, error) {
 		var item Item
@@ -311,6 +335,10 @@ func (s *Service) fetchShared(ctx context.Context, r Repository, cfg RemoteConfi
 
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
+			}
+
+			if err == nil {
+				file.cached = cached
 			}
 
 			item, err = s.fetchRemote(ctx, r, cfg, file)
@@ -396,12 +424,19 @@ func (s *Service) fetchRemote(
 	cfg RemoteConfig,
 	file UpstreamFile,
 ) (Item, error) {
+	// A client waits for the retries, so there are none when it can have the
+	// cached file instead.
+	attempts := upstreamAttempts
+	if file.cached.Name != "" && file.SHA256 == "" {
+		attempts = 1
+	}
+
 	// The retries share one budget: the per-request timeout per attempt.
 	deadline := s.now().Add(upstreamAttempts * requestTimeout(cfg))
 
 	for attempt := 1; ; attempt++ {
 		item, wait, retry, err := s.fetchRemoteOnce(ctx, r, cfg, file)
-		if !retry || attempt == upstreamAttempts {
+		if !retry || attempt == attempts {
 			return item, err
 		}
 
@@ -467,9 +502,14 @@ func (s *Service) fetchRemoteOnce(
 		req.SetBasicAuth(cfg.Username, cfg.Password)
 	}
 
+	validated := file.Metadata && file.SHA256 == ""
+	if validated {
+		s.validators.condition(req.Header, file)
+	}
+
 	resp, err := s.httpClient(timeout).Do(req)
 	if err != nil {
-		return Item{}, 0, ctx.Err() == nil && retryable(err), fmt.Errorf("%w: %w", ErrUpstream, err)
+		return Item{}, 0, ctx.Err() == nil && retryable(err), fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 
 	defer func() {
@@ -478,6 +518,10 @@ func (s *Service) fetchRemoteOnce(
 
 	switch resp.StatusCode {
 	case http.StatusOK:
+	case http.StatusNotModified:
+		item, err := s.revalidate(ctx, r, file)
+
+		return item, 0, err != nil, err
 	case http.StatusNotFound, http.StatusGone:
 		return Item{}, 0, false, errUpstreamAbsent
 	case http.StatusUnauthorized, http.StatusForbidden:
@@ -488,7 +532,7 @@ func (s *Service) fetchRemoteOnce(
 		http.StatusGatewayTimeout:
 		return Item{}, retryAfter(resp.Header, s.now()), true, fmt.Errorf(
 			"%w: %s returned %s",
-			ErrUpstream,
+			ErrUnavailable,
 			req.URL.Redacted(),
 			resp.Status,
 		)
@@ -538,7 +582,7 @@ func (s *Service) fetchRemoteOnce(
 
 	item, err = s.Deploy(ctx, in)
 	if body.err != nil {
-		return Item{}, 0, ctx.Err() == nil, fmt.Errorf("%w: read %s: %w", ErrUpstream, req.URL.Redacted(), body.err)
+		return Item{}, 0, ctx.Err() == nil, fmt.Errorf("%w: read %s: %w", ErrUnavailable, req.URL.Redacted(), body.err)
 	}
 
 	if errors.Is(err, ErrChecksumMismatch) {
@@ -555,6 +599,10 @@ func (s *Service) fetchRemoteOnce(
 	}
 
 	s.missed.forget(r.Name + "\x00" + clean)
+
+	if validated {
+		s.validators.remember(file, item, resp.Header)
+	}
 
 	item.format, item.class, item.source = string(r.Format), string(r.Class), "upstream"
 

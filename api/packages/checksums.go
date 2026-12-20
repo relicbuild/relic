@@ -1,12 +1,14 @@
 package packages
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"relic/internal/access/auth"
 	"relic/internal/artifacts/formats/maven"
 	"relic/internal/artifacts/repository"
 	"relic/internal/platform/httperror"
@@ -40,10 +42,31 @@ func IsChecksumName(p string) bool {
 	return ok
 }
 
-// replacedUpstream reports whether r caches base, a file its upstream may
-// replace: its checksums come from the cached file, so that both match.
-func replacedUpstream(r repository.Repository, base string) bool {
-	return r.Class == repository.ClassRemote && maven.IsMavenType(r.Format) && maven.IsMutable(base)
+// checksummedHere reports whether the checksums of base in r come from the
+// stored file, and not from a checksum file of an upstream. An upstream may
+// replace a mutable file, and only the stored one's checksums match it; one
+// that is not stored yet is not downloaded for them.
+func (h *Handler) checksummedHere(ctx context.Context, r repository.Repository, base string) (bool, error) {
+	if r.Class == repository.ClassLocal {
+		return true, nil
+	}
+
+	if !maven.IsMavenType(r.Format) || !maven.IsMutable(base) {
+		return false, nil
+	}
+
+	for _, member := range h.repos.Flatten(ctx, r, base) {
+		_, err := h.repos.Stat(ctx, member.Name, base)
+		if err == nil {
+			return true, nil
+		}
+
+		if !errors.Is(err, repository.ErrNotFound) {
+			return false, err
+		}
+	}
+
+	return false, nil
 }
 
 func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target) bool {
@@ -60,6 +83,14 @@ func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target)
 
 	if err != nil || item.IsFolder() {
 		return false
+	}
+
+	if item.Repository != t.Repo && !h.RequireRepo(w, r, RepoCheck{
+		item.Repository,
+		item.Path(),
+		auth.ActionRead,
+	}) {
+		return true
 	}
 
 	sum := get(item.Checksums)

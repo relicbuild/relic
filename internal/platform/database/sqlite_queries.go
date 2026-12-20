@@ -1569,6 +1569,9 @@ ON CONFLICT (group_name, username) DO NOTHING;`
 const sqliteRepositoryUsedBytes = `-- name: RepositoryUsedBytes :one
 SELECT CAST(coalesce(sum(size), 0) AS INTEGER) AS bytes FROM items WHERE repo_key = @repo_key AND type = 'file';`
 
+const sqliteRevalidateItem = `-- name: RevalidateItem :execrows
+UPDATE items SET updated = @now WHERE id = @id AND sha256 = @sha256;`
+
 const sqliteRevokeAccessToken = `-- name: RevokeAccessToken :exec
 UPDATE access_tokens SET revoked = true, refresh_token_hash = NULL WHERE id = @id;`
 
@@ -7524,6 +7527,15 @@ func (q *sqliteQueries) RepositoryUsedBytes(ctx context.Context, arg string) (in
 	err = rows.Scan(&i)
 
 	return i, err
+}
+
+func (q *sqliteQueries) RevalidateItem(ctx context.Context, arg RevalidateItemParams) (int64, error) {
+	res, err := q.db.ExecContext(ctx, sqliteRevalidateItem, sql.Named("now", sqliteTime(arg.Now)), sql.Named("id", arg.ID.String()), sql.Named("sha256", arg.Sha256))
+	if err != nil {
+		return 0, err
+	}
+
+	return res.RowsAffected()
 }
 
 func (q *sqliteQueries) RevokeAccessToken(ctx context.Context, arg uuid.UUID) error {

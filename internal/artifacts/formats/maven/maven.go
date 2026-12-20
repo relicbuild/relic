@@ -622,10 +622,16 @@ func (s *Service) MergedMetadata(ctx context.Context, virtualKey, path string) (
 // repositories re-fetch after their retrieval cache period.
 func IsMetadata(name string) bool { return name == MetadataFile }
 
+var timestampedSnapshot = regexp.MustCompile(`-\d{8}\.\d{6}-\d+`)
+
 // IsMutable reports whether a repository may replace the file at p: metadata,
-// a snapshot without a timestamp, and the checksums and signatures of both.
+// the archetype catalog, a snapshot without a timestamp, and the checksums and
+// signatures of all three. Ivy names a snapshot only by its folder.
 func IsMutable(p string) bool {
 	name := path.Base(p)
+	if strings.HasPrefix(name, MetadataFile) || strings.HasPrefix(name, "archetype-catalog.xml") {
+		return true
+	}
 
-	return strings.HasPrefix(name, MetadataFile) || strings.Contains(name, "-SNAPSHOT")
+	return !timestampedSnapshot.MatchString(name) && strings.Contains(p, "-SNAPSHOT")
 }
