@@ -78,13 +78,7 @@ func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		if h.packages.RequireRepo(w, r, packages.RepoCheck{
-			Repo:   t.Repo,
-			Path:   t.Path,
-			Action: auth.ActionRead,
-		}) {
-			h.packages.ServeFile(w, r, h.mount("/artifactory/"), t)
-		}
+		h.packages.ServeFile(w, r, h.mount("/artifactory/"), t)
 	case http.MethodPut:
 		target, err := h.repos.DeployTarget(r.Context(), t.Repo)
 		if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {

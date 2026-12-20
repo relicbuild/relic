@@ -34,8 +34,16 @@ type Target struct {
 
 // ServeFile answers a GET or HEAD of t in the raw repository layout: the
 // file, a folder listing, or an index or metadata file the repository's
-// format generates. The caller has checked read permission on t.
+// format generates. It needs read permission on t.
 func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t Target) {
+	if !h.RequireRepo(w, r, RepoCheck{
+		t.Repo,
+		t.Path,
+		auth.ActionRead,
+	}) {
+		return
+	}
+
 	ctx := r.Context()
 	if t.Cached {
 		item, err := h.repos.Stat(ctx, t.Repo, t.Path)
