@@ -263,8 +263,8 @@ var ErrRefreshPaused = errors.New("the last refresh failed: the upstream is aske
 // Refresh fetches a newer version of a file a remote repository has cached.
 // The fetch goes on when its caller leaves, so it must end by itself, and a
 // failure is remembered: for a minute, or the cache period if that is shorter,
-// Refresh answers ErrRefreshPaused without asking the upstream. An unavailable
-// upstream pauses every file the repository caches from its host.
+// Refresh answers ErrRefreshPaused without asking the upstream. A host that is
+// unavailable for several files in a row pauses all the repository has from it.
 func Refresh[T any](
 	ctx context.Context,
 	s *Service,
@@ -275,8 +275,8 @@ func Refresh[T any](
 ) (T, error) {
 	var none T
 
-	fileKey, hostKey := repoKey+"\x00"+file.Path, repoKey+"\x00//"+hostname(file.URL)
-	if s.failedRefresh.recent(fileKey, s.now()) || s.failedRefresh.recent(hostKey, s.now()) {
+	key, host := repoKey+"\x00"+file.Path, repoKey+"\x00"+hostname(file.URL)
+	if s.failedRefresh.recent(key, s.now()) || s.troubledHosts.recent(host, s.now()) {
 		return none, ErrRefreshPaused
 	}
 
@@ -291,11 +291,14 @@ func Refresh[T any](
 		fresh, err := fetch(context.WithoutCancel(ctx))
 		until := s.now().Add(min(period, FailedRefreshPeriod))
 
-		switch {
-		case errors.Is(err, ErrUnavailable):
-			s.failedRefresh.remember(hostKey, until)
-		case err != nil:
-			s.failedRefresh.remember(fileKey, until)
+		if err != nil {
+			s.failedRefresh.remember(key, until)
+		}
+
+		if errors.Is(err, ErrUnavailable) {
+			s.troubledHosts.remember(host, file.Path, until)
+		} else {
+			s.troubledHosts.forget(host)
 		}
 
 		answers <- answer{

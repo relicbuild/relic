@@ -354,6 +354,8 @@ func TestUnavailableUpstreamPausesEveryRefreshOfItsHost(t *testing.T) {
 		"a",
 		"b",
 		"c",
+		"e",
+		"f",
 	} {
 		resolve(srv.URL, path)
 	}
@@ -370,14 +372,16 @@ func TestUnavailableUpstreamPausesEveryRefreshOfItsHost(t *testing.T) {
 		"a",
 		"b",
 		"c",
+		"e",
+		"f",
 	} {
 		resolve(srv.URL, path)
 	}
 
 	resolve(other.URL, "d")
 
-	if n, o := hits.Load(), otherHits.Load(); n != 4 || o != 2 {
-		t.Errorf("the hosts got %d and %d requests, want 4 and 2", n, o)
+	if n, o := hits.Load(), otherHits.Load(); n != 8 || o != 2 {
+		t.Errorf("the hosts got %d and %d requests, want 8 and 2", n, o)
 	}
 
 	down.Store(false)
@@ -387,8 +391,69 @@ func TestUnavailableUpstreamPausesEveryRefreshOfItsHost(t *testing.T) {
 	resolve(srv.URL, "a")
 	resolve(srv.URL, "b")
 
-	if n := hits.Load(); n != 6 {
-		t.Errorf("the host got %d requests once it is back, want 6", n)
+	if n := hits.Load(); n != 10 {
+		t.Errorf("the host got %d requests once it is back, want 10", n)
+	}
+}
+
+func TestFailingFileDoesNotPauseTheOthersOfItsHost(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	var down atomic.Bool
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() && r.URL.Path == "/failing" {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+
+		_, _ = fmt.Fprintf(w, "content, changed: %t", down.Load())
+	}))
+	t.Cleanup(srv.Close)
+
+	r := remoteRepo("npm-remote", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	resolve := func(path string) string {
+		t.Helper()
+
+		item, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:      srv.URL + "/" + path,
+			Path:     path,
+			Metadata: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return item.Checksums.SHA256
+	}
+
+	resolve("failing")
+	resolve("healthy")
+	down.Store(true)
+
+	now := time.Now().Add(3 * time.Hour)
+	s.now = func() time.Time {
+		return now
+	}
+
+	for range 5 {
+		if resolve("failing") != sha256Hex("content, changed: false") {
+			t.Error("the failing file is not served from the cache")
+		}
+
+		now = now.Add(2 * time.Minute)
+	}
+
+	resolve("failing")
+
+	if resolve("healthy") != sha256Hex("content, changed: true") {
+		t.Error("the healthy file was not refreshed")
 	}
 }
 

@@ -51,6 +51,7 @@ type Service struct {
 	fetches       Coalescer[Item]
 	missed        expiringPaths
 	failedRefresh expiringPaths
+	troubledHosts troubledHosts
 	validators    validatorCache
 	versionGate   VersionGate
 	events        events.Publisher

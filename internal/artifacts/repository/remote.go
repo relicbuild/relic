@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"strconv"
@@ -85,6 +86,51 @@ func (m *expiringPaths) forget(key string) {
 	defer m.mu.Unlock()
 
 	delete(m.expires, key)
+}
+
+// troubledHostFiles is how many files of a host must fail in a row before the
+// host counts as troubled: fewer may be the files' own trouble.
+const troubledHostFiles = 3
+
+// troubledHosts remembers the files that hosts failed to refresh since their
+// last answer, each until a time of its own.
+type troubledHosts struct {
+	mu     sync.Mutex
+	failed map[string]map[string]time.Time
+}
+
+func (h *troubledHosts) recent(host string, now time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	files := h.failed[host]
+	maps.DeleteFunc(files, func(_ string, until time.Time) bool {
+		return !now.Before(until)
+	})
+
+	return len(files) >= troubledHostFiles
+}
+
+func (h *troubledHosts) remember(host, path string, until time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.failed == nil || len(h.failed) >= maxExpiringPaths {
+		h.failed = map[string]map[string]time.Time{}
+	}
+
+	if h.failed[host] == nil {
+		h.failed[host] = map[string]time.Time{}
+	}
+
+	h.failed[host][path] = until
+}
+
+func (h *troubledHosts) forget(host string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	delete(h.failed, host)
 }
 
 // retryable reports whether a failed request may be tried again: not when the

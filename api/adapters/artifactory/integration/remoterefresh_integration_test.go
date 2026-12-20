@@ -217,3 +217,62 @@ func TestChecksumsMatchTheServedSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestChecksumsNeedReadAccessToTheMember(t *testing.T) {
+	t.Parallel()
+
+	const path = "/org/acme/lib/1.1-SNAPSHOT/lib-1.1-SNAPSHOT.jar"
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "jar")
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := server(t)
+
+	for _, c := range []call{
+		{
+			method: "PUT",
+			path:   "/artifactory/api/repositories/maven-remote",
+			body:   fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, upstream.URL),
+		},
+		{
+			method: "PUT",
+			path:   "/artifactory/api/repositories/maven",
+			body:   `{"rclass":"virtual","packageType":"maven","repositories":["maven-remote"]}`,
+		},
+		{
+			method: "GET",
+			path:   "/artifactory/maven" + path,
+		},
+		{
+			method: "PUT",
+			path:   "/artifactory/api/security/users/reader",
+			body:   `{"email":"reader@example.com","password":"Reader-pass-1"}`,
+		},
+		{
+			method: "POST",
+			path:   "/artifactory/api/v2/security/permissions/reader",
+			body: `{"name":"reader","repo":{"repositories":["maven"],"include-patterns":["**"],` +
+				`"actions":{"users":{"reader":["read"]}}}}`,
+		},
+	} {
+		if resp, body := do(t, srv, c); resp.StatusCode >= 300 {
+			t.Fatalf("%s %s = %d %s", c.method, c.path, resp.StatusCode, body)
+		}
+	}
+
+	for _, suffix := range []string{
+		"",
+		".sha1",
+	} {
+		resp, body := do(t, srv, call{
+			method:  "GET",
+			path:    "/artifactory/maven" + path + suffix,
+			headers: basicAuthHeader("reader", "Reader-pass-1"),
+		})
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s without access to the member = %d %s, want 404", path+suffix, resp.StatusCode, body)
+		}
+	}
+}
