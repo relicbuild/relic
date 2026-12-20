@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -39,15 +38,13 @@ type setupEnv struct {
 	issueToken           bool
 	certificateAuthority string
 	authorityFile        string
-	// bundle holds the system's certificates and certificateAuthority, for clients whose own setting replaces the system's.
-	bundle, bundleFile string
-	home, root         string
-	goos               string
-	getenv             func(string) string
-	class              relicv1.RepositoryClass
-	depth              int32
-	signingKeys        []signingKey
-	flags              map[string]string
+	home, root           string
+	goos                 string
+	getenv               func(string) string
+	class                relicv1.RepositoryClass
+	depth                int32
+	signingKeys          []signingKey
+	flags                map[string]string
 }
 
 type signingKey struct {
@@ -62,8 +59,6 @@ type setupStep struct {
 	block     bool
 	soleBlock bool
 	mode      fs.FileMode
-	// summary, when set, is printed instead of content.
-	summary string
 	// command runs with stdin, env added to its environment, and argumentFile
 	// passed as a private @file of one argument per line.
 	command      []string
@@ -146,11 +141,10 @@ func withoutScheme(u string) string {
 func npmSteps(e setupEnv) ([]setupStep, error) {
 	return []setupStep{
 		{
-			file:  ".npmrc",
-			block: true,
-			mode:  0o600,
-			content: "registry=" + e.url + "\n" + withoutScheme(e.url) + ":_authToken=" + e.token + "\n" +
-				optionalLine("cafile=", e.bundleFile),
+			file:    ".npmrc",
+			block:   true,
+			mode:    0o600,
+			content: "registry=" + e.url + "\n" + withoutScheme(e.url) + ":_authToken=" + e.token + "\n",
 		},
 	}, nil
 }
@@ -163,7 +157,7 @@ var setupClients = map[string]setupClient{
 		},
 		short:      "~/.npmrc: the registry and a token for it",
 		steps:      npmSteps,
-		trust:      nodeTrust,
+		trust:      nodeTrust("cafile (npm config get cafile)"),
 		readsNpmrc: true,
 	},
 	"pnpm": {
@@ -173,7 +167,7 @@ var setupClients = map[string]setupClient{
 		},
 		short:      "~/.npmrc, which pnpm reads",
 		steps:      npmSteps,
-		trust:      nodeTrust,
+		trust:      nodeTrust("cafile (pnpm config get cafile)"),
 		readsNpmrc: true,
 	},
 	"yarn": {
@@ -187,17 +181,20 @@ var setupClients = map[string]setupClient{
 			steps[0].content += withoutScheme(e.url) + ":always-auth=true\n"
 
 			settings := "npmRegistryServer: \"" + e.url + "\"\nnpmAlwaysAuth: true\nnpmAuthToken: \"" + e.token + "\"\n"
-			settings += yarnNetworkSettings(e)
 
-			return append(steps, setupStep{
-				file:      ".yarnrc.yml",
-				block:     true,
-				soleBlock: true,
-				mode:      0o600,
-				content:   settings,
-			}), nil
+			// First, as relic may refuse to write it.
+			return append([]setupStep{
+				{
+					file:      ".yarnrc.yml",
+					block:     true,
+					soleBlock: true,
+					mode:      0o600,
+					content:   settings,
+				},
+			}, steps...), nil
 		},
-		trust:      nodeTrust,
+		trust: nodeTrust("cafile in Yarn 1, caFilePath in Yarn 2 and 3 or httpsCaFilePath in Yarn 4 " +
+			"(yarn config get <setting>)"),
 		readsNpmrc: true,
 	},
 	"maven": {
@@ -863,27 +860,6 @@ var setupClients = map[string]setupClient{
 	},
 }
 
-func yarnNetworkSettings(e setupEnv) string {
-	if e.authorityFile == "" {
-		return ""
-	}
-
-	host := e.host
-	if name, _, err := net.SplitHostPort(e.host); err == nil {
-		host = name
-	}
-
-	return fmt.Sprintf("networkSettings:\n  %q:\n    httpsCaFilePath: %q\n", host, e.authorityFile)
-}
-
-func nodeTrust(e setupEnv) string {
-	if e.bundleFile != "" {
-		return ""
-	}
-
-	return "export NODE_EXTRA_CA_CERTS=" + e.authorityFile
-}
-
 func javaTrust(e setupEnv) string {
 	return "Java trusts the authority once it is in the JDK's trust store: keytool -importcert -cacerts -alias relic -file " +
 		e.authorityFile
@@ -940,61 +916,7 @@ func withAuthority(e setupEnv, client setupClient) setupEnv {
 		e.authorityFile = stepPath(e, client, authorityFileName(e, client))
 	}
 
-	if e.authorityFile == "" || !client.readsNpmrc || npmrcSetsAuthority(e) {
-		return e
-	}
-
-	if certificates := systemCertificateBundle(e.root); certificates != "" {
-		e.bundle = strings.TrimSuffix(certificates, "\n") + "\n" + e.certificateAuthority
-		e.bundleFile = stepPath(e, client, bundleFileName(e, client))
-	}
-
 	return e
-}
-
-func bundleFileName(e setupEnv, client setupClient) string {
-	return strings.TrimSuffix(authorityFileName(e, client), ".crt") + ".bundle.crt"
-}
-
-var npmrcAuthority = regexp.MustCompile(`(?m)^\s*ca(?:file|\[\])?\s*=\s*(.*?)\s*$`)
-
-// npmrcSetsAuthority reports whether ~/.npmrc trusts an authority of its own
-// outside the block of e.repo; npm reads one cafile only.
-func npmrcSetsAuthority(e setupEnv) bool {
-	b, err := os.ReadFile(filepath.Join(e.home, ".npmrc"))
-	if err != nil {
-		return false
-	}
-
-	outside, err := withoutBlock(string(b), e.repo)
-	if err != nil {
-		return true
-	}
-
-	own := stepPath(e, setupClient{}, bundleFileName(e, setupClient{}))
-
-	return slices.ContainsFunc(npmrcAuthority.FindAllStringSubmatch(outside, -1), func(match []string) bool {
-		return match[1] != own
-	})
-}
-
-// systemCertificateBundle is the PEM file of trusted certificates the system
-// under root keeps, or empty when it keeps none, as on Windows.
-func systemCertificateBundle(root string) string {
-	for _, file := range []string{
-		"etc/ssl/certs/ca-certificates.crt",
-		"etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-		"etc/pki/tls/certs/ca-bundle.crt",
-		"etc/ssl/ca-bundle.pem",
-		"etc/ssl/cert.pem",
-	} {
-		//nolint:gosec // G304: a fixed list of paths under the root the user chose
-		if b, err := os.ReadFile(filepath.Join(root, file)); err == nil && len(b) > 0 {
-			return string(b)
-		}
-	}
-
-	return ""
 }
 
 func clientSteps(e setupEnv, client setupClient) ([]setupStep, error) {
@@ -1007,14 +929,22 @@ func clientSteps(e setupEnv, client setupClient) ([]setupStep, error) {
 		authorityStep(e, client),
 	}
 
-	if e.bundleFile != "" {
+	if client.readsNpmrc {
 		authority = append(authority, setupStep{
-			file:    bundleFileName(e, client),
+			file:    serversFile(e),
 			mode:    0o644,
-			content: e.bundle,
-			summary: "the system's certificates and the server's authority",
+			content: serverAuthorities(e),
 			owned:   true,
 		})
+
+		if source, certificates := nodeCertificates(e); certificates != "" {
+			authority = append(authority, setupStep{
+				file:    nodeCertificatesCopy(e),
+				mode:    0o644,
+				content: copyHeader + source + copyFooter + mergedCertificates(certificates, serverAuthorities(e)),
+				owned:   true,
+			})
+		}
 	}
 
 	return append(authority, steps...), nil
@@ -1309,16 +1239,14 @@ func packageSetupCmd(g *globals) *cobra.Command {
 
 			out := cmd.OutOrStdout()
 
-			for _, s := range steps {
-				if write {
-					if err := applySetupStep(cmd, e, client, s, force); err != nil {
-						return err
-					}
-
-					continue
+			if write {
+				if err := writeSetup(cmd, e, client, steps, force); err != nil {
+					return err
 				}
-
-				printSetupStep(out, e, client, s)
+			} else {
+				for _, s := range steps {
+					printSetupStep(out, e, client, s)
+				}
 			}
 
 			if agent {
@@ -1615,12 +1543,6 @@ func printSetupStep(w io.Writer, e setupEnv, client setupClient, s setupStep) {
 		return
 	}
 
-	if s.summary != "" {
-		_, _ = fmt.Fprintf(w, "# %s: %s\n", stepPath(e, client, s.file), s.summary)
-
-		return
-	}
-
 	what := ""
 	if s.block {
 		what = " (a block; the rest of the file stays)"
@@ -1751,6 +1673,27 @@ func setupCommandEnvironment(home string) []string {
 	}
 
 	return env
+}
+
+// writeSetup removes the settings of earlier releases last, as they keep the
+// client working until the new files are in place.
+func writeSetup(cmd *cobra.Command, e setupEnv, client setupClient, steps []setupStep, force bool) error {
+	for _, s := range steps {
+		if err := applySetupStep(cmd, e, client, s, force); err != nil {
+			return err
+		}
+	}
+
+	if !client.readsNpmrc || e.authorityFile == "" {
+		return nil
+	}
+
+	changed, err := removeObsoleteAuthorities(e)
+	for _, file := range changed {
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "removed the certificate setting of an earlier relic from %s\n", file)
+	}
+
+	return err
 }
 
 func applySetupStep(cmd *cobra.Command, e setupEnv, client setupClient, s setupStep, force bool) error {

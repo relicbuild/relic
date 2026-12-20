@@ -462,6 +462,21 @@ func TestYarnSetupKeepsYarnrcValid(t *testing.T) {
 				"# relic setup npm end\n",
 		},
 		{
+			name: "a block that names a certificate, which Yarn 2 and 3 refuse",
+			old: "# relic setup npm begin\n" +
+				"npmAuthToken: \"old\"\n" +
+				"networkSettings:\n  \"relic.example.com\":\n    httpsCaFilePath: \"/ca.crt\"\n" +
+				"# relic setup npm end\n",
+			repos: []string{
+				"npm",
+			},
+			want: "# relic setup npm begin\n" +
+				"npmRegistryServer: \"https://relic.example.com/npm/npm/\"\n" +
+				"npmAlwaysAuth: true\n" +
+				"npmAuthToken: \"secret\"\n" +
+				"# relic setup npm end\n",
+		},
+		{
 			name: "a registry set outside the blocks",
 			old:  "npmRegistryServer: \"https://registry.example.com\"\n",
 			repos: []string{
@@ -640,9 +655,6 @@ func TestSetupTrustsTheContextsCertificateAuthority(t *testing.T) {
 		"podman": ".config/containers/certs.d/relic.example.com:8443/ca.crt",
 		"apt":    "::CaInfo \"",
 		"dnf":    "sslcacert=",
-		"npm":    "cafile=",
-		"pnpm":   "cafile=",
-		"yarn":   "networkSettings:\n  \"relic.example.com\":\n    httpsCaFilePath: ",
 	}
 
 	for name, client := range setupClients {
@@ -663,8 +675,6 @@ func TestSetupTrustsTheContextsCertificateAuthority(t *testing.T) {
 					"distribution": "bookworm",
 				},
 			}
-
-			writeSystemCertificates(t, e.root)
 
 			plain, err := clientSteps(withAuthority(e, client), client)
 			if err != nil {
@@ -800,139 +810,5 @@ func TestNetrcNamesTheHostAsEachClientMatchesIt(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-const systemCertificates = "system certificates\n"
-
-func writeSystemCertificates(t *testing.T, root string) {
-	t.Helper()
-
-	path := filepath.Join(root, "etc", "ssl", "cert.pem")
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := os.WriteFile(path, []byte(systemCertificates), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestNpmTrustsTheAuthorityAndTheSystemCertificates(t *testing.T) {
-	t.Parallel()
-
-	const (
-		authority = "relic authority\n"
-		bundle    = ".config/relic/certificate-authorities/127.0.0.1_8090.bundle.crt"
-	)
-
-	for _, tt := range []struct {
-		name         string
-		npmrc        string
-		noSystem     bool
-		wantBundle   bool
-		wantNodeNote bool
-	}{
-		{
-			name:       "no .npmrc",
-			wantBundle: true,
-		},
-		{
-			name:       "another registry",
-			npmrc:      "@acme:registry=https://npm.example.com/\n",
-			wantBundle: true,
-		},
-		{
-			name:       "set up before",
-			npmrc:      "# relic setup npm begin\ncafile=/old.crt\n# relic setup npm end\n",
-			wantBundle: true,
-		},
-		{
-			name:         "the user's own cafile",
-			npmrc:        "cafile = /etc/company.crt\n",
-			wantNodeNote: true,
-		},
-		{
-			name:         "the user's own ca",
-			npmrc:        "ca[]=\"-----BEGIN CERTIFICATE-----\"\n",
-			wantNodeNote: true,
-		},
-		{
-			name:         "no system certificates file",
-			noSystem:     true,
-			wantNodeNote: true,
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			e := setupEnv{
-				repo:                 "npm",
-				url:                  "https://127.0.0.1:8090/npm/npm/",
-				host:                 "127.0.0.1:8090",
-				token:                "secret",
-				certificateAuthority: authority,
-				home:                 t.TempDir(),
-				root:                 t.TempDir(),
-			}
-
-			if !tt.noSystem {
-				writeSystemCertificates(t, e.root)
-			}
-
-			if err := os.WriteFile(filepath.Join(e.home, ".npmrc"), []byte(tt.npmrc), 0o600); err != nil {
-				t.Fatal(err)
-			}
-
-			client := setupClients["npm"]
-			e = withAuthority(e, client)
-
-			steps, err := clientSteps(e, client)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			contents := map[string]string{}
-			for _, s := range steps {
-				contents[s.file] = s.content
-			}
-
-			wantContent, wantLine := "", ""
-			if tt.wantBundle {
-				wantContent = systemCertificates + authority
-				wantLine = "cafile=" + filepath.Join(e.home, bundle) + "\n"
-			}
-
-			if contents[bundle] != wantContent {
-				t.Errorf("bundle = %q, want %q", contents[bundle], wantContent)
-			}
-
-			if got := strings.Contains(contents[".npmrc"], "cafile="); got != tt.wantBundle ||
-				!strings.Contains(contents[".npmrc"], wantLine) {
-				t.Errorf(".npmrc = %q, want %q in it", contents[".npmrc"], wantLine)
-			}
-
-			if got := strings.Contains(trustNote(e, client), "NODE_EXTRA_CA_CERTS="); got != tt.wantNodeNote {
-				t.Errorf("trust note = %q, want NODE_EXTRA_CA_CERTS in it: %t", trustNote(e, client), tt.wantNodeNote)
-			}
-		})
-	}
-}
-
-func TestPrintedSetupNamesTheBundleWithoutItsContent(t *testing.T) {
-	t.Parallel()
-
-	var out strings.Builder
-
-	printSetupStep(&out, setupEnv{
-		home: "/home/ci",
-	}, setupClient{}, setupStep{
-		file:    "bundle.crt",
-		content: systemCertificates,
-		summary: "the system's certificates and the server's authority",
-	})
-
-	if got, want := out.String(), "# /home/ci/bundle.crt: the system's certificates and the server's authority\n"; got != want {
-		t.Errorf("printed %q, want %q", got, want)
 	}
 }

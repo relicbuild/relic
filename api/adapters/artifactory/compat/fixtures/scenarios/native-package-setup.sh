@@ -4,9 +4,10 @@
 # and printed, from contexts that trust the TLS proxy's authority
 # (--ca-file). go, set up from an address with a port, reads its .netrc
 # machine host:port; pip, twine and Poetry trust the authority from their
-# own configuration, with the system's trust store left out; npm trusts it
-# from the cafile in ~/.npmrc, which keeps the system's certificates; Poetry,
-# for a repository named pypi, keeps its credentials off Poetry's PyPI name.
+# own configuration, with the system's trust store left out; npm, pnpm, Yarn 3
+# and Yarn 4 trust it once the printed line has run, next to a registry they
+# trusted before, and Yarn 3 works in other projects without it; Poetry, for a repository named pypi, keeps its
+# credentials off Poetry's PyPI name.
 source "$(dirname "$0")/lib.sh"
 if [[ -z "${SCENARIO_TLS_URL:-}" || -z "${SCENARIO_USER:-}" || ! -f "${TLS_CA:-}" ]] ||
   ! command -v relic >/dev/null || ! command -v go >/dev/null || ! command -v npm >/dev/null ||
@@ -99,14 +100,14 @@ python3 -m venv venv
 without_system_trust venv/bin/pip download -q --no-deps --no-cache-dir -d dl relic-setup-demo==0.2.0
 ls dl | output_matches 'relic_setup_demo-0.2.0'
 
-step "npm: refuses the authority before setup; setup writes cafile to ~/.npmrc, publish and install trust it, and npmjs.org still works"
+step "npm: refuses the authority before setup; with the variable setup prints, publish and install trust it, and npmjs.org still works"
 if npm ping --registry="$SCENARIO_TLS_URL/npm/$NPM/" --fetch-retries=0 >npm-untrusted.txt 2>&1; then
   echo "npm trusted the authority before setup" >&2
   exit 1
 fi
 grep -Eq 'SELF_SIGNED|UNABLE_TO|unable to (get|verify)' npm-untrusted.txt
-relic package setup npm "$NPM" --write
-grep -q '^cafile=' "$HOME/.npmrc"
+relic package setup npm "$NPM" --write | tee npm-setup.txt
+eval "$(grep '^export NODE_EXTRA_CA_CERTS=' npm-setup.txt)"
 mkdir npmpkg && cd npmpkg
 printf '{"name":"relic-setup-demo","version":"1.0.0","main":"index.js"}\n' >package.json
 printf 'module.exports = "hello from setup";\n' >index.js
@@ -118,3 +119,73 @@ npm install relic-setup-demo@1.0.0
 [[ "$(node -p 'require("relic-setup-demo")')" == "hello from setup" ]]
 [[ "$(npm view is-number@7.0.0 version --registry=https://registry.npmjs.org/)" == "7.0.0" ]]
 cd ..
+
+step "npm, pnpm and Yarn: a registry with a certificate authority of its own still works after setup"
+mkdir company && cd company
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 2 -subj /CN=company 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj /CN=localhost 2>/dev/null
+printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' >names
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile names -out server.pem 2>/dev/null
+mkdir package && echo '{"name":"@company/lib","version":"1.0.0"}' >package/package.json
+(cd package && npm pack --silent --pack-destination ..)
+cat >server.mjs <<'JS'
+import https from 'node:https'
+import fs from 'node:fs'
+import crypto from 'node:crypto'
+const archive = fs.readFileSync('company-lib-1.0.0.tgz')
+const integrity = 'sha512-' + crypto.createHash('sha512').update(archive).digest('base64')
+const server = https.createServer({ key: fs.readFileSync('server.key'), cert: fs.readFileSync('server.pem') }, (request, response) => {
+  if (request.url.endsWith('.tgz')) return response.end(archive)
+  const tarball = `https://localhost:${server.address().port}/@company/lib/-/lib-1.0.0.tgz`
+  const time = '2020-01-01T00:00:00.000Z'
+  response.setHeader('content-type', 'application/json')
+  response.end(JSON.stringify({
+    name: '@company/lib', 'dist-tags': { latest: '1.0.0' }, time: { created: time, modified: time, '1.0.0': time },
+    versions: { '1.0.0': { name: '@company/lib', version: '1.0.0', dist: { tarball, integrity } } }
+  }))
+})
+server.listen(0, () => fs.writeFileSync('port', String(server.address().port)))
+JS
+node server.mjs &
+company_server=$!
+trap 'kill "$company_server"; for r in "${ALL[@]}"; do delete_repo "$r"; done; rm -rf "$WORK"' EXIT
+for _ in $(seq 50); do [[ -s port ]] && break; sleep 0.1; done
+company="https://localhost:$(cat port)/"
+printf %s "$(cat ca.pem)" >extra.pem
+export NODE_EXTRA_CA_CERTS="$PWD/extra.pem"
+cd ..
+npm install --silent --no-save --prefix yarn3 @yarnpkg/cli-dist@3.8.7 --registry=https://registry.npmjs.org/
+yarn3="$PWD/yarn3/node_modules/@yarnpkg/cli-dist/bin/yarn.js"
+
+project() { # project <dir>
+  mkdir "$1"
+  echo '{"name":"app","private":true,"dependencies":{"relic-setup-demo":"1.0.0","@company/lib":"1.0.0"}}' >"$1/package.json"
+  echo "@company:registry=$company" >"$1/.npmrc"
+  printf 'nodeLinker: node-modules\nnpmScopes:\n  company:\n    npmRegistryServer: "%s"\n' "${company%/}" >"$1/.yarnrc.yml"
+  touch "$1/yarn.lock"
+}
+installed() { # installed <dir>
+  [[ -f "$1/node_modules/relic-setup-demo/package.json" && -f "$1/node_modules/@company/lib/package.json" ]]
+}
+
+relic package setup npm "$NPM" --write | tee npm-setup.txt
+eval "$(grep -E '^(echo \| cat|export NODE_EXTRA_CA_CERTS=)' npm-setup.txt)"
+project with-npm
+(cd with-npm && rm yarn.lock .yarnrc.yml && npm install)
+installed with-npm
+
+relic package setup pnpm "$NPM" --write
+project with-pnpm
+(cd with-pnpm && rm yarn.lock .yarnrc.yml && pnpm install --no-frozen-lockfile)
+installed with-pnpm
+
+relic package setup yarn "$NPM" --write
+mkdir other-project && echo '{"name":"other","private":true}' >other-project/package.json && touch other-project/yarn.lock
+(cd other-project && unset NODE_EXTRA_CA_CERTS && YARN_ENABLE_IMMUTABLE_INSTALLS=0 node "$yarn3" install)
+project with-yarn3
+(cd with-yarn3 && YARN_ENABLE_IMMUTABLE_INSTALLS=0 node "$yarn3" install)
+installed with-yarn3
+project with-yarn4
+echo 'npmMinimalAgeGate: 0' >>with-yarn4/.yarnrc.yml
+(cd with-yarn4 && YARN_ENABLE_IMMUTABLE_INSTALLS=0 yarn install)
+installed with-yarn4
