@@ -71,6 +71,20 @@ func buildNames(ctx context.Context, c *client) ([]string, error) {
 	return names, nil
 }
 
+func signingKeyNames(ctx context.Context, c *client) ([]string, error) {
+	r, err := c.signingKeys.ListKeyPairs(ctx, &relicv1.ListKeyPairsRequest{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(r.GetKeyPairs()))
+	for _, key := range r.GetKeyPairs() {
+		names = append(names, key.GetName())
+	}
+
+	return names, nil
+}
+
 func argumentCompletions() []argumentCompletion {
 	repositories := resourceNames("repository")
 	webhooks := resourceNames("webhook")
@@ -130,39 +144,52 @@ func argumentCompletions() []argumentCompletion {
 		},
 	}...)
 
-	for _, alias := range []string{
-		"repository",
-		"user",
-		"group",
-		"permission",
-		"project",
-	} {
+	for _, k := range kinds {
 		for _, verb := range []string{
 			"get",
 			"update",
 			"delete",
 		} {
 			completions = append(completions, argumentCompletion{
-				path:     alias + " " + verb,
+				path:     k.commandPath() + " " + verb,
 				position: 0,
-				names:    resourceNames(alias),
+				names:    resourceNames(k.aliases[0]),
 			})
 		}
 	}
 
 	for path, alias := range map[string]string{
-		"user password":         "user",
-		"group member-add":      "group",
-		"group member-remove":   "group",
-		"permission grant":      "permission",
-		"permission revoke":     "permission",
-		"project member-add":    "project",
-		"project member-remove": "project",
+		"user password":                 "user",
+		"group member-add":              "group",
+		"group member-remove":           "group",
+		"permission grant":              "permission",
+		"permission revoke":             "permission",
+		"project member-add":            "project",
+		"project member-remove":         "project",
+		"replication create":            "repository",
+		"security policy rule-add":      "policy",
+		"security policy rule-update":   "policy",
+		"security policy rule-remove":   "policy",
+		"security policy preview":       "policy",
+		"ldap test":                     "ldapserver",
+		"workload-identity rule-add":    "workloadidentity",
+		"workload-identity rule-remove": "workloadidentity",
 	} {
 		completions = append(completions, argumentCompletion{
 			path:     path,
 			position: 0,
 			names:    resourceNames(alias),
+		})
+	}
+
+	for _, verb := range []string{
+		"get",
+		"delete",
+	} {
+		completions = append(completions, argumentCompletion{
+			path:     "signing-key " + verb,
+			position: 0,
+			names:    signingKeyNames,
 		})
 	}
 
@@ -220,6 +247,34 @@ func flagCompletions() []flagCompletion {
 		{
 			flag:  "watch",
 			names: resourceNames("watch"),
+		},
+		{
+			flag:  "policy",
+			names: resourceNames("policy"),
+		},
+		{
+			flag:  "policies",
+			names: resourceNames("policy"),
+		},
+		{
+			flag:  "builds",
+			names: buildNames,
+		},
+		{
+			flag:  "project",
+			names: resourceNames("project"),
+		},
+		{
+			flag:  "ldap-server",
+			names: resourceNames("ldapserver"),
+		},
+		{
+			flag:  "signing-key",
+			names: signingKeyNames,
+		},
+		{
+			flag:  "secondary-signing-key",
+			names: signingKeyNames,
 		},
 	}
 }

@@ -49,9 +49,9 @@ commands:
   rt permission-target-delete:
     relic: permission delete
   rt replication-create:
-    relic: apply
+    relic: replication create
   rt replication-delete:
-    relic: delete
+    relic: replication delete
   config add:
     relic: auth login
   config show:

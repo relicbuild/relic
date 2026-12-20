@@ -123,6 +123,7 @@ tests fail when they are stale.
 | `queries/postgresql/*.sql` | `sqlc generate`, then `go run ./tools/sqlitebridge` | review |
 | `queries/sqlite/*.sql` (one per PostgreSQL query, same name and kind) | `go run ./tools/sqlitebridge` | `TestSQLiteBridgeUpToDate`, `TestSQLiteQueriesPrepare` |
 | HTTP routes | `go run ./api/adapters/artifactory/compat/routes` | `TestOpenAPIUpToDate` |
+| `relic` commands and flags (add only; scripts depend on the listed ones) | `go test ./cmd/relic -run TestCommandSurface -add-to-surface` | `TestCommandSurfaceKeepsWhatScriptsUse` |
 | jf commands | `go run ./api/adapters/artifactory/compat/inventory generate -cli "$(api/adapters/artifactory/compat/jf.sh)"` | CI `inventory:check` |
 | Metrics (the metrics reference page) | `go run ./tools/metricsdoc` | `TestMetricsReferenceUpToDate` |
 | Dashboards and alert rules (`tools/dashgen`) | `go run ./tools/dashgen` | `TestDashboardsUpToDate`, CI `observability:rules` |

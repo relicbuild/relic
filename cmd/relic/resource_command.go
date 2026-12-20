@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
@@ -44,12 +46,12 @@ func resourceListCmd(g *globals, alias string, table func([]proto.Message) termi
 	var output string
 
 	k := mustKind(alias)
-	singular, plural := k.aliases[0], k.aliases[1]
+	plural := k.plural()
 
 	cmd := &cobra.Command{
 		Use:     "list",
 		Short:   "List the " + plural,
-		Example: "  relic " + singular + " list\n  relic " + singular + " list -o json",
+		Example: "  relic " + k.commandPath() + " list\n  relic " + k.commandPath() + " list -o json",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := checkOutput(output); err != nil {
@@ -82,12 +84,12 @@ func resourceGetCmd(g *globals, alias string, details func(proto.Message) termin
 	var output string
 
 	k := mustKind(alias)
-	singular := k.aliases[0]
+	example := "  relic " + k.commandPath() + " get " + k.exampleName()
 
 	cmd := &cobra.Command{
 		Use:     "get <" + k.nameField + ">",
-		Short:   "Show a " + singular,
-		Example: "  relic " + singular + " get acme\n  relic " + singular + " get acme -o yaml",
+		Short:   "Show " + withArticle(k.singular()),
+		Example: example + "\n" + example + " -o yaml",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := checkOutput(output); err != nil {
@@ -118,18 +120,48 @@ func resourceGetCmd(g *globals, alias string, details func(proto.Message) termin
 	return cmd
 }
 
-// resourceDeleteCmd deletes resources of a kind after asking; consequence says what else the deletion does.
+// deletion says how to delete named things of one sort.
+type deletion struct {
+	command, argument string
+	singular, plural  string
+	// consequence says what else the deletion does.
+	consequence string
+	example     string
+	// find answers a connect.CodeNotFound error for a missing one.
+	find   func(context.Context, *client, string) error
+	delete func(context.Context, *client, string) error
+}
+
 func resourceDeleteCmd(g *globals, alias, consequence string) *cobra.Command {
+	k := mustKind(alias)
+
+	return deleteNamedCmd(g, deletion{
+		command:     k.commandPath(),
+		argument:    k.nameField,
+		singular:    k.singular(),
+		plural:      k.plural(),
+		consequence: consequence,
+		example:     k.exampleName(),
+		find: func(ctx context.Context, c *client, name string) error {
+			_, err := k.get(ctx, c, name)
+
+			return err
+		},
+		delete: k.delete,
+	})
+}
+
+// deleteNamedCmd deletes what its arguments name after asking.
+func deleteNamedCmd(g *globals, d deletion) *cobra.Command {
 	var yes, ignoreNotFound bool
 
-	k := mustKind(alias)
-	singular, plural := k.aliases[0], k.aliases[1]
+	example := "  relic " + d.command + " delete " + d.example
 
 	cmd := &cobra.Command{
-		Use:     "delete <" + k.nameField + ">...",
-		Short:   "Delete " + plural,
-		Long:    "Deletes " + plural + ". " + consequence + " It asks first (--yes does not).",
-		Example: "  relic " + singular + " delete acme\n  relic " + singular + " delete acme --yes",
+		Use:     "delete <" + d.argument + ">...",
+		Short:   "Delete " + d.plural,
+		Long:    "Deletes " + d.plural + ". " + d.consequence + " It asks first (--yes does not).",
+		Example: example + "\n" + example + " --yes",
 		Args:    cobra.MinimumNArgs(1),
 		Annotations: map[string]string{
 			progressAnnotation: "off",
@@ -140,13 +172,13 @@ func resourceDeleteCmd(g *globals, alias, consequence string) *cobra.Command {
 				return err
 			}
 
-			doomed, err := findNames(cmd.Context(), c, k, args, ignoreNotFound)
+			doomed, err := d.findAll(cmd.Context(), c, args, ignoreNotFound)
 			if err != nil || len(doomed) == 0 {
 				return err
 			}
 
 			if !yes {
-				question := fmt.Sprintf("This deletes %s. %s Delete? [y/N] ", strings.Join(doomed, ", "), consequence)
+				question := fmt.Sprintf("This deletes %s. %s Delete? [y/N] ", strings.Join(doomed, ", "), d.consequence)
 				if ok, err := confirmed(cmd, question); err != nil || !ok {
 					return err
 				}
@@ -154,13 +186,13 @@ func resourceDeleteCmd(g *globals, alias, consequence string) *cobra.Command {
 
 			deleted := terminal.Table{
 				Headers: []string{
-					strings.ToUpper(singular),
+					strings.ToUpper(d.singular),
 					"RESULT",
 				},
 			}
 
 			for _, name := range doomed {
-				if err := k.delete(cmd.Context(), c, name); err != nil {
+				if err := d.delete(cmd.Context(), c, name); err != nil {
 					return printCompleted(cmd.OutOrStdout(), deleted, fmt.Errorf("delete %s: %w", name, err))
 				}
 
@@ -174,16 +206,16 @@ func resourceDeleteCmd(g *globals, alias, consequence string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before deleting")
-	cmd.Flags().BoolVar(&ignoreNotFound, "ignore-not-found", false, "do not fail for "+plural+" that do not exist")
+	cmd.Flags().BoolVar(&ignoreNotFound, "ignore-not-found", false, "do not fail for "+d.plural+" that do not exist")
 
 	return cmd
 }
 
-func findNames(ctx context.Context, c *client, k *kind, names []string, ignoreNotFound bool) ([]string, error) {
+func (d deletion) findAll(ctx context.Context, c *client, names []string, ignoreNotFound bool) ([]string, error) {
 	found := make([]string, 0, len(names))
 
 	for _, name := range names {
-		_, err := k.get(ctx, c, name)
+		err := d.find(ctx, c, name)
 
 		switch {
 		case isNotFound(err) && ignoreNotFound:
@@ -224,12 +256,133 @@ func checkNameFree(ctx context.Context, c *client, alias, name string) error {
 
 	switch {
 	case err == nil:
-		return fmt.Errorf("%s %s already exists: change it with relic %s update", alias, name, alias)
+		return fmt.Errorf("%s %s already exists: change it with relic %s update", k.singular(), name, k.commandPath())
 	case !isNotFound(err):
 		return fmt.Errorf("get %s: %w", name, err)
 	}
 
 	return nil
+}
+
+type commandText struct {
+	short, long, example string
+}
+
+// resourceCommands create and change the resources of a kind.
+type resourceCommands[M proto.Message] struct {
+	alias          string
+	create, update commandText
+	settings       func(*settingFlags[M])
+	// blank is the resource create starts with.
+	blank func(name string) M
+	// complete registers what only create takes, and answers what fills in the rest of the resource; it may
+	// be nil.
+	complete func(*cobra.Command) func(M) error
+	// next prints what to do after create; it may be nil.
+	next func(*cobra.Command, *client, M) error
+}
+
+func (r resourceCommands[M]) command(verb string, text commandText) (*cobra.Command, *settingFlags[M]) {
+	cmd := &cobra.Command{
+		Use:     verb + " <" + mustKind(r.alias).nameField + ">",
+		Short:   text.short,
+		Long:    text.long,
+		Example: text.example,
+		Args:    cobra.ExactArgs(1),
+		Annotations: map[string]string{
+			progressAnnotation: "off",
+		},
+	}
+
+	settings := newSettingFlags[M](cmd)
+	r.settings(settings)
+
+	return cmd, settings
+}
+
+func (r resourceCommands[M]) createCmd(g *globals) *cobra.Command {
+	cmd, settings := r.command("create", r.create)
+	complete := func(M) error {
+		return nil
+	}
+
+	if r.complete != nil {
+		complete = r.complete(cmd)
+	}
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		c, err := g.dial()
+		if err != nil {
+			return err
+		}
+
+		if err := checkNameFree(cmd.Context(), c, r.alias, args[0]); err != nil {
+			return err
+		}
+
+		m := r.blank(args[0])
+		if err := errors.Join(settings.apply(m), complete(m)); err != nil {
+			return err
+		}
+
+		if err := mustKind(r.alias).create(cmd.Context(), c, m); err != nil {
+			return fmt.Errorf("create %s: %w", args[0], err)
+		}
+
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", args[0]); err != nil || r.next == nil {
+			return err
+		}
+
+		return r.next(cmd, c, m)
+	}
+
+	return cmd
+}
+
+func (r resourceCommands[M]) updateCmd(g *globals) *cobra.Command {
+	cmd, settings := r.command("update", r.update)
+
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if !settings.given() {
+			return fmt.Errorf("nothing to change: name at least one setting, such as --%s", settings.names[0])
+		}
+
+		return changeResource(cmd, g, r.alias, args[0], func(_ *client, m M) error {
+			return settings.apply(m)
+		})
+	}
+
+	return cmd
+}
+
+// changeResource reads a resource, changes it and saves it.
+func changeResource[M proto.Message](
+	cmd *cobra.Command,
+	g *globals,
+	alias, name string,
+	change func(*client, M) error,
+) error {
+	c, err := g.dial()
+	if err != nil {
+		return err
+	}
+
+	m, err := getResource[M](cmd.Context(), c, alias, name)
+	if err != nil {
+		return err
+	}
+
+	if err := change(c, m); err != nil {
+		return err
+	}
+
+	if err := mustKind(alias).update(cmd.Context(), c, m); err != nil {
+		return fmt.Errorf("update %s: %w", name, err)
+	}
+
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Updated %s\n", name)
+
+	return err
 }
 
 func getResource[M proto.Message](ctx context.Context, c *client, alias, name string) (M, error) {
@@ -270,19 +423,28 @@ func enumNames(ed protoreflect.EnumDescriptor) []string {
 	return names
 }
 
+func parseEnum(ed protoreflect.EnumDescriptor, text string) (protoreflect.EnumNumber, error) {
+	name, _ := expandEnum(text, ed).(string)
+
+	v := ed.Values().ByName(protoreflect.Name(name))
+	if v == nil || v.Number() == 0 {
+		return 0, fmt.Errorf("unknown value %q: use %s", text, strings.Join(enumNames(ed), ", "))
+	}
+
+	return v.Number(), nil
+}
+
 func parseEnums[E protoreflect.Enum](flag string, texts []string, value func(protoreflect.EnumNumber) E) ([]E, error) {
 	ed := value(0).Descriptor()
 	values := make([]E, 0, len(texts))
 
 	for _, text := range texts {
-		name, _ := expandEnum(text, ed).(string)
-
-		v := ed.Values().ByName(protoreflect.Name(name))
-		if v == nil || v.Number() == 0 {
-			return nil, fmt.Errorf("--%s: unknown value %q: use %s", flag, text, strings.Join(enumNames(ed), ", "))
+		number, err := parseEnum(ed, text)
+		if err != nil {
+			return nil, fmt.Errorf("--%s: %w", flag, err)
 		}
 
-		values = append(values, value(v.Number()))
+		values = append(values, value(number))
 	}
 
 	return values, nil
@@ -321,5 +483,33 @@ func (t *settingsTable) flag(name string, on bool) {
 func (t *settingsTable) size(name string, bytes int64) {
 	if bytes > 0 {
 		t.text(name, units.BytesSize(float64(bytes)))
+	}
+}
+
+func (t *settingsTable) list(name string, values []string) {
+	t.text(name, strings.Join(values, ", "))
+}
+
+func (t *settingsTable) number(name string, value int64) {
+	if value != 0 {
+		t.text(name, strconv.FormatInt(value, 10))
+	}
+}
+
+func (t *settingsTable) choice(name string, value protoreflect.Enum) {
+	t.text(name, enumText(value.Descriptor(), value.Number()))
+}
+
+func (t *settingsTable) enabled(on bool) {
+	if on {
+		t.text("enabled", "yes")
+	} else {
+		t.text("enabled", "no")
+	}
+}
+
+func (t *settingsTable) duration(name string, value time.Duration) {
+	if value > 0 {
+		t.text(name, value.String())
 	}
 }

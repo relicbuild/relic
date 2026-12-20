@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -30,6 +31,36 @@ type kind struct {
 	// without repeats, compared regardless of order and repeats.
 	sets    []string
 	prepare func(map[string]any)
+	// nouns are the singular and the plural in messages; the first two aliases when empty.
+	nouns [2]string
+	// command is the command that manages the kind; the first alias when empty.
+	command string
+	// example is a name for examples; acme when empty.
+	example string
+}
+
+func (k *kind) singular() string {
+	return cmp.Or(k.nouns[0], k.aliases[0])
+}
+
+func (k *kind) plural() string {
+	return cmp.Or(k.nouns[1], k.aliases[1])
+}
+
+func (k *kind) commandPath() string {
+	return cmp.Or(k.command, k.aliases[0])
+}
+
+func (k *kind) exampleName() string {
+	return cmp.Or(k.example, "acme")
+}
+
+func withArticle(noun string) string {
+	if strings.ContainsRune("aeioAEIOL", rune(noun[0])) {
+		return "an " + noun
+	}
+
+	return "a " + noun
 }
 
 const apiVersion = "relic.build/v1"
@@ -226,6 +257,12 @@ var kinds = []*kind{
 			"ldap",
 		},
 		nameField: "name",
+		nouns: [2]string{
+			"LDAP server",
+			"LDAP servers",
+		},
+		command: "ldap",
+		example: "corp",
 		columns: []string{
 			"url",
 			"enabled",
@@ -260,6 +297,12 @@ var kinds = []*kind{
 			"sso",
 		},
 		nameField: "name",
+		nouns: [2]string{
+			"identity provider",
+			"identity providers",
+		},
+		command: "sso",
+		example: "corp",
 		columns: []string{
 			"displayName",
 			"enabled",
@@ -308,6 +351,12 @@ var kinds = []*kind{
 			"gates",
 		},
 		nameField: "name",
+		nouns: [2]string{
+			"promotion gate",
+			"promotion gates",
+		},
+		command: "release gate",
+		example: "clean",
 		columns: []string{
 			"environment",
 			"condition",
@@ -362,6 +411,7 @@ var kinds = []*kind{
 			"hooks",
 		},
 		nameField: "name",
+		example:   "ci",
 		columns: []string{
 			"url",
 			"format",
@@ -476,6 +526,12 @@ var kinds = []*kind{
 			"workload",
 		},
 		nameField: "name",
+		nouns: [2]string{
+			"workload identity",
+			"workload identities",
+		},
+		command: "workload-identity",
+		example: "github",
 		columns: []string{
 			"issuer",
 			"audience",
@@ -522,6 +578,12 @@ var kinds = []*kind{
 			"ldapgroups",
 		},
 		nameField: "name",
+		nouns: [2]string{
+			"LDAP group mapping",
+			"LDAP group mappings",
+		},
+		command: "ldap group-mapping",
+		example: "corp-groups",
 		columns: []string{
 			"ldapServer",
 			"strategy",
@@ -553,6 +615,8 @@ var kinds = []*kind{
 			"policies",
 		},
 		nameField: "name",
+		command:   "security policy",
+		example:   "baseline",
 		columns: []string{
 			"kind",
 			"description",
@@ -582,6 +646,8 @@ var kinds = []*kind{
 			"watches",
 		},
 		nameField: "name",
+		command:   "security watch",
+		example:   "production",
 		columns: []string{
 			"active",
 			"policies",
@@ -610,6 +676,7 @@ var kinds = []*kind{
 			"replications",
 		},
 		nameField: "repository",
+		example:   "libs",
 		columns: []string{
 			"targetUrl",
 			"direction",
@@ -662,6 +729,12 @@ var kinds = []*kind{
 			"cleanup-policies",
 		},
 		nameField: "name",
+		nouns: [2]string{
+			"cleanup policy",
+			"cleanup policies",
+		},
+		command: "cleanup",
+		example: "old-builds",
 		columns: []string{
 			"repositories",
 			"pathPattern",

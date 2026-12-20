@@ -1,0 +1,2755 @@
+command relic
+command relic api
+command relic api docs
+command relic api docs describe
+command relic apply
+command relic artifact
+command relic artifact cp
+command relic artifact download
+command relic artifact lfs
+command relic artifact lfs clean
+command relic artifact mv
+command relic artifact props
+command relic artifact props delete
+command relic artifact props get
+command relic artifact props set
+command relic artifact rm
+command relic artifact search
+command relic artifact upload
+command relic audit
+command relic audit list
+command relic auth
+command relic auth context
+command relic auth context list
+command relic auth context show
+command relic auth context use
+command relic auth login
+command relic auth logout
+command relic auth password
+command relic auth status
+command relic auth token
+command relic auth token create
+command relic auth token list
+command relic auth token revoke
+command relic build
+command relic build add-dependencies
+command relic build add-git
+command relic build add-image
+command relic build append
+command relic build clean
+command relic build collect-env
+command relic build discard
+command relic build get
+command relic build list
+command relic build promote
+command relic build publish
+command relic build scan
+command relic cleanup
+command relic cleanup create
+command relic cleanup delete
+command relic cleanup get
+command relic cleanup list
+command relic cleanup preview
+command relic cleanup run
+command relic cleanup update
+command relic delete
+command relic diff
+command relic evidence
+command relic evidence create
+command relic evidence get
+command relic evidence keygen
+command relic evidence verify
+command relic get
+command relic group
+command relic group create
+command relic group delete
+command relic group get
+command relic group list
+command relic group member-add
+command relic group member-remove
+command relic group update
+command relic hold
+command relic hold add
+command relic hold list
+command relic hold remove
+command relic image
+command relic image promote
+command relic import
+command relic import artifactory
+command relic ldap
+command relic ldap create
+command relic ldap delete
+command relic ldap get
+command relic ldap group-mapping
+command relic ldap group-mapping create
+command relic ldap group-mapping delete
+command relic ldap group-mapping get
+command relic ldap group-mapping list
+command relic ldap group-mapping update
+command relic ldap list
+command relic ldap test
+command relic ldap update
+command relic mcp
+command relic package
+command relic package check
+command relic package huggingface
+command relic package huggingface download
+command relic package huggingface upload
+command relic package publish
+command relic package publish go
+command relic package publish terraform
+command relic package setup
+command relic permission
+command relic permission create
+command relic permission delete
+command relic permission get
+command relic permission grant
+command relic permission list
+command relic permission revoke
+command relic permission update
+command relic project
+command relic project create
+command relic project delete
+command relic project get
+command relic project list
+command relic project member-add
+command relic project member-remove
+command relic project update
+command relic registry
+command relic registry approve
+command relic registry list
+command relic registry revoke
+command relic release
+command relic release create
+command relic release delete
+command relic release export
+command relic release finalize
+command relic release gate
+command relic release gate create
+command relic release gate delete
+command relic release gate get
+command relic release gate list
+command relic release gate update
+command relic release get
+command relic release import
+command relic release list
+command relic release promote
+command relic release public-key
+command relic release tag
+command relic release trust-key
+command relic release update
+command relic replication
+command relic replication create
+command relic replication delete
+command relic replication get
+command relic replication list
+command relic replication run
+command relic replication update
+command relic repository
+command relic repository create
+command relic repository delete
+command relic repository get
+command relic repository list
+command relic repository update
+command relic security
+command relic security audit
+command relic security database
+command relic security database import
+command relic security database status
+command relic security decisions
+command relic security end-of-life
+command relic security end-of-life import
+command relic security end-of-life status
+command relic security ignore-rule
+command relic security ignore-rule create
+command relic security ignore-rule delete
+command relic security ignore-rule list
+command relic security policy
+command relic security policy create
+command relic security policy delete
+command relic security policy get
+command relic security policy list
+command relic security policy preview
+command relic security policy rule-add
+command relic security policy rule-remove
+command relic security policy rule-update
+command relic security policy update
+command relic security quarantine
+command relic security quarantine list
+command relic security quarantine reject
+command relic security quarantine release
+command relic security report
+command relic security risks
+command relic security sbom
+command relic security sbom export
+command relic security sbom import
+command relic security scan
+command relic security vex
+command relic security vex export
+command relic security vex import
+command relic security waiver
+command relic security waiver approve
+command relic security waiver list
+command relic security waiver reject
+command relic security waiver request
+command relic security waiver withdraw
+command relic security watch
+command relic security watch create
+command relic security watch delete
+command relic security watch get
+command relic security watch list
+command relic security watch update
+command relic server
+command relic server config
+command relic server config set
+command relic server database
+command relic server database backup
+command relic server database copy
+command relic server migrate
+command relic server setup
+command relic server start
+command relic server status
+command relic server stop
+command relic server uninstall
+command relic server worker
+command relic signing-key
+command relic signing-key delete
+command relic signing-key get
+command relic signing-key list
+command relic sso
+command relic sso create
+command relic sso delete
+command relic sso get
+command relic sso list
+command relic sso update
+command relic storage
+command relic storage check
+command relic trash
+command relic trash delete
+command relic trash empty
+command relic trash list
+command relic trash restore
+command relic usage
+command relic user
+command relic user create
+command relic user delete
+command relic user get
+command relic user list
+command relic user password
+command relic user update
+command relic webhook
+command relic webhook create
+command relic webhook delete
+command relic webhook deliveries
+command relic webhook get
+command relic webhook list
+command relic webhook ping
+command relic webhook update
+command relic workload-identity
+command relic workload-identity create
+command relic workload-identity delete
+command relic workload-identity get
+command relic workload-identity list
+command relic workload-identity rule-add
+command relic workload-identity rule-remove
+command relic workload-identity update
+default relic --config ""
+default relic --context ""
+default relic --token ""
+default relic --url ""
+default relic api --data ""
+default relic api --header "[]"
+default relic api --include "false"
+default relic api --method ""
+default relic api docs --output "text"
+default relic api docs describe --output "text"
+default relic apply --filename "[]"
+default relic apply --force "false"
+default relic artifact cp --dry-run "false"
+default relic artifact download --output ""
+default relic artifact lfs clean --dry-run "false"
+default relic artifact lfs clean --git-dir "."
+default relic artifact lfs clean --output "text"
+default relic artifact lfs clean --refs "[refs/remotes/**]"
+default relic artifact lfs clean --verbose "false"
+default relic artifact mv --dry-run "false"
+default relic artifact props delete --recursive "false"
+default relic artifact props get --output "text"
+default relic artifact props set --recursive "false"
+default relic artifact rm --ignore-not-found "false"
+default relic artifact search --limit "0"
+default relic artifact search --output "text"
+default relic artifact search --repository ""
+default relic artifact upload --build ""
+default relic artifact upload --module ""
+default relic audit list --action ""
+default relic audit list --actor ""
+default relic audit list --outcome ""
+default relic audit list --output "text"
+default relic audit list --page "1"
+default relic audit list --page-size "100"
+default relic audit list --since "0s"
+default relic audit list --target ""
+default relic auth context list --output "text"
+default relic auth context show --output "text"
+default relic auth login --ca-file ""
+default relic auth login --context ""
+default relic auth login --expires-days "90"
+default relic auth login --identity ""
+default relic auth login --oidc-token ""
+default relic auth login --password-stdin "false"
+default relic auth login --user ""
+default relic auth password --password-stdin "false"
+default relic auth status --output "text"
+default relic auth token create --description ""
+default relic auth token create --expires-days "0"
+default relic auth token create --expires-in "0s"
+default relic auth token create --group "[]"
+default relic auth token create --output "text"
+default relic auth token create --project ""
+default relic auth token create --refreshable "false"
+default relic auth token create --scope "user"
+default relic auth token create --user ""
+default relic auth token list --include-revoked "false"
+default relic auth token list --output "text"
+default relic auth token list --user ""
+default relic build --config ""
+default relic build --context ""
+default relic build --token ""
+default relic build --url ""
+default relic build add-dependencies --from-relic "false"
+default relic build add-dependencies --module ""
+default relic build add-dependencies --scope "[]"
+default relic build add-dependencies --type "generic"
+default relic build add-image --module ""
+default relic build collect-env --exclude "[]"
+default relic build collect-env --include "[]"
+default relic build discard --delete-artifacts "false"
+default relic build discard --keep "[]"
+default relic build discard --max-days "0"
+default relic build discard --max-runs "0"
+default relic build discard --project ""
+default relic build get --output "text"
+default relic build get --project ""
+default relic build list --output "text"
+default relic build list --project ""
+default relic build promote --comment ""
+default relic build promote --copy "false"
+default relic build promote --dependencies "false"
+default relic build promote --dry-run "false"
+default relic build promote --output "text"
+default relic build promote --project ""
+default relic build promote --props "[]"
+default relic build promote --source-repository ""
+default relic build promote --status ""
+default relic build publish --dry-run "false"
+default relic build publish --keep "false"
+default relic build publish --output "text"
+default relic build publish --project ""
+default relic build scan --fail "true"
+default relic build scan --output "text"
+default relic build scan --project ""
+default relic build scan --wait "10m0s"
+default relic cleanup --config ""
+default relic cleanup --context ""
+default relic cleanup --token ""
+default relic cleanup --url ""
+default relic cleanup create --disabled "false"
+default relic cleanup create --keep-latest "0"
+default relic cleanup create --not-downloaded-days "0"
+default relic cleanup create --older-than-days "0"
+default relic cleanup create --path ""
+default relic cleanup create --repositories "[]"
+default relic cleanup delete --ignore-not-found "false"
+default relic cleanup delete --yes "false"
+default relic cleanup get --output "text"
+default relic cleanup list --output "text"
+default relic cleanup preview --output "text"
+default relic cleanup update --disabled "false"
+default relic cleanup update --keep-latest "0"
+default relic cleanup update --not-downloaded-days "0"
+default relic cleanup update --older-than-days "0"
+default relic cleanup update --path ""
+default relic cleanup update --repositories "[]"
+default relic delete --filename "[]"
+default relic delete --ignore-not-found "false"
+default relic diff --exit-code "false"
+default relic diff --filename "[]"
+default relic evidence create --alias ""
+default relic evidence create --key ""
+default relic evidence create --output "text"
+default relic evidence create --predicate ""
+default relic evidence create --predicate-type ""
+default relic evidence create --provider "relic"
+default relic evidence get --output "text"
+default relic evidence keygen --alias ""
+default relic evidence keygen --file "evidence"
+default relic evidence keygen --force "false"
+default relic evidence keygen --type "ed25519"
+default relic evidence verify --public-key "[]"
+default relic get --output "text"
+default relic group --config ""
+default relic group --context ""
+default relic group --token ""
+default relic group --url ""
+default relic group create --admin "false"
+default relic group create --default-for-new-users "false"
+default relic group create --description ""
+default relic group create --members "[]"
+default relic group create --viewer "false"
+default relic group delete --ignore-not-found "false"
+default relic group delete --yes "false"
+default relic group get --output "text"
+default relic group list --output "text"
+default relic group update --admin "false"
+default relic group update --default-for-new-users "false"
+default relic group update --description ""
+default relic group update --members "[]"
+default relic group update --viewer "false"
+default relic hold add --reason ""
+default relic hold list --output "text"
+default relic image --config ""
+default relic image --context ""
+default relic image --token ""
+default relic image --url ""
+default relic image promote --all-tags "false"
+default relic image promote --copy "false"
+default relic import artifactory --ca-file ""
+default relic import artifactory --dry-run "false"
+default relic import artifactory --output "text"
+default relic import artifactory --password-stdin "false"
+default relic import artifactory --repository "[]"
+default relic import artifactory --token-stdin "false"
+default relic import artifactory --update "false"
+default relic import artifactory --user ""
+default relic import artifactory --verbose "false"
+default relic import artifactory --workers "4"
+default relic ldap --config ""
+default relic ldap --context ""
+default relic ldap --token ""
+default relic ldap --url ""
+default relic ldap create --auto-create-users "false"
+default relic ldap create --disabled "false"
+default relic ldap create --email-attribute "mail"
+default relic ldap create --manager-dn ""
+default relic ldap create --manager-password-stdin "false"
+default relic ldap create --search-base ""
+default relic ldap create --search-filter ""
+default relic ldap create --search-subtree "true"
+default relic ldap create --start-tls "false"
+default relic ldap create --url ""
+default relic ldap create --user-dn-pattern ""
+default relic ldap delete --ignore-not-found "false"
+default relic ldap delete --yes "false"
+default relic ldap get --output "text"
+default relic ldap group-mapping --config ""
+default relic ldap group-mapping --context ""
+default relic ldap group-mapping --token ""
+default relic ldap group-mapping --url ""
+default relic ldap group-mapping create --base-dn ""
+default relic ldap group-mapping create --description-attribute ""
+default relic ldap group-mapping create --filter ""
+default relic ldap group-mapping create --ldap-server ""
+default relic ldap group-mapping create --member-attribute ""
+default relic ldap group-mapping create --name-attribute ""
+default relic ldap group-mapping create --strategy ""
+default relic ldap group-mapping create --subtree "true"
+default relic ldap group-mapping delete --ignore-not-found "false"
+default relic ldap group-mapping delete --yes "false"
+default relic ldap group-mapping get --output "text"
+default relic ldap group-mapping list --output "text"
+default relic ldap group-mapping update --base-dn ""
+default relic ldap group-mapping update --description-attribute ""
+default relic ldap group-mapping update --filter ""
+default relic ldap group-mapping update --ldap-server ""
+default relic ldap group-mapping update --member-attribute ""
+default relic ldap group-mapping update --name-attribute ""
+default relic ldap group-mapping update --strategy ""
+default relic ldap group-mapping update --subtree "false"
+default relic ldap list --output "text"
+default relic ldap test --output "text"
+default relic ldap test --password-stdin "false"
+default relic ldap update --auto-create-users "false"
+default relic ldap update --disabled "false"
+default relic ldap update --email-attribute ""
+default relic ldap update --manager-dn ""
+default relic ldap update --manager-password-stdin "false"
+default relic ldap update --search-base ""
+default relic ldap update --search-filter ""
+default relic ldap update --search-subtree "false"
+default relic ldap update --start-tls "false"
+default relic ldap update --url ""
+default relic ldap update --user-dn-pattern ""
+default relic package --config ""
+default relic package --context ""
+default relic package --token ""
+default relic package --url ""
+default relic package check --output "text"
+default relic package check --repository ""
+default relic package huggingface --config ""
+default relic package huggingface --context ""
+default relic package huggingface --token ""
+default relic package huggingface --url ""
+default relic package huggingface download --dataset "false"
+default relic package huggingface download --revision "main"
+default relic package huggingface upload --build ""
+default relic package huggingface upload --dataset "false"
+default relic package huggingface upload --module ""
+default relic package huggingface upload --revision "main"
+default relic package publish --config ""
+default relic package publish --context ""
+default relic package publish --token ""
+default relic package publish --url ""
+default relic package publish go --build ""
+default relic package publish go --dir "."
+default relic package publish go --module ""
+default relic package publish terraform --build ""
+default relic package publish terraform --dir "."
+default relic package publish terraform --module ""
+default relic package publish terraform --name ""
+default relic package publish terraform --namespace ""
+default relic package publish terraform --provider ""
+default relic package setup --agent "false"
+default relic package setup --alpine-repositories ""
+default relic package setup --branch ""
+default relic package setup --components ""
+default relic package setup --distribution ""
+default relic package setup --expires-days "90"
+default relic package setup --folder ""
+default relic package setup --force "false"
+default relic package setup --private ""
+default relic package setup --project "."
+default relic package setup --root "/"
+default relic package setup --show-token "false"
+default relic package setup --write "false"
+default relic permission --config ""
+default relic permission --context ""
+default relic permission --token ""
+default relic permission --url ""
+default relic permission create --actions "[read]"
+default relic permission create --exclude "[]"
+default relic permission create --groups "[]"
+default relic permission create --include "[]"
+default relic permission create --repositories "[]"
+default relic permission create --resource "repository"
+default relic permission create --sets "[]"
+default relic permission create --users "[]"
+default relic permission delete --ignore-not-found "false"
+default relic permission delete --yes "false"
+default relic permission get --output "text"
+default relic permission grant --actions "[read]"
+default relic permission grant --groups "[]"
+default relic permission grant --resource "repository"
+default relic permission grant --users "[]"
+default relic permission list --output "text"
+default relic permission revoke --actions "[]"
+default relic permission revoke --groups "[]"
+default relic permission revoke --resource ""
+default relic permission revoke --users "[]"
+default relic permission update --exclude "[]"
+default relic permission update --include "[]"
+default relic permission update --repositories "[]"
+default relic permission update --resource "repository"
+default relic permission update --sets "[]"
+default relic project --config ""
+default relic project --context ""
+default relic project --token ""
+default relic project --url ""
+default relic project create --description ""
+default relic project create --max-storage ""
+default relic project create --name ""
+default relic project delete --ignore-not-found "false"
+default relic project delete --yes "false"
+default relic project get --output "text"
+default relic project list --output "text"
+default relic project member-add --group "false"
+default relic project member-add --role "developer"
+default relic project member-remove --group "false"
+default relic project update --description ""
+default relic project update --max-storage ""
+default relic project update --name ""
+default relic registry --config ""
+default relic registry --context ""
+default relic registry --token ""
+default relic registry --url ""
+default relic registry list --output "text"
+default relic release --config ""
+default relic release --context ""
+default relic release --token ""
+default relic release --url ""
+default relic release create --build "[]"
+default relic release create --dependencies "false"
+default relic release create --draft "false"
+default relic release create --file "[]"
+default relic release create --filename ""
+default relic release create --output "text"
+default relic release create --project ""
+default relic release create --release "[]"
+default relic release delete --project ""
+default relic release export --file ""
+default relic release export --project ""
+default relic release finalize --project ""
+default relic release gate --config ""
+default relic release gate --context ""
+default relic release gate --token ""
+default relic release gate --url ""
+default relic release gate create --condition ""
+default relic release gate create --description ""
+default relic release gate create --environment ""
+default relic release gate delete --ignore-not-found "false"
+default relic release gate delete --yes "false"
+default relic release gate get --output "text"
+default relic release gate list --output "text"
+default relic release gate update --condition ""
+default relic release gate update --description ""
+default relic release gate update --environment ""
+default relic release get --output "text"
+default relic release get --project ""
+default relic release list --output "text"
+default relic release list --project ""
+default relic release promote --exclude "[]"
+default relic release promote --include "[]"
+default relic release promote --move "false"
+default relic release promote --output "text"
+default relic release promote --project ""
+default relic release tag --project ""
+default relic release update --build "[]"
+default relic release update --dependencies "false"
+default relic release update --file "[]"
+default relic release update --filename ""
+default relic release update --output "text"
+default relic release update --project ""
+default relic release update --release "[]"
+default relic replication --config ""
+default relic replication --context ""
+default relic replication --token ""
+default relic replication --url ""
+default relic replication create --direction ""
+default relic replication create --disabled "false"
+default relic replication create --on-change "false"
+default relic replication create --password-stdin "false"
+default relic replication create --path-prefix ""
+default relic replication create --schedule ""
+default relic replication create --sync-deletes "false"
+default relic replication create --sync-properties "false"
+default relic replication create --target-url ""
+default relic replication create --timeout-seconds "0"
+default relic replication create --username ""
+default relic replication delete --ignore-not-found "false"
+default relic replication delete --yes "false"
+default relic replication get --output "text"
+default relic replication list --output "text"
+default relic replication update --direction ""
+default relic replication update --disabled "false"
+default relic replication update --on-change "false"
+default relic replication update --password-stdin "false"
+default relic replication update --path-prefix ""
+default relic replication update --schedule ""
+default relic replication update --sync-deletes "false"
+default relic replication update --sync-properties "false"
+default relic replication update --target-url ""
+default relic replication update --timeout-seconds "0"
+default relic replication update --username ""
+default relic repository --config ""
+default relic repository --context ""
+default relic repository --token ""
+default relic repository --url ""
+default relic repository create --architectures "[]"
+default relic repository create --cache-period "0s"
+default relic repository create --cooldown-days "0"
+default relic repository create --deploy-to ""
+default relic repository create --description ""
+default relic repository create --disable-cache "false"
+default relic repository create --environments "[]"
+default relic repository create --format ""
+default relic repository create --immutable "false"
+default relic repository create --index-url ""
+default relic repository create --local "false"
+default relic repository create --local-only "[]"
+default relic repository create --max-storage ""
+default relic repository create --max-upload-size ""
+default relic repository create --members "[]"
+default relic repository create --metadata-depth "0"
+default relic repository create --missed-retrieval-cache-period "0s"
+default relic repository create --notes ""
+default relic repository create --offline "false"
+default relic repository create --password-stdin "false"
+default relic repository create --print "false"
+default relic repository create --project ""
+default relic repository create --quarantine "false"
+default relic repository create --remote "false"
+default relic repository create --secondary-signing-key ""
+default relic repository create --signing-key ""
+default relic repository create --timeout "0s"
+default relic repository create --url ""
+default relic repository create --username ""
+default relic repository create --virtual "false"
+default relic repository delete --ignore-not-found "false"
+default relic repository delete --yes "false"
+default relic repository get --output "text"
+default relic repository list --class ""
+default relic repository list --format ""
+default relic repository list --output "text"
+default relic repository update --architectures "[]"
+default relic repository update --cache-period "0s"
+default relic repository update --cooldown-days "0"
+default relic repository update --deploy-to ""
+default relic repository update --description ""
+default relic repository update --disable-cache "false"
+default relic repository update --environments "[]"
+default relic repository update --immutable "false"
+default relic repository update --index-url ""
+default relic repository update --local-only "[]"
+default relic repository update --max-storage ""
+default relic repository update --max-upload-size ""
+default relic repository update --members "[]"
+default relic repository update --metadata-depth "0"
+default relic repository update --missed-retrieval-cache-period "0s"
+default relic repository update --notes ""
+default relic repository update --offline "false"
+default relic repository update --password-stdin "false"
+default relic repository update --project ""
+default relic repository update --quarantine "false"
+default relic repository update --secondary-signing-key ""
+default relic repository update --signing-key ""
+default relic repository update --timeout "0s"
+default relic repository update --url ""
+default relic repository update --username ""
+default relic security --config ""
+default relic security --context ""
+default relic security --token ""
+default relic security --url ""
+default relic security audit --curation "false"
+default relic security audit --fail "true"
+default relic security audit --output "text"
+default relic security audit --repository ""
+default relic security audit --syft "syft"
+default relic security audit --wait "10m0s"
+default relic security audit --watch "[]"
+default relic security database status --output "text"
+default relic security decisions --kind ""
+default relic security decisions --limit "500"
+default relic security decisions --output "text"
+default relic security end-of-life status --output "text"
+default relic security ignore-rule create --artifact-path "[]"
+default relic security ignore-rule create --build "[]"
+default relic security ignore-rule create --cve "[]"
+default relic security ignore-rule create --expires-days "0"
+default relic security ignore-rule create --license "[]"
+default relic security ignore-rule create --notes ""
+default relic security ignore-rule create --output "text"
+default relic security ignore-rule create --package "[]"
+default relic security ignore-rule create --policy "[]"
+default relic security ignore-rule create --vulnerability "[]"
+default relic security ignore-rule create --watch "[]"
+default relic security ignore-rule delete --ignore-not-found "false"
+default relic security ignore-rule delete --yes "false"
+default relic security ignore-rule list --output "text"
+default relic security policy --config ""
+default relic security policy --context ""
+default relic security policy --token ""
+default relic security policy --url ""
+default relic security policy create --allow-unknown "true"
+default relic security policy create --allowed-licenses "[]"
+default relic security policy create --banned-licenses "[]"
+default relic security policy create --block-download "false"
+default relic security policy create --block-unscanned "false"
+default relic security policy create --condition ""
+default relic security policy create --cvss-from ""
+default relic security policy create --cvss-to ""
+default relic security policy create --description ""
+default relic security policy create --end-of-life "false"
+default relic security policy create --fail-build "false"
+default relic security policy create --fix-version-only "false"
+default relic security policy create --ignore-unreachable "false"
+default relic security policy create --live-secrets "false"
+default relic security policy create --malicious "false"
+default relic security policy create --min-severity ""
+default relic security policy create --misconfigurations "false"
+default relic security policy create --priority "0"
+default relic security policy create --rule ""
+default relic security policy create --secrets "false"
+default relic security policy create --unmaintained "false"
+default relic security policy delete --ignore-not-found "false"
+default relic security policy delete --yes "false"
+default relic security policy get --output "text"
+default relic security policy list --output "text"
+default relic security policy preview --filename "[]"
+default relic security policy preview --limit "1000"
+default relic security policy preview --output "text"
+default relic security policy preview --repository "[]"
+default relic security policy rule-add --allow-unknown "true"
+default relic security policy rule-add --allowed-licenses "[]"
+default relic security policy rule-add --banned-licenses "[]"
+default relic security policy rule-add --block-download "false"
+default relic security policy rule-add --block-unscanned "false"
+default relic security policy rule-add --condition ""
+default relic security policy rule-add --cvss-from ""
+default relic security policy rule-add --cvss-to ""
+default relic security policy rule-add --end-of-life "false"
+default relic security policy rule-add --fail-build "false"
+default relic security policy rule-add --fix-version-only "false"
+default relic security policy rule-add --ignore-unreachable "false"
+default relic security policy rule-add --live-secrets "false"
+default relic security policy rule-add --malicious "false"
+default relic security policy rule-add --min-severity ""
+default relic security policy rule-add --misconfigurations "false"
+default relic security policy rule-add --priority "0"
+default relic security policy rule-add --secrets "false"
+default relic security policy rule-add --unmaintained "false"
+default relic security policy rule-update --allow-unknown "true"
+default relic security policy rule-update --allowed-licenses "[]"
+default relic security policy rule-update --banned-licenses "[]"
+default relic security policy rule-update --block-download "false"
+default relic security policy rule-update --block-unscanned "false"
+default relic security policy rule-update --condition ""
+default relic security policy rule-update --cvss-from ""
+default relic security policy rule-update --cvss-to ""
+default relic security policy rule-update --end-of-life "false"
+default relic security policy rule-update --fail-build "false"
+default relic security policy rule-update --fix-version-only "false"
+default relic security policy rule-update --ignore-unreachable "false"
+default relic security policy rule-update --live-secrets "false"
+default relic security policy rule-update --malicious "false"
+default relic security policy rule-update --min-severity ""
+default relic security policy rule-update --misconfigurations "false"
+default relic security policy rule-update --priority "0"
+default relic security policy rule-update --secrets "false"
+default relic security policy rule-update --unmaintained "false"
+default relic security policy update --description ""
+default relic security quarantine list --output "text"
+default relic security quarantine reject --reason ""
+default relic security quarantine release --reason ""
+default relic security report --fail-on ""
+default relic security report --output "text"
+default relic security risks --kind ""
+default relic security risks --limit "100"
+default relic security risks --output "text"
+default relic security risks --query ""
+default relic security risks --repository ""
+default relic security sbom export --file ""
+default relic security sbom export --format "cyclonedx"
+default relic security scan --fail "true"
+default relic security scan --output "text"
+default relic security scan --repository ""
+default relic security scan --sbom "false"
+default relic security scan --syft "syft"
+default relic security scan --wait "10m0s"
+default relic security scan --watch "[]"
+default relic security vex export --file ""
+default relic security vex export --format "openvex"
+default relic security vex export --unreachable "false"
+default relic security vex import --output "text"
+default relic security waiver approve --days "30"
+default relic security waiver approve --note ""
+default relic security waiver list --mine "false"
+default relic security waiver list --output "text"
+default relic security waiver list --page "1"
+default relic security waiver list --page-size "50"
+default relic security waiver list --status ""
+default relic security waiver reject --note ""
+default relic security waiver request --artifact-path "[]"
+default relic security waiver request --cve "[]"
+default relic security waiver request --license "[]"
+default relic security waiver request --output "text"
+default relic security waiver request --package "[]"
+default relic security waiver request --policy "[]"
+default relic security waiver request --reason ""
+default relic security waiver request --vulnerability "[]"
+default relic security waiver request --watch "[]"
+default relic security watch --config ""
+default relic security watch --context ""
+default relic security watch --token ""
+default relic security watch --url ""
+default relic security watch create --all-builds "false"
+default relic security watch create --all-repositories "false"
+default relic security watch create --builds "[]"
+default relic security watch create --description ""
+default relic security watch create --disabled "false"
+default relic security watch create --policies "[]"
+default relic security watch create --repositories "[]"
+default relic security watch delete --ignore-not-found "false"
+default relic security watch delete --yes "false"
+default relic security watch get --output "text"
+default relic security watch list --output "text"
+default relic security watch update --all-builds "false"
+default relic security watch update --all-repositories "false"
+default relic security watch update --builds "[]"
+default relic security watch update --description ""
+default relic security watch update --disabled "false"
+default relic security watch update --policies "[]"
+default relic security watch update --repositories "[]"
+default relic server config --output "text"
+default relic server config set --value-stdin "false"
+default relic server database backup --database-url ""
+default relic server database copy --from ""
+default relic server database copy --to ""
+default relic server migrate --settings ""
+default relic server setup --listen "127.0.0.1:8090"
+default relic server setup --root "/"
+default relic server setup --shell ""
+default relic server setup --system "false"
+default relic server setup --yes "false"
+default relic server start --no-tls "false"
+default relic server start --settings ""
+default relic server start --worker "false"
+default relic server status --output "text"
+default relic server stop --yes "false"
+default relic server uninstall --purge "false"
+default relic server uninstall --root "/"
+default relic server uninstall --system "false"
+default relic server uninstall --yes "false"
+default relic server worker --settings ""
+default relic signing-key --config ""
+default relic signing-key --context ""
+default relic signing-key --token ""
+default relic signing-key --url ""
+default relic signing-key delete --ignore-not-found "false"
+default relic signing-key delete --yes "false"
+default relic signing-key get --output "text"
+default relic signing-key list --output "text"
+default relic sso --config ""
+default relic sso --context ""
+default relic sso --token ""
+default relic sso --url ""
+default relic sso create --auto-create-users "false"
+default relic sso create --client-id ""
+default relic sso create --client-secret-stdin "false"
+default relic sso create --disabled "false"
+default relic sso create --display-name ""
+default relic sso create --groups-claim ""
+default relic sso create --issuer ""
+default relic sso create --metadata-file ""
+default relic sso create --metadata-url ""
+default relic sso create --scopes "[]"
+default relic sso create --username-claim ""
+default relic sso delete --ignore-not-found "false"
+default relic sso delete --yes "false"
+default relic sso get --output "text"
+default relic sso list --output "text"
+default relic sso update --auto-create-users "false"
+default relic sso update --client-id ""
+default relic sso update --client-secret-stdin "false"
+default relic sso update --disabled "false"
+default relic sso update --display-name ""
+default relic sso update --groups-claim ""
+default relic sso update --issuer ""
+default relic sso update --metadata-file ""
+default relic sso update --metadata-url ""
+default relic sso update --scopes "[]"
+default relic sso update --username-claim ""
+default relic storage check --output "text"
+default relic storage check --timeout "3h0m0s"
+default relic storage check --wait "false"
+default relic trash delete --ignore-not-found "false"
+default relic trash delete --yes "false"
+default relic trash empty --yes "false"
+default relic trash list --deleted-by ""
+default relic trash list --output "text"
+default relic trash list --page "1"
+default relic trash list --page-size "50"
+default relic trash list --query ""
+default relic trash list --repository ""
+default relic trash restore --to ""
+default relic usage --days "30"
+default relic usage --output "text"
+default relic user --config ""
+default relic user --context ""
+default relic user --token ""
+default relic user --url ""
+default relic user create --admin "false"
+default relic user create --disabled "false"
+default relic user create --email ""
+default relic user create --groups "[]"
+default relic user create --password-stdin "false"
+default relic user create --viewer "false"
+default relic user delete --ignore-not-found "false"
+default relic user delete --yes "false"
+default relic user get --output "text"
+default relic user list --output "text"
+default relic user password --password-stdin "false"
+default relic user update --admin "false"
+default relic user update --disabled "false"
+default relic user update --email ""
+default relic user update --groups "[]"
+default relic user update --viewer "false"
+default relic webhook --config ""
+default relic webhook --context ""
+default relic webhook --token ""
+default relic webhook --url ""
+default relic webhook create --description ""
+default relic webhook create --disabled "false"
+default relic webhook create --events "[]"
+default relic webhook create --format ""
+default relic webhook create --secret-stdin "false"
+default relic webhook create --url ""
+default relic webhook delete --ignore-not-found "false"
+default relic webhook delete --yes "false"
+default relic webhook deliveries --limit "100"
+default relic webhook deliveries --output "text"
+default relic webhook get --output "text"
+default relic webhook list --output "text"
+default relic webhook update --description ""
+default relic webhook update --disabled "false"
+default relic webhook update --events "[]"
+default relic webhook update --format ""
+default relic webhook update --secret-stdin "false"
+default relic webhook update --url ""
+default relic workload-identity --config ""
+default relic workload-identity --context ""
+default relic workload-identity --token ""
+default relic workload-identity --url ""
+default relic workload-identity create --audience ""
+default relic workload-identity create --claim "[]"
+default relic workload-identity create --disabled "false"
+default relic workload-identity create --groups "[]"
+default relic workload-identity create --issuer ""
+default relic workload-identity create --jwks-file ""
+default relic workload-identity create --token-lifetime-minutes "0"
+default relic workload-identity create --user ""
+default relic workload-identity delete --ignore-not-found "false"
+default relic workload-identity delete --yes "false"
+default relic workload-identity get --output "text"
+default relic workload-identity list --output "text"
+default relic workload-identity rule-add --claim "[]"
+default relic workload-identity rule-add --groups "[]"
+default relic workload-identity rule-add --user ""
+default relic workload-identity update --audience ""
+default relic workload-identity update --disabled "false"
+default relic workload-identity update --issuer ""
+default relic workload-identity update --jwks-file ""
+default relic workload-identity update --token-lifetime-minutes "0"
+flag relic --config string
+flag relic --context string
+flag relic --token string
+flag relic --url string
+flag relic api --data string
+flag relic api --header stringArray
+flag relic api --include bool
+flag relic api --method string
+flag relic api docs --output string
+flag relic api docs describe --output string
+flag relic apply --filename stringSlice
+flag relic apply --force bool
+flag relic artifact cp --dry-run bool
+flag relic artifact download --output string
+flag relic artifact lfs clean --dry-run bool
+flag relic artifact lfs clean --git-dir string
+flag relic artifact lfs clean --output string
+flag relic artifact lfs clean --refs stringSlice
+flag relic artifact lfs clean --verbose bool
+flag relic artifact mv --dry-run bool
+flag relic artifact props delete --recursive bool
+flag relic artifact props get --output string
+flag relic artifact props set --recursive bool
+flag relic artifact rm --ignore-not-found bool
+flag relic artifact search --limit int32
+flag relic artifact search --output string
+flag relic artifact search --repository string
+flag relic artifact upload --build name/number
+flag relic artifact upload --module string
+flag relic audit list --action string
+flag relic audit list --actor string
+flag relic audit list --outcome string
+flag relic audit list --output string
+flag relic audit list --page int32
+flag relic audit list --page-size int32
+flag relic audit list --since duration
+flag relic audit list --target string
+flag relic auth context list --output string
+flag relic auth context show --output string
+flag relic auth login --ca-file string
+flag relic auth login --context string
+flag relic auth login --expires-days int32
+flag relic auth login --identity string
+flag relic auth login --oidc-token string
+flag relic auth login --password-stdin bool
+flag relic auth login --user string
+flag relic auth password --password-stdin bool
+flag relic auth status --output string
+flag relic auth token create --description string
+flag relic auth token create --expires-days int32
+flag relic auth token create --expires-in duration
+flag relic auth token create --group stringSlice
+flag relic auth token create --output string
+flag relic auth token create --project string
+flag relic auth token create --refreshable bool
+flag relic auth token create --scope string
+flag relic auth token create --user string
+flag relic auth token list --include-revoked bool
+flag relic auth token list --output string
+flag relic auth token list --user string
+flag relic build --config string
+flag relic build --context string
+flag relic build --token string
+flag relic build --url string
+flag relic build add-dependencies --from-relic bool
+flag relic build add-dependencies --module string
+flag relic build add-dependencies --scope stringSlice
+flag relic build add-dependencies --type string
+flag relic build add-image --module string
+flag relic build collect-env --exclude stringArray
+flag relic build collect-env --include stringArray
+flag relic build discard --delete-artifacts bool
+flag relic build discard --keep stringSlice
+flag relic build discard --max-days int32
+flag relic build discard --max-runs int32
+flag relic build discard --project string
+flag relic build get --output string
+flag relic build get --project string
+flag relic build list --output string
+flag relic build list --project string
+flag relic build promote --comment string
+flag relic build promote --copy bool
+flag relic build promote --dependencies bool
+flag relic build promote --dry-run bool
+flag relic build promote --output string
+flag relic build promote --project string
+flag relic build promote --props stringArray
+flag relic build promote --source-repository string
+flag relic build promote --status string
+flag relic build publish --dry-run bool
+flag relic build publish --keep bool
+flag relic build publish --output string
+flag relic build publish --project string
+flag relic build scan --fail bool
+flag relic build scan --output string
+flag relic build scan --project string
+flag relic build scan --wait duration
+flag relic cleanup --config string
+flag relic cleanup --context string
+flag relic cleanup --token string
+flag relic cleanup --url string
+flag relic cleanup create --disabled bool
+flag relic cleanup create --keep-latest int32
+flag relic cleanup create --not-downloaded-days int32
+flag relic cleanup create --older-than-days int32
+flag relic cleanup create --path string
+flag relic cleanup create --repositories stringSlice
+flag relic cleanup delete --ignore-not-found bool
+flag relic cleanup delete --yes bool
+flag relic cleanup get --output string
+flag relic cleanup list --output string
+flag relic cleanup preview --output string
+flag relic cleanup update --disabled bool
+flag relic cleanup update --keep-latest int32
+flag relic cleanup update --not-downloaded-days int32
+flag relic cleanup update --older-than-days int32
+flag relic cleanup update --path string
+flag relic cleanup update --repositories stringSlice
+flag relic delete --filename stringSlice
+flag relic delete --ignore-not-found bool
+flag relic diff --exit-code bool
+flag relic diff --filename stringSlice
+flag relic evidence create --alias string
+flag relic evidence create --key string
+flag relic evidence create --output string
+flag relic evidence create --predicate string
+flag relic evidence create --predicate-type string
+flag relic evidence create --provider string
+flag relic evidence get --output string
+flag relic evidence keygen --alias string
+flag relic evidence keygen --file string
+flag relic evidence keygen --force bool
+flag relic evidence keygen --type string
+flag relic evidence verify --public-key stringArray
+flag relic get --output string
+flag relic group --config string
+flag relic group --context string
+flag relic group --token string
+flag relic group --url string
+flag relic group create --admin bool
+flag relic group create --default-for-new-users bool
+flag relic group create --description string
+flag relic group create --members stringSlice
+flag relic group create --viewer bool
+flag relic group delete --ignore-not-found bool
+flag relic group delete --yes bool
+flag relic group get --output string
+flag relic group list --output string
+flag relic group update --admin bool
+flag relic group update --default-for-new-users bool
+flag relic group update --description string
+flag relic group update --members stringSlice
+flag relic group update --viewer bool
+flag relic hold add --reason string
+flag relic hold list --output string
+flag relic image --config string
+flag relic image --context string
+flag relic image --token string
+flag relic image --url string
+flag relic image promote --all-tags bool
+flag relic image promote --copy bool
+flag relic import artifactory --ca-file string
+flag relic import artifactory --dry-run bool
+flag relic import artifactory --output string
+flag relic import artifactory --password-stdin bool
+flag relic import artifactory --repository stringSlice
+flag relic import artifactory --token-stdin bool
+flag relic import artifactory --update bool
+flag relic import artifactory --user string
+flag relic import artifactory --verbose bool
+flag relic import artifactory --workers int
+flag relic ldap --config string
+flag relic ldap --context string
+flag relic ldap --token string
+flag relic ldap --url string
+flag relic ldap create --auto-create-users bool
+flag relic ldap create --disabled bool
+flag relic ldap create --email-attribute string
+flag relic ldap create --manager-dn string
+flag relic ldap create --manager-password-stdin bool
+flag relic ldap create --search-base string
+flag relic ldap create --search-filter string
+flag relic ldap create --search-subtree bool
+flag relic ldap create --start-tls bool
+flag relic ldap create --url string
+flag relic ldap create --user-dn-pattern string
+flag relic ldap delete --ignore-not-found bool
+flag relic ldap delete --yes bool
+flag relic ldap get --output string
+flag relic ldap group-mapping --config string
+flag relic ldap group-mapping --context string
+flag relic ldap group-mapping --token string
+flag relic ldap group-mapping --url string
+flag relic ldap group-mapping create --base-dn string
+flag relic ldap group-mapping create --description-attribute string
+flag relic ldap group-mapping create --filter string
+flag relic ldap group-mapping create --ldap-server string
+flag relic ldap group-mapping create --member-attribute string
+flag relic ldap group-mapping create --name-attribute string
+flag relic ldap group-mapping create --strategy string
+flag relic ldap group-mapping create --subtree bool
+flag relic ldap group-mapping delete --ignore-not-found bool
+flag relic ldap group-mapping delete --yes bool
+flag relic ldap group-mapping get --output string
+flag relic ldap group-mapping list --output string
+flag relic ldap group-mapping update --base-dn string
+flag relic ldap group-mapping update --description-attribute string
+flag relic ldap group-mapping update --filter string
+flag relic ldap group-mapping update --ldap-server string
+flag relic ldap group-mapping update --member-attribute string
+flag relic ldap group-mapping update --name-attribute string
+flag relic ldap group-mapping update --strategy string
+flag relic ldap group-mapping update --subtree bool
+flag relic ldap list --output string
+flag relic ldap test --output string
+flag relic ldap test --password-stdin bool
+flag relic ldap update --auto-create-users bool
+flag relic ldap update --disabled bool
+flag relic ldap update --email-attribute string
+flag relic ldap update --manager-dn string
+flag relic ldap update --manager-password-stdin bool
+flag relic ldap update --search-base string
+flag relic ldap update --search-filter string
+flag relic ldap update --search-subtree bool
+flag relic ldap update --start-tls bool
+flag relic ldap update --url string
+flag relic ldap update --user-dn-pattern string
+flag relic package --config string
+flag relic package --context string
+flag relic package --token string
+flag relic package --url string
+flag relic package check --output string
+flag relic package check --repository string
+flag relic package huggingface --config string
+flag relic package huggingface --context string
+flag relic package huggingface --token string
+flag relic package huggingface --url string
+flag relic package huggingface download --dataset bool
+flag relic package huggingface download --revision string
+flag relic package huggingface upload --build name/number
+flag relic package huggingface upload --dataset bool
+flag relic package huggingface upload --module string
+flag relic package huggingface upload --revision string
+flag relic package publish --config string
+flag relic package publish --context string
+flag relic package publish --token string
+flag relic package publish --url string
+flag relic package publish go --build name/number
+flag relic package publish go --dir string
+flag relic package publish go --module string
+flag relic package publish terraform --build name/number
+flag relic package publish terraform --dir string
+flag relic package publish terraform --module string
+flag relic package publish terraform --name string
+flag relic package publish terraform --namespace string
+flag relic package publish terraform --provider string
+flag relic package setup --agent bool
+flag relic package setup --alpine-repositories string
+flag relic package setup --branch string
+flag relic package setup --components string
+flag relic package setup --distribution string
+flag relic package setup --expires-days int32
+flag relic package setup --folder string
+flag relic package setup --force bool
+flag relic package setup --home string
+flag relic package setup --private string
+flag relic package setup --project string
+flag relic package setup --root string
+flag relic package setup --show-token bool
+flag relic package setup --write bool
+flag relic permission --config string
+flag relic permission --context string
+flag relic permission --token string
+flag relic permission --url string
+flag relic permission create --actions stringSlice
+flag relic permission create --exclude stringSlice
+flag relic permission create --groups stringSlice
+flag relic permission create --include stringSlice
+flag relic permission create --repositories stringSlice
+flag relic permission create --resource string
+flag relic permission create --sets stringSlice
+flag relic permission create --users stringSlice
+flag relic permission delete --ignore-not-found bool
+flag relic permission delete --yes bool
+flag relic permission get --output string
+flag relic permission grant --actions stringSlice
+flag relic permission grant --groups stringSlice
+flag relic permission grant --resource string
+flag relic permission grant --users stringSlice
+flag relic permission list --output string
+flag relic permission revoke --actions stringSlice
+flag relic permission revoke --groups stringSlice
+flag relic permission revoke --resource string
+flag relic permission revoke --users stringSlice
+flag relic permission update --exclude stringSlice
+flag relic permission update --include stringSlice
+flag relic permission update --repositories stringSlice
+flag relic permission update --resource string
+flag relic permission update --sets stringSlice
+flag relic project --config string
+flag relic project --context string
+flag relic project --token string
+flag relic project --url string
+flag relic project create --description string
+flag relic project create --max-storage string
+flag relic project create --name string
+flag relic project delete --ignore-not-found bool
+flag relic project delete --yes bool
+flag relic project get --output string
+flag relic project list --output string
+flag relic project member-add --group bool
+flag relic project member-add --role string
+flag relic project member-remove --group bool
+flag relic project update --description string
+flag relic project update --max-storage string
+flag relic project update --name string
+flag relic registry --config string
+flag relic registry --context string
+flag relic registry --token string
+flag relic registry --url string
+flag relic registry list --output string
+flag relic release --config string
+flag relic release --context string
+flag relic release --token string
+flag relic release --url string
+flag relic release create --build stringArray
+flag relic release create --dependencies bool
+flag relic release create --draft bool
+flag relic release create --file stringArray
+flag relic release create --filename string
+flag relic release create --output string
+flag relic release create --project string
+flag relic release create --release stringArray
+flag relic release delete --project string
+flag relic release export --file string
+flag relic release export --project string
+flag relic release finalize --project string
+flag relic release gate --config string
+flag relic release gate --context string
+flag relic release gate --token string
+flag relic release gate --url string
+flag relic release gate create --condition string
+flag relic release gate create --description string
+flag relic release gate create --environment string
+flag relic release gate delete --ignore-not-found bool
+flag relic release gate delete --yes bool
+flag relic release gate get --output string
+flag relic release gate list --output string
+flag relic release gate update --condition string
+flag relic release gate update --description string
+flag relic release gate update --environment string
+flag relic release get --output string
+flag relic release get --project string
+flag relic release list --output string
+flag relic release list --project string
+flag relic release promote --exclude stringSlice
+flag relic release promote --include stringSlice
+flag relic release promote --move bool
+flag relic release promote --output string
+flag relic release promote --project string
+flag relic release tag --project string
+flag relic release update --build stringArray
+flag relic release update --dependencies bool
+flag relic release update --file stringArray
+flag relic release update --filename string
+flag relic release update --output string
+flag relic release update --project string
+flag relic release update --release stringArray
+flag relic replication --config string
+flag relic replication --context string
+flag relic replication --token string
+flag relic replication --url string
+flag relic replication create --direction string
+flag relic replication create --disabled bool
+flag relic replication create --on-change bool
+flag relic replication create --password-stdin bool
+flag relic replication create --path-prefix string
+flag relic replication create --schedule string
+flag relic replication create --sync-deletes bool
+flag relic replication create --sync-properties bool
+flag relic replication create --target-url string
+flag relic replication create --timeout-seconds int32
+flag relic replication create --username string
+flag relic replication delete --ignore-not-found bool
+flag relic replication delete --yes bool
+flag relic replication get --output string
+flag relic replication list --output string
+flag relic replication update --direction string
+flag relic replication update --disabled bool
+flag relic replication update --on-change bool
+flag relic replication update --password-stdin bool
+flag relic replication update --path-prefix string
+flag relic replication update --schedule string
+flag relic replication update --sync-deletes bool
+flag relic replication update --sync-properties bool
+flag relic replication update --target-url string
+flag relic replication update --timeout-seconds int32
+flag relic replication update --username string
+flag relic repository --config string
+flag relic repository --context string
+flag relic repository --token string
+flag relic repository --url string
+flag relic repository create --architectures stringSlice
+flag relic repository create --cache-period duration
+flag relic repository create --cooldown-days int32
+flag relic repository create --deploy-to string
+flag relic repository create --description string
+flag relic repository create --disable-cache bool
+flag relic repository create --environments stringSlice
+flag relic repository create --format string
+flag relic repository create --immutable bool
+flag relic repository create --index-url string
+flag relic repository create --local bool
+flag relic repository create --local-only stringSlice
+flag relic repository create --max-storage string
+flag relic repository create --max-upload-size string
+flag relic repository create --members stringSlice
+flag relic repository create --metadata-depth int32
+flag relic repository create --missed-retrieval-cache-period duration
+flag relic repository create --notes string
+flag relic repository create --offline bool
+flag relic repository create --password-stdin bool
+flag relic repository create --print bool
+flag relic repository create --project string
+flag relic repository create --quarantine bool
+flag relic repository create --remote bool
+flag relic repository create --secondary-signing-key string
+flag relic repository create --signing-key string
+flag relic repository create --timeout duration
+flag relic repository create --url string
+flag relic repository create --username string
+flag relic repository create --virtual bool
+flag relic repository delete --ignore-not-found bool
+flag relic repository delete --yes bool
+flag relic repository get --output string
+flag relic repository list --class string
+flag relic repository list --format string
+flag relic repository list --output string
+flag relic repository update --architectures stringSlice
+flag relic repository update --cache-period duration
+flag relic repository update --cooldown-days int32
+flag relic repository update --deploy-to string
+flag relic repository update --description string
+flag relic repository update --disable-cache bool
+flag relic repository update --environments stringSlice
+flag relic repository update --immutable bool
+flag relic repository update --index-url string
+flag relic repository update --local-only stringSlice
+flag relic repository update --max-storage string
+flag relic repository update --max-upload-size string
+flag relic repository update --members stringSlice
+flag relic repository update --metadata-depth int32
+flag relic repository update --missed-retrieval-cache-period duration
+flag relic repository update --notes string
+flag relic repository update --offline bool
+flag relic repository update --password-stdin bool
+flag relic repository update --project string
+flag relic repository update --quarantine bool
+flag relic repository update --secondary-signing-key string
+flag relic repository update --signing-key string
+flag relic repository update --timeout duration
+flag relic repository update --url string
+flag relic repository update --username string
+flag relic security --config string
+flag relic security --context string
+flag relic security --token string
+flag relic security --url string
+flag relic security audit --curation bool
+flag relic security audit --fail bool
+flag relic security audit --output string
+flag relic security audit --repository string
+flag relic security audit --syft string
+flag relic security audit --wait duration
+flag relic security audit --watch stringArray
+flag relic security database status --output string
+flag relic security decisions --kind string
+flag relic security decisions --limit int32
+flag relic security decisions --output string
+flag relic security end-of-life status --output string
+flag relic security ignore-rule create --artifact-path stringSlice
+flag relic security ignore-rule create --build stringSlice
+flag relic security ignore-rule create --cve stringSlice
+flag relic security ignore-rule create --expires-days int
+flag relic security ignore-rule create --license stringSlice
+flag relic security ignore-rule create --notes string
+flag relic security ignore-rule create --output string
+flag relic security ignore-rule create --package stringSlice
+flag relic security ignore-rule create --policy stringSlice
+flag relic security ignore-rule create --vulnerability stringSlice
+flag relic security ignore-rule create --watch stringSlice
+flag relic security ignore-rule delete --ignore-not-found bool
+flag relic security ignore-rule delete --yes bool
+flag relic security ignore-rule list --output string
+flag relic security policy --config string
+flag relic security policy --context string
+flag relic security policy --token string
+flag relic security policy --url string
+flag relic security policy create --allow-unknown bool
+flag relic security policy create --allowed-licenses stringSlice
+flag relic security policy create --banned-licenses stringSlice
+flag relic security policy create --block-download bool
+flag relic security policy create --block-unscanned bool
+flag relic security policy create --condition string
+flag relic security policy create --cvss-from string
+flag relic security policy create --cvss-to string
+flag relic security policy create --description string
+flag relic security policy create --end-of-life bool
+flag relic security policy create --fail-build bool
+flag relic security policy create --fix-version-only bool
+flag relic security policy create --ignore-unreachable bool
+flag relic security policy create --live-secrets bool
+flag relic security policy create --malicious bool
+flag relic security policy create --min-severity string
+flag relic security policy create --misconfigurations bool
+flag relic security policy create --priority int32
+flag relic security policy create --rule string
+flag relic security policy create --secrets bool
+flag relic security policy create --unmaintained bool
+flag relic security policy delete --ignore-not-found bool
+flag relic security policy delete --yes bool
+flag relic security policy get --output string
+flag relic security policy list --output string
+flag relic security policy preview --filename stringSlice
+flag relic security policy preview --limit int32
+flag relic security policy preview --output string
+flag relic security policy preview --repository stringSlice
+flag relic security policy rule-add --allow-unknown bool
+flag relic security policy rule-add --allowed-licenses stringSlice
+flag relic security policy rule-add --banned-licenses stringSlice
+flag relic security policy rule-add --block-download bool
+flag relic security policy rule-add --block-unscanned bool
+flag relic security policy rule-add --condition string
+flag relic security policy rule-add --cvss-from string
+flag relic security policy rule-add --cvss-to string
+flag relic security policy rule-add --end-of-life bool
+flag relic security policy rule-add --fail-build bool
+flag relic security policy rule-add --fix-version-only bool
+flag relic security policy rule-add --ignore-unreachable bool
+flag relic security policy rule-add --live-secrets bool
+flag relic security policy rule-add --malicious bool
+flag relic security policy rule-add --min-severity string
+flag relic security policy rule-add --misconfigurations bool
+flag relic security policy rule-add --priority int32
+flag relic security policy rule-add --secrets bool
+flag relic security policy rule-add --unmaintained bool
+flag relic security policy rule-update --allow-unknown bool
+flag relic security policy rule-update --allowed-licenses stringSlice
+flag relic security policy rule-update --banned-licenses stringSlice
+flag relic security policy rule-update --block-download bool
+flag relic security policy rule-update --block-unscanned bool
+flag relic security policy rule-update --condition string
+flag relic security policy rule-update --cvss-from string
+flag relic security policy rule-update --cvss-to string
+flag relic security policy rule-update --end-of-life bool
+flag relic security policy rule-update --fail-build bool
+flag relic security policy rule-update --fix-version-only bool
+flag relic security policy rule-update --ignore-unreachable bool
+flag relic security policy rule-update --live-secrets bool
+flag relic security policy rule-update --malicious bool
+flag relic security policy rule-update --min-severity string
+flag relic security policy rule-update --misconfigurations bool
+flag relic security policy rule-update --priority int32
+flag relic security policy rule-update --secrets bool
+flag relic security policy rule-update --unmaintained bool
+flag relic security policy update --description string
+flag relic security quarantine list --output string
+flag relic security quarantine reject --reason string
+flag relic security quarantine release --reason string
+flag relic security report --fail-on string
+flag relic security report --output string
+flag relic security risks --kind string
+flag relic security risks --limit int32
+flag relic security risks --output string
+flag relic security risks --query string
+flag relic security risks --repository string
+flag relic security sbom export --file string
+flag relic security sbom export --format string
+flag relic security scan --fail bool
+flag relic security scan --output string
+flag relic security scan --repository string
+flag relic security scan --sbom bool
+flag relic security scan --syft string
+flag relic security scan --wait duration
+flag relic security scan --watch stringArray
+flag relic security vex export --file string
+flag relic security vex export --format string
+flag relic security vex export --unreachable bool
+flag relic security vex import --output string
+flag relic security waiver approve --days int32
+flag relic security waiver approve --note string
+flag relic security waiver list --mine bool
+flag relic security waiver list --output string
+flag relic security waiver list --page int32
+flag relic security waiver list --page-size int32
+flag relic security waiver list --status string
+flag relic security waiver reject --note string
+flag relic security waiver request --artifact-path stringSlice
+flag relic security waiver request --cve stringSlice
+flag relic security waiver request --license stringSlice
+flag relic security waiver request --output string
+flag relic security waiver request --package stringSlice
+flag relic security waiver request --policy stringSlice
+flag relic security waiver request --reason string
+flag relic security waiver request --vulnerability stringSlice
+flag relic security waiver request --watch stringSlice
+flag relic security watch --config string
+flag relic security watch --context string
+flag relic security watch --token string
+flag relic security watch --url string
+flag relic security watch create --all-builds bool
+flag relic security watch create --all-repositories bool
+flag relic security watch create --builds stringSlice
+flag relic security watch create --description string
+flag relic security watch create --disabled bool
+flag relic security watch create --policies stringSlice
+flag relic security watch create --repositories stringSlice
+flag relic security watch delete --ignore-not-found bool
+flag relic security watch delete --yes bool
+flag relic security watch get --output string
+flag relic security watch list --output string
+flag relic security watch update --all-builds bool
+flag relic security watch update --all-repositories bool
+flag relic security watch update --builds stringSlice
+flag relic security watch update --description string
+flag relic security watch update --disabled bool
+flag relic security watch update --policies stringSlice
+flag relic security watch update --repositories stringSlice
+flag relic server config --output string
+flag relic server config set --value-stdin bool
+flag relic server database backup --database-url string
+flag relic server database copy --from string
+flag relic server database copy --to string
+flag relic server migrate --settings string
+flag relic server setup --home string
+flag relic server setup --listen string
+flag relic server setup --root string
+flag relic server setup --shell string
+flag relic server setup --system bool
+flag relic server setup --yes bool
+flag relic server start --no-tls bool
+flag relic server start --settings string
+flag relic server start --worker bool
+flag relic server status --output string
+flag relic server stop --yes bool
+flag relic server uninstall --home string
+flag relic server uninstall --purge bool
+flag relic server uninstall --root string
+flag relic server uninstall --system bool
+flag relic server uninstall --yes bool
+flag relic server worker --settings string
+flag relic signing-key --config string
+flag relic signing-key --context string
+flag relic signing-key --token string
+flag relic signing-key --url string
+flag relic signing-key delete --ignore-not-found bool
+flag relic signing-key delete --yes bool
+flag relic signing-key get --output string
+flag relic signing-key list --output string
+flag relic sso --config string
+flag relic sso --context string
+flag relic sso --token string
+flag relic sso --url string
+flag relic sso create --auto-create-users bool
+flag relic sso create --client-id string
+flag relic sso create --client-secret-stdin bool
+flag relic sso create --disabled bool
+flag relic sso create --display-name string
+flag relic sso create --groups-claim string
+flag relic sso create --issuer string
+flag relic sso create --metadata-file string
+flag relic sso create --metadata-url string
+flag relic sso create --scopes stringSlice
+flag relic sso create --username-claim string
+flag relic sso delete --ignore-not-found bool
+flag relic sso delete --yes bool
+flag relic sso get --output string
+flag relic sso list --output string
+flag relic sso update --auto-create-users bool
+flag relic sso update --client-id string
+flag relic sso update --client-secret-stdin bool
+flag relic sso update --disabled bool
+flag relic sso update --display-name string
+flag relic sso update --groups-claim string
+flag relic sso update --issuer string
+flag relic sso update --metadata-file string
+flag relic sso update --metadata-url string
+flag relic sso update --scopes stringSlice
+flag relic sso update --username-claim string
+flag relic storage check --output string
+flag relic storage check --timeout duration
+flag relic storage check --wait bool
+flag relic trash delete --ignore-not-found bool
+flag relic trash delete --yes bool
+flag relic trash empty --yes bool
+flag relic trash list --deleted-by string
+flag relic trash list --output string
+flag relic trash list --page int32
+flag relic trash list --page-size int32
+flag relic trash list --query string
+flag relic trash list --repository string
+flag relic trash restore --to string
+flag relic usage --days int32
+flag relic usage --output string
+flag relic user --config string
+flag relic user --context string
+flag relic user --token string
+flag relic user --url string
+flag relic user create --admin bool
+flag relic user create --disabled bool
+flag relic user create --email string
+flag relic user create --groups stringSlice
+flag relic user create --password-stdin bool
+flag relic user create --viewer bool
+flag relic user delete --ignore-not-found bool
+flag relic user delete --yes bool
+flag relic user get --output string
+flag relic user list --output string
+flag relic user password --password-stdin bool
+flag relic user update --admin bool
+flag relic user update --disabled bool
+flag relic user update --email string
+flag relic user update --groups stringSlice
+flag relic user update --viewer bool
+flag relic webhook --config string
+flag relic webhook --context string
+flag relic webhook --token string
+flag relic webhook --url string
+flag relic webhook create --description string
+flag relic webhook create --disabled bool
+flag relic webhook create --events stringSlice
+flag relic webhook create --format string
+flag relic webhook create --secret-stdin bool
+flag relic webhook create --url string
+flag relic webhook delete --ignore-not-found bool
+flag relic webhook delete --yes bool
+flag relic webhook deliveries --limit int32
+flag relic webhook deliveries --output string
+flag relic webhook get --output string
+flag relic webhook list --output string
+flag relic webhook update --description string
+flag relic webhook update --disabled bool
+flag relic webhook update --events stringSlice
+flag relic webhook update --format string
+flag relic webhook update --secret-stdin bool
+flag relic webhook update --url string
+flag relic workload-identity --config string
+flag relic workload-identity --context string
+flag relic workload-identity --token string
+flag relic workload-identity --url string
+flag relic workload-identity create --audience string
+flag relic workload-identity create --claim stringArray
+flag relic workload-identity create --disabled bool
+flag relic workload-identity create --groups stringSlice
+flag relic workload-identity create --issuer string
+flag relic workload-identity create --jwks-file string
+flag relic workload-identity create --token-lifetime-minutes int32
+flag relic workload-identity create --user string
+flag relic workload-identity delete --ignore-not-found bool
+flag relic workload-identity delete --yes bool
+flag relic workload-identity get --output string
+flag relic workload-identity list --output string
+flag relic workload-identity rule-add --claim stringArray
+flag relic workload-identity rule-add --groups stringSlice
+flag relic workload-identity rule-add --user string
+flag relic workload-identity update --audience string
+flag relic workload-identity update --disabled bool
+flag relic workload-identity update --issuer string
+flag relic workload-identity update --jwks-file string
+flag relic workload-identity update --token-lifetime-minutes int32
+kind CleanupPolicy alias cleanup-policies
+kind CleanupPolicy alias cleanup-policy
+kind CleanupPolicy alias cleanuppolicies
+kind CleanupPolicy alias cleanuppolicy
+kind CleanupPolicy column enabled
+kind CleanupPolicy column pathPattern
+kind CleanupPolicy column repositories
+kind CleanupPolicy name field name
+kind Group alias group
+kind Group alias groups
+kind Group column admin
+kind Group column description
+kind Group name field name
+kind IdentityProvider alias identityprovider
+kind IdentityProvider alias identityproviders
+kind IdentityProvider alias idp
+kind IdentityProvider alias sso
+kind IdentityProvider column displayName
+kind IdentityProvider column enabled
+kind IdentityProvider name field name
+kind LdapGroupMapping alias groupmapping
+kind LdapGroupMapping alias groupmappings
+kind LdapGroupMapping alias ldapgroup
+kind LdapGroupMapping alias ldapgroupmapping
+kind LdapGroupMapping alias ldapgroupmappings
+kind LdapGroupMapping alias ldapgroups
+kind LdapGroupMapping column ldapServer
+kind LdapGroupMapping column strategy
+kind LdapGroupMapping name field name
+kind LdapServer alias ldap
+kind LdapServer alias ldapserver
+kind LdapServer alias ldapservers
+kind LdapServer column enabled
+kind LdapServer column url
+kind LdapServer name field name
+kind Permission alias perm
+kind Permission alias permission
+kind Permission alias permissions
+kind Permission alias perms
+kind Permission column rules
+kind Permission name field name
+kind Policy alias policies
+kind Policy alias policy
+kind Policy column description
+kind Policy column kind
+kind Policy name field name
+kind Project alias proj
+kind Project alias project
+kind Project alias projects
+kind Project column name
+kind Project column repositories
+kind Project name field key
+kind PromotionGate alias gate
+kind PromotionGate alias gates
+kind PromotionGate alias promotiongate
+kind PromotionGate alias promotiongates
+kind PromotionGate column condition
+kind PromotionGate column environment
+kind PromotionGate name field name
+kind Replication alias replication
+kind Replication alias replications
+kind Replication column direction
+kind Replication column enabled
+kind Replication column lastStatus
+kind Replication column targetUrl
+kind Replication name field repository
+kind Repository alias repo
+kind Repository alias repos
+kind Repository alias repositories
+kind Repository alias repository
+kind Repository column class
+kind Repository column format
+kind Repository column project
+kind Repository column remote.url
+kind Repository name field name
+kind User alias user
+kind User alias users
+kind User column admin
+kind User column disabled
+kind User column email
+kind User name field name
+kind Watch alias watch
+kind Watch alias watches
+kind Watch column active
+kind Watch column policies
+kind Watch name field name
+kind Webhook alias hook
+kind Webhook alias hooks
+kind Webhook alias webhook
+kind Webhook alias webhooks
+kind Webhook column enabled
+kind Webhook column format
+kind Webhook column url
+kind Webhook name field name
+kind WorkloadIdentity alias workload
+kind WorkloadIdentity alias workloadidentities
+kind WorkloadIdentity alias workloadidentity
+kind WorkloadIdentity column audience
+kind WorkloadIdentity column enabled
+kind WorkloadIdentity column issuer
+kind WorkloadIdentity name field name
+optional relic --config
+optional relic --context
+optional relic --token
+optional relic --url
+optional relic api --data
+optional relic api --header
+optional relic api --include
+optional relic api --method
+optional relic api docs --output
+optional relic api docs describe --output
+optional relic apply --filename
+optional relic apply --force
+optional relic artifact cp --dry-run
+optional relic artifact download --output
+optional relic artifact lfs clean --dry-run
+optional relic artifact lfs clean --git-dir
+optional relic artifact lfs clean --output
+optional relic artifact lfs clean --refs
+optional relic artifact lfs clean --verbose
+optional relic artifact mv --dry-run
+optional relic artifact props delete --recursive
+optional relic artifact props get --output
+optional relic artifact props set --recursive
+optional relic artifact rm --ignore-not-found
+optional relic artifact search --limit
+optional relic artifact search --output
+optional relic artifact search --repository
+optional relic artifact upload --build
+optional relic artifact upload --module
+optional relic audit list --action
+optional relic audit list --actor
+optional relic audit list --outcome
+optional relic audit list --output
+optional relic audit list --page
+optional relic audit list --page-size
+optional relic audit list --since
+optional relic audit list --target
+optional relic auth context list --output
+optional relic auth context show --output
+optional relic auth login --ca-file
+optional relic auth login --context
+optional relic auth login --expires-days
+optional relic auth login --identity
+optional relic auth login --oidc-token
+optional relic auth login --password-stdin
+optional relic auth login --user
+optional relic auth password --password-stdin
+optional relic auth status --output
+optional relic auth token create --description
+optional relic auth token create --expires-days
+optional relic auth token create --expires-in
+optional relic auth token create --group
+optional relic auth token create --output
+optional relic auth token create --project
+optional relic auth token create --refreshable
+optional relic auth token create --scope
+optional relic auth token create --user
+optional relic auth token list --include-revoked
+optional relic auth token list --output
+optional relic auth token list --user
+optional relic build --config
+optional relic build --context
+optional relic build --token
+optional relic build --url
+optional relic build add-dependencies --from-relic
+optional relic build add-dependencies --module
+optional relic build add-dependencies --scope
+optional relic build add-dependencies --type
+optional relic build add-image --module
+optional relic build collect-env --exclude
+optional relic build collect-env --include
+optional relic build discard --delete-artifacts
+optional relic build discard --keep
+optional relic build discard --max-days
+optional relic build discard --max-runs
+optional relic build discard --project
+optional relic build get --output
+optional relic build get --project
+optional relic build list --output
+optional relic build list --project
+optional relic build promote --comment
+optional relic build promote --copy
+optional relic build promote --dependencies
+optional relic build promote --dry-run
+optional relic build promote --output
+optional relic build promote --project
+optional relic build promote --props
+optional relic build promote --source-repository
+optional relic build promote --status
+optional relic build publish --dry-run
+optional relic build publish --keep
+optional relic build publish --output
+optional relic build publish --project
+optional relic build scan --fail
+optional relic build scan --output
+optional relic build scan --project
+optional relic build scan --wait
+optional relic cleanup --config
+optional relic cleanup --context
+optional relic cleanup --token
+optional relic cleanup --url
+optional relic cleanup create --disabled
+optional relic cleanup create --keep-latest
+optional relic cleanup create --not-downloaded-days
+optional relic cleanup create --older-than-days
+optional relic cleanup create --path
+optional relic cleanup delete --ignore-not-found
+optional relic cleanup delete --yes
+optional relic cleanup get --output
+optional relic cleanup list --output
+optional relic cleanup preview --output
+optional relic cleanup update --disabled
+optional relic cleanup update --keep-latest
+optional relic cleanup update --not-downloaded-days
+optional relic cleanup update --older-than-days
+optional relic cleanup update --path
+optional relic cleanup update --repositories
+optional relic delete --filename
+optional relic delete --ignore-not-found
+optional relic diff --exit-code
+optional relic diff --filename
+optional relic evidence create --output
+optional relic evidence create --provider
+optional relic evidence get --output
+optional relic evidence keygen --alias
+optional relic evidence keygen --file
+optional relic evidence keygen --force
+optional relic evidence keygen --type
+optional relic evidence verify --public-key
+optional relic get --output
+optional relic group --config
+optional relic group --context
+optional relic group --token
+optional relic group --url
+optional relic group create --admin
+optional relic group create --default-for-new-users
+optional relic group create --description
+optional relic group create --members
+optional relic group create --viewer
+optional relic group delete --ignore-not-found
+optional relic group delete --yes
+optional relic group get --output
+optional relic group list --output
+optional relic group update --admin
+optional relic group update --default-for-new-users
+optional relic group update --description
+optional relic group update --members
+optional relic group update --viewer
+optional relic hold list --output
+optional relic image --config
+optional relic image --context
+optional relic image --token
+optional relic image --url
+optional relic image promote --all-tags
+optional relic image promote --copy
+optional relic import artifactory --ca-file
+optional relic import artifactory --dry-run
+optional relic import artifactory --output
+optional relic import artifactory --password-stdin
+optional relic import artifactory --repository
+optional relic import artifactory --token-stdin
+optional relic import artifactory --update
+optional relic import artifactory --user
+optional relic import artifactory --verbose
+optional relic import artifactory --workers
+optional relic ldap --config
+optional relic ldap --context
+optional relic ldap --token
+optional relic ldap --url
+optional relic ldap create --auto-create-users
+optional relic ldap create --disabled
+optional relic ldap create --email-attribute
+optional relic ldap create --manager-dn
+optional relic ldap create --manager-password-stdin
+optional relic ldap create --search-base
+optional relic ldap create --search-filter
+optional relic ldap create --search-subtree
+optional relic ldap create --start-tls
+optional relic ldap create --user-dn-pattern
+optional relic ldap delete --ignore-not-found
+optional relic ldap delete --yes
+optional relic ldap get --output
+optional relic ldap group-mapping --config
+optional relic ldap group-mapping --context
+optional relic ldap group-mapping --token
+optional relic ldap group-mapping --url
+optional relic ldap group-mapping create --base-dn
+optional relic ldap group-mapping create --description-attribute
+optional relic ldap group-mapping create --filter
+optional relic ldap group-mapping create --member-attribute
+optional relic ldap group-mapping create --name-attribute
+optional relic ldap group-mapping create --strategy
+optional relic ldap group-mapping create --subtree
+optional relic ldap group-mapping delete --ignore-not-found
+optional relic ldap group-mapping delete --yes
+optional relic ldap group-mapping get --output
+optional relic ldap group-mapping list --output
+optional relic ldap group-mapping update --base-dn
+optional relic ldap group-mapping update --description-attribute
+optional relic ldap group-mapping update --filter
+optional relic ldap group-mapping update --ldap-server
+optional relic ldap group-mapping update --member-attribute
+optional relic ldap group-mapping update --name-attribute
+optional relic ldap group-mapping update --strategy
+optional relic ldap group-mapping update --subtree
+optional relic ldap list --output
+optional relic ldap test --output
+optional relic ldap test --password-stdin
+optional relic ldap update --auto-create-users
+optional relic ldap update --disabled
+optional relic ldap update --email-attribute
+optional relic ldap update --manager-dn
+optional relic ldap update --manager-password-stdin
+optional relic ldap update --search-base
+optional relic ldap update --search-filter
+optional relic ldap update --search-subtree
+optional relic ldap update --start-tls
+optional relic ldap update --url
+optional relic ldap update --user-dn-pattern
+optional relic package --config
+optional relic package --context
+optional relic package --token
+optional relic package --url
+optional relic package check --output
+optional relic package check --repository
+optional relic package huggingface --config
+optional relic package huggingface --context
+optional relic package huggingface --token
+optional relic package huggingface --url
+optional relic package huggingface download --dataset
+optional relic package huggingface download --revision
+optional relic package huggingface upload --build
+optional relic package huggingface upload --dataset
+optional relic package huggingface upload --module
+optional relic package huggingface upload --revision
+optional relic package publish --config
+optional relic package publish --context
+optional relic package publish --token
+optional relic package publish --url
+optional relic package publish go --build
+optional relic package publish go --dir
+optional relic package publish go --module
+optional relic package publish terraform --build
+optional relic package publish terraform --dir
+optional relic package publish terraform --module
+optional relic package publish terraform --name
+optional relic package setup --agent
+optional relic package setup --alpine-repositories
+optional relic package setup --branch
+optional relic package setup --components
+optional relic package setup --distribution
+optional relic package setup --expires-days
+optional relic package setup --folder
+optional relic package setup --force
+optional relic package setup --home
+optional relic package setup --private
+optional relic package setup --project
+optional relic package setup --root
+optional relic package setup --show-token
+optional relic package setup --write
+optional relic permission --config
+optional relic permission --context
+optional relic permission --token
+optional relic permission --url
+optional relic permission create --actions
+optional relic permission create --exclude
+optional relic permission create --groups
+optional relic permission create --include
+optional relic permission create --repositories
+optional relic permission create --resource
+optional relic permission create --sets
+optional relic permission create --users
+optional relic permission delete --ignore-not-found
+optional relic permission delete --yes
+optional relic permission get --output
+optional relic permission grant --actions
+optional relic permission grant --groups
+optional relic permission grant --resource
+optional relic permission grant --users
+optional relic permission list --output
+optional relic permission revoke --actions
+optional relic permission revoke --groups
+optional relic permission revoke --resource
+optional relic permission revoke --users
+optional relic permission update --exclude
+optional relic permission update --include
+optional relic permission update --repositories
+optional relic permission update --resource
+optional relic permission update --sets
+optional relic project --config
+optional relic project --context
+optional relic project --token
+optional relic project --url
+optional relic project create --description
+optional relic project create --max-storage
+optional relic project create --name
+optional relic project delete --ignore-not-found
+optional relic project delete --yes
+optional relic project get --output
+optional relic project list --output
+optional relic project member-add --group
+optional relic project member-add --role
+optional relic project member-remove --group
+optional relic project update --description
+optional relic project update --max-storage
+optional relic project update --name
+optional relic registry --config
+optional relic registry --context
+optional relic registry --token
+optional relic registry --url
+optional relic registry list --output
+optional relic release --config
+optional relic release --context
+optional relic release --token
+optional relic release --url
+optional relic release create --build
+optional relic release create --dependencies
+optional relic release create --draft
+optional relic release create --file
+optional relic release create --filename
+optional relic release create --output
+optional relic release create --project
+optional relic release create --release
+optional relic release delete --project
+optional relic release export --file
+optional relic release export --project
+optional relic release finalize --project
+optional relic release gate --config
+optional relic release gate --context
+optional relic release gate --token
+optional relic release gate --url
+optional relic release gate create --description
+optional relic release gate delete --ignore-not-found
+optional relic release gate delete --yes
+optional relic release gate get --output
+optional relic release gate list --output
+optional relic release gate update --condition
+optional relic release gate update --description
+optional relic release gate update --environment
+optional relic release get --output
+optional relic release get --project
+optional relic release list --output
+optional relic release list --project
+optional relic release promote --exclude
+optional relic release promote --include
+optional relic release promote --move
+optional relic release promote --output
+optional relic release promote --project
+optional relic release tag --project
+optional relic release update --build
+optional relic release update --dependencies
+optional relic release update --file
+optional relic release update --filename
+optional relic release update --output
+optional relic release update --project
+optional relic release update --release
+optional relic replication --config
+optional relic replication --context
+optional relic replication --token
+optional relic replication --url
+optional relic replication create --direction
+optional relic replication create --disabled
+optional relic replication create --on-change
+optional relic replication create --password-stdin
+optional relic replication create --path-prefix
+optional relic replication create --sync-deletes
+optional relic replication create --sync-properties
+optional relic replication create --timeout-seconds
+optional relic replication create --username
+optional relic replication delete --ignore-not-found
+optional relic replication delete --yes
+optional relic replication get --output
+optional relic replication list --output
+optional relic replication update --direction
+optional relic replication update --disabled
+optional relic replication update --on-change
+optional relic replication update --password-stdin
+optional relic replication update --path-prefix
+optional relic replication update --schedule
+optional relic replication update --sync-deletes
+optional relic replication update --sync-properties
+optional relic replication update --target-url
+optional relic replication update --timeout-seconds
+optional relic replication update --username
+optional relic repository --config
+optional relic repository --context
+optional relic repository --token
+optional relic repository --url
+optional relic repository create --architectures
+optional relic repository create --cache-period
+optional relic repository create --cooldown-days
+optional relic repository create --deploy-to
+optional relic repository create --description
+optional relic repository create --disable-cache
+optional relic repository create --environments
+optional relic repository create --format
+optional relic repository create --immutable
+optional relic repository create --index-url
+optional relic repository create --local
+optional relic repository create --local-only
+optional relic repository create --max-storage
+optional relic repository create --max-upload-size
+optional relic repository create --members
+optional relic repository create --metadata-depth
+optional relic repository create --missed-retrieval-cache-period
+optional relic repository create --notes
+optional relic repository create --offline
+optional relic repository create --password-stdin
+optional relic repository create --print
+optional relic repository create --project
+optional relic repository create --quarantine
+optional relic repository create --remote
+optional relic repository create --secondary-signing-key
+optional relic repository create --signing-key
+optional relic repository create --timeout
+optional relic repository create --url
+optional relic repository create --username
+optional relic repository create --virtual
+optional relic repository delete --ignore-not-found
+optional relic repository delete --yes
+optional relic repository get --output
+optional relic repository list --class
+optional relic repository list --format
+optional relic repository list --output
+optional relic repository update --architectures
+optional relic repository update --cache-period
+optional relic repository update --cooldown-days
+optional relic repository update --deploy-to
+optional relic repository update --description
+optional relic repository update --disable-cache
+optional relic repository update --environments
+optional relic repository update --immutable
+optional relic repository update --index-url
+optional relic repository update --local-only
+optional relic repository update --max-storage
+optional relic repository update --max-upload-size
+optional relic repository update --members
+optional relic repository update --metadata-depth
+optional relic repository update --missed-retrieval-cache-period
+optional relic repository update --notes
+optional relic repository update --offline
+optional relic repository update --password-stdin
+optional relic repository update --project
+optional relic repository update --quarantine
+optional relic repository update --secondary-signing-key
+optional relic repository update --signing-key
+optional relic repository update --timeout
+optional relic repository update --url
+optional relic repository update --username
+optional relic security --config
+optional relic security --context
+optional relic security --token
+optional relic security --url
+optional relic security audit --curation
+optional relic security audit --fail
+optional relic security audit --output
+optional relic security audit --repository
+optional relic security audit --syft
+optional relic security audit --wait
+optional relic security audit --watch
+optional relic security database status --output
+optional relic security decisions --kind
+optional relic security decisions --limit
+optional relic security decisions --output
+optional relic security end-of-life status --output
+optional relic security ignore-rule create --artifact-path
+optional relic security ignore-rule create --build
+optional relic security ignore-rule create --cve
+optional relic security ignore-rule create --expires-days
+optional relic security ignore-rule create --license
+optional relic security ignore-rule create --notes
+optional relic security ignore-rule create --output
+optional relic security ignore-rule create --package
+optional relic security ignore-rule create --policy
+optional relic security ignore-rule create --vulnerability
+optional relic security ignore-rule create --watch
+optional relic security ignore-rule delete --ignore-not-found
+optional relic security ignore-rule delete --yes
+optional relic security ignore-rule list --output
+optional relic security policy --config
+optional relic security policy --context
+optional relic security policy --token
+optional relic security policy --url
+optional relic security policy create --allow-unknown
+optional relic security policy create --allowed-licenses
+optional relic security policy create --banned-licenses
+optional relic security policy create --block-download
+optional relic security policy create --block-unscanned
+optional relic security policy create --condition
+optional relic security policy create --cvss-from
+optional relic security policy create --cvss-to
+optional relic security policy create --description
+optional relic security policy create --end-of-life
+optional relic security policy create --fail-build
+optional relic security policy create --fix-version-only
+optional relic security policy create --ignore-unreachable
+optional relic security policy create --live-secrets
+optional relic security policy create --malicious
+optional relic security policy create --min-severity
+optional relic security policy create --misconfigurations
+optional relic security policy create --priority
+optional relic security policy create --rule
+optional relic security policy create --secrets
+optional relic security policy create --unmaintained
+optional relic security policy delete --ignore-not-found
+optional relic security policy delete --yes
+optional relic security policy get --output
+optional relic security policy list --output
+optional relic security policy preview --filename
+optional relic security policy preview --limit
+optional relic security policy preview --output
+optional relic security policy preview --repository
+optional relic security policy rule-add --allow-unknown
+optional relic security policy rule-add --allowed-licenses
+optional relic security policy rule-add --banned-licenses
+optional relic security policy rule-add --block-download
+optional relic security policy rule-add --block-unscanned
+optional relic security policy rule-add --condition
+optional relic security policy rule-add --cvss-from
+optional relic security policy rule-add --cvss-to
+optional relic security policy rule-add --end-of-life
+optional relic security policy rule-add --fail-build
+optional relic security policy rule-add --fix-version-only
+optional relic security policy rule-add --ignore-unreachable
+optional relic security policy rule-add --live-secrets
+optional relic security policy rule-add --malicious
+optional relic security policy rule-add --min-severity
+optional relic security policy rule-add --misconfigurations
+optional relic security policy rule-add --priority
+optional relic security policy rule-add --secrets
+optional relic security policy rule-add --unmaintained
+optional relic security policy rule-update --allow-unknown
+optional relic security policy rule-update --allowed-licenses
+optional relic security policy rule-update --banned-licenses
+optional relic security policy rule-update --block-download
+optional relic security policy rule-update --block-unscanned
+optional relic security policy rule-update --condition
+optional relic security policy rule-update --cvss-from
+optional relic security policy rule-update --cvss-to
+optional relic security policy rule-update --end-of-life
+optional relic security policy rule-update --fail-build
+optional relic security policy rule-update --fix-version-only
+optional relic security policy rule-update --ignore-unreachable
+optional relic security policy rule-update --live-secrets
+optional relic security policy rule-update --malicious
+optional relic security policy rule-update --min-severity
+optional relic security policy rule-update --misconfigurations
+optional relic security policy rule-update --priority
+optional relic security policy rule-update --secrets
+optional relic security policy rule-update --unmaintained
+optional relic security policy update --description
+optional relic security quarantine list --output
+optional relic security quarantine reject --reason
+optional relic security quarantine release --reason
+optional relic security report --fail-on
+optional relic security report --output
+optional relic security risks --kind
+optional relic security risks --limit
+optional relic security risks --output
+optional relic security risks --query
+optional relic security risks --repository
+optional relic security sbom export --file
+optional relic security sbom export --format
+optional relic security scan --fail
+optional relic security scan --output
+optional relic security scan --repository
+optional relic security scan --sbom
+optional relic security scan --syft
+optional relic security scan --wait
+optional relic security scan --watch
+optional relic security vex export --file
+optional relic security vex export --format
+optional relic security vex export --unreachable
+optional relic security vex import --output
+optional relic security waiver approve --days
+optional relic security waiver approve --note
+optional relic security waiver list --mine
+optional relic security waiver list --output
+optional relic security waiver list --page
+optional relic security waiver list --page-size
+optional relic security waiver list --status
+optional relic security waiver reject --note
+optional relic security waiver request --artifact-path
+optional relic security waiver request --cve
+optional relic security waiver request --license
+optional relic security waiver request --output
+optional relic security waiver request --package
+optional relic security waiver request --policy
+optional relic security waiver request --vulnerability
+optional relic security waiver request --watch
+optional relic security watch --config
+optional relic security watch --context
+optional relic security watch --token
+optional relic security watch --url
+optional relic security watch create --all-builds
+optional relic security watch create --all-repositories
+optional relic security watch create --builds
+optional relic security watch create --description
+optional relic security watch create --disabled
+optional relic security watch create --repositories
+optional relic security watch delete --ignore-not-found
+optional relic security watch delete --yes
+optional relic security watch get --output
+optional relic security watch list --output
+optional relic security watch update --all-builds
+optional relic security watch update --all-repositories
+optional relic security watch update --builds
+optional relic security watch update --description
+optional relic security watch update --disabled
+optional relic security watch update --policies
+optional relic security watch update --repositories
+optional relic server config --output
+optional relic server config set --value-stdin
+optional relic server database backup --database-url
+optional relic server migrate --settings
+optional relic server setup --home
+optional relic server setup --listen
+optional relic server setup --root
+optional relic server setup --shell
+optional relic server setup --system
+optional relic server setup --yes
+optional relic server start --no-tls
+optional relic server start --settings
+optional relic server start --worker
+optional relic server status --output
+optional relic server stop --yes
+optional relic server uninstall --home
+optional relic server uninstall --purge
+optional relic server uninstall --root
+optional relic server uninstall --system
+optional relic server uninstall --yes
+optional relic server worker --settings
+optional relic signing-key --config
+optional relic signing-key --context
+optional relic signing-key --token
+optional relic signing-key --url
+optional relic signing-key delete --ignore-not-found
+optional relic signing-key delete --yes
+optional relic signing-key get --output
+optional relic signing-key list --output
+optional relic sso --config
+optional relic sso --context
+optional relic sso --token
+optional relic sso --url
+optional relic sso create --auto-create-users
+optional relic sso create --client-id
+optional relic sso create --client-secret-stdin
+optional relic sso create --disabled
+optional relic sso create --display-name
+optional relic sso create --groups-claim
+optional relic sso create --issuer
+optional relic sso create --metadata-file
+optional relic sso create --metadata-url
+optional relic sso create --scopes
+optional relic sso create --username-claim
+optional relic sso delete --ignore-not-found
+optional relic sso delete --yes
+optional relic sso get --output
+optional relic sso list --output
+optional relic sso update --auto-create-users
+optional relic sso update --client-id
+optional relic sso update --client-secret-stdin
+optional relic sso update --disabled
+optional relic sso update --display-name
+optional relic sso update --groups-claim
+optional relic sso update --issuer
+optional relic sso update --metadata-file
+optional relic sso update --metadata-url
+optional relic sso update --scopes
+optional relic sso update --username-claim
+optional relic storage check --output
+optional relic storage check --timeout
+optional relic storage check --wait
+optional relic trash delete --ignore-not-found
+optional relic trash delete --yes
+optional relic trash empty --yes
+optional relic trash list --deleted-by
+optional relic trash list --output
+optional relic trash list --page
+optional relic trash list --page-size
+optional relic trash list --query
+optional relic trash list --repository
+optional relic trash restore --to
+optional relic usage --days
+optional relic usage --output
+optional relic user --config
+optional relic user --context
+optional relic user --token
+optional relic user --url
+optional relic user create --admin
+optional relic user create --disabled
+optional relic user create --email
+optional relic user create --groups
+optional relic user create --password-stdin
+optional relic user create --viewer
+optional relic user delete --ignore-not-found
+optional relic user delete --yes
+optional relic user get --output
+optional relic user list --output
+optional relic user password --password-stdin
+optional relic user update --admin
+optional relic user update --disabled
+optional relic user update --email
+optional relic user update --groups
+optional relic user update --viewer
+optional relic webhook --config
+optional relic webhook --context
+optional relic webhook --token
+optional relic webhook --url
+optional relic webhook create --description
+optional relic webhook create --disabled
+optional relic webhook create --format
+optional relic webhook create --secret-stdin
+optional relic webhook delete --ignore-not-found
+optional relic webhook delete --yes
+optional relic webhook deliveries --limit
+optional relic webhook deliveries --output
+optional relic webhook get --output
+optional relic webhook list --output
+optional relic webhook update --description
+optional relic webhook update --disabled
+optional relic webhook update --events
+optional relic webhook update --format
+optional relic webhook update --secret-stdin
+optional relic webhook update --url
+optional relic workload-identity --config
+optional relic workload-identity --context
+optional relic workload-identity --token
+optional relic workload-identity --url
+optional relic workload-identity create --disabled
+optional relic workload-identity create --groups
+optional relic workload-identity create --jwks-file
+optional relic workload-identity create --token-lifetime-minutes
+optional relic workload-identity delete --ignore-not-found
+optional relic workload-identity delete --yes
+optional relic workload-identity get --output
+optional relic workload-identity list --output
+optional relic workload-identity rule-add --groups
+optional relic workload-identity update --audience
+optional relic workload-identity update --disabled
+optional relic workload-identity update --issuer
+optional relic workload-identity update --jwks-file
+optional relic workload-identity update --token-lifetime-minutes
+shorthand relic api --data -d
+shorthand relic api --header -H
+shorthand relic api --include -i
+shorthand relic api --method -X
+shorthand relic api docs --output -o
+shorthand relic api docs describe --output -o
+shorthand relic apply --filename -f
+shorthand relic artifact download --output -o
+shorthand relic artifact lfs clean --output -o
+shorthand relic artifact lfs clean --verbose -v
+shorthand relic artifact props delete --recursive -r
+shorthand relic artifact props get --output -o
+shorthand relic artifact props set --recursive -r
+shorthand relic artifact search --output -o
+shorthand relic audit list --output -o
+shorthand relic auth context list --output -o
+shorthand relic auth context show --output -o
+shorthand relic auth login --user -u
+shorthand relic auth status --output -o
+shorthand relic auth token create --output -o
+shorthand relic auth token list --output -o
+shorthand relic build get --output -o
+shorthand relic build list --output -o
+shorthand relic build promote --output -o
+shorthand relic build publish --output -o
+shorthand relic build scan --output -o
+shorthand relic cleanup delete --yes -y
+shorthand relic cleanup get --output -o
+shorthand relic cleanup list --output -o
+shorthand relic cleanup preview --output -o
+shorthand relic delete --filename -f
+shorthand relic diff --filename -f
+shorthand relic evidence create --output -o
+shorthand relic evidence get --output -o
+shorthand relic get --output -o
+shorthand relic group delete --yes -y
+shorthand relic group get --output -o
+shorthand relic group list --output -o
+shorthand relic hold list --output -o
+shorthand relic import artifactory --output -o
+shorthand relic import artifactory --verbose -v
+shorthand relic ldap delete --yes -y
+shorthand relic ldap get --output -o
+shorthand relic ldap group-mapping delete --yes -y
+shorthand relic ldap group-mapping get --output -o
+shorthand relic ldap group-mapping list --output -o
+shorthand relic ldap list --output -o
+shorthand relic ldap test --output -o
+shorthand relic package check --output -o
+shorthand relic permission delete --yes -y
+shorthand relic permission get --output -o
+shorthand relic permission list --output -o
+shorthand relic project delete --yes -y
+shorthand relic project get --output -o
+shorthand relic project list --output -o
+shorthand relic registry list --output -o
+shorthand relic release create --filename -f
+shorthand relic release create --output -o
+shorthand relic release export --file -o
+shorthand relic release gate delete --yes -y
+shorthand relic release gate get --output -o
+shorthand relic release gate list --output -o
+shorthand relic release get --output -o
+shorthand relic release list --output -o
+shorthand relic release promote --output -o
+shorthand relic release update --filename -f
+shorthand relic release update --output -o
+shorthand relic replication delete --yes -y
+shorthand relic replication get --output -o
+shorthand relic replication list --output -o
+shorthand relic repository delete --yes -y
+shorthand relic repository get --output -o
+shorthand relic repository list --output -o
+shorthand relic security audit --output -o
+shorthand relic security database status --output -o
+shorthand relic security decisions --output -o
+shorthand relic security end-of-life status --output -o
+shorthand relic security ignore-rule create --output -o
+shorthand relic security ignore-rule delete --yes -y
+shorthand relic security ignore-rule list --output -o
+shorthand relic security policy delete --yes -y
+shorthand relic security policy get --output -o
+shorthand relic security policy list --output -o
+shorthand relic security policy preview --filename -f
+shorthand relic security policy preview --output -o
+shorthand relic security quarantine list --output -o
+shorthand relic security report --output -o
+shorthand relic security risks --output -o
+shorthand relic security scan --output -o
+shorthand relic security vex import --output -o
+shorthand relic security waiver list --output -o
+shorthand relic security waiver request --output -o
+shorthand relic security watch delete --yes -y
+shorthand relic security watch get --output -o
+shorthand relic security watch list --output -o
+shorthand relic server config --output -o
+shorthand relic server setup --yes -y
+shorthand relic server status --output -o
+shorthand relic server stop --yes -y
+shorthand relic server uninstall --yes -y
+shorthand relic signing-key delete --yes -y
+shorthand relic signing-key get --output -o
+shorthand relic signing-key list --output -o
+shorthand relic sso delete --yes -y
+shorthand relic sso get --output -o
+shorthand relic sso list --output -o
+shorthand relic storage check --output -o
+shorthand relic trash delete --yes -y
+shorthand relic trash empty --yes -y
+shorthand relic trash list --output -o
+shorthand relic usage --output -o
+shorthand relic user delete --yes -y
+shorthand relic user get --output -o
+shorthand relic user list --output -o
+shorthand relic webhook delete --yes -y
+shorthand relic webhook deliveries --output -o
+shorthand relic webhook get --output -o
+shorthand relic webhook list --output -o
+shorthand relic workload-identity delete --yes -y
+shorthand relic workload-identity get --output -o
+shorthand relic workload-identity list --output -o

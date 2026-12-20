@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
@@ -64,7 +65,7 @@ func repositoryCreateCmd(g *globals) *cobra.Command {
 			"  <name>         a virtual one, which joins both behind one address\n" +
 			"With --local, --remote or --virtual it creates only that one, named <name>. The format is <name> when " +
 			"that is a format.\n" +
-			"relic apply creates repositories from YAML files, with every setting; --print writes such a file.",
+			"--print writes the YAML that relic apply creates them from.",
 		Example: "  relic repository create npm\n" +
 			"  relic repository create team-python --format pypi\n" +
 			"  relic repository create libs --format maven --local --max-storage 50GiB\n" +
@@ -141,8 +142,7 @@ func repositoryUpdateCmd(g *globals) *cobra.Command {
 		Use:   "update <name>",
 		Short: "Change settings of a repository",
 		Long: "Changes the settings you name and keeps the others. --members and --local-only replace the whole list; " +
-			"an empty value clears a setting. A repository's name, class and format cannot change.\n" +
-			"relic apply changes every setting from a YAML file.",
+			"an empty value clears a setting. A repository's name, class and format cannot change.",
 		Example: "  relic repository update npm-local --max-storage 100GiB --immutable\n" +
 			"  relic repository update npm-remote --cooldown-days 7 --quarantine\n" +
 			"  relic repository update npm --members npm-local,npm-remote --deploy-to npm-local",
@@ -621,6 +621,22 @@ func repositoryDetails(r *relicv1.Repository) terminal.Table {
 	table.flag("immutable", r.GetImmutable())
 	table.size("max upload size", r.GetMaxUploadSize())
 	table.size("max storage", r.GetMaxStorage())
+	table.list("environments", r.GetEnvironments())
+	table.text("signing key", r.GetSigningKey())
+	table.text("secondary signing key", r.GetSecondarySigningKey())
+	table.number("metadata depth", int64(r.GetMetadataDepth()))
+	table.list("architectures", r.GetArchitectures())
+	table.text("index url", r.GetRemote().GetIndexUrl())
+	table.flag("disable cache", r.GetRemote().GetDisableCache())
+	table.duration("cache period", time.Duration(r.GetRemote().GetCachePeriodSeconds())*time.Second)
+	table.duration("timeout", time.Duration(r.GetRemote().GetTimeoutMilliseconds())*time.Millisecond)
+
+	if remote := r.GetRemote(); remote != nil && remote.MissedRetrievalCachePeriodSeconds != nil {
+		missed := time.Duration(remote.GetMissedRetrievalCachePeriodSeconds()) * time.Second
+		table.text("missed retrieval cache period", missed.String())
+	}
+
+	table.text("notes", r.GetNotes())
 
 	if r.GetClass() != classVirtual {
 		table.text("used", units.BytesSize(float64(r.GetUsedBytes())))
@@ -629,7 +645,7 @@ func repositoryDetails(r *relicv1.Repository) terminal.Table {
 	return table.Table
 }
 
-// repositorySettings are the settings create and update take as flags; relic apply takes them all.
+// repositorySettings are the settings create and update take as flags.
 type repositorySettings struct {
 	description, project       string
 	maxUploadSize, maxStorage  string
@@ -640,6 +656,16 @@ type repositorySettings struct {
 	cooldownDays               int32
 	members, localOnlyPatterns []string
 	deployTo                   string
+	notes                      string
+	environments               []string
+	signingKey                 string
+	secondarySigningKey        string
+	metadataDepth              int32
+	architectures              []string
+	indexURL                   string
+	disableCache               bool
+	cachePeriod, timeout       time.Duration
+	missedRetrievalCachePeriod time.Duration
 }
 
 func (s *repositorySettings) register(cmd *cobra.Command) {
@@ -667,6 +693,32 @@ func (s *repositorySettings) register(cmd *cobra.Command) {
 		"local-only",
 		nil,
 		"virtual: names only local members may answer, such as @acme/*",
+	)
+	f.StringVar(&s.notes, "notes", "", "notes for administrators")
+	f.StringSliceVar(&s.environments, "environments", nil, "the environments releases are promoted to through it")
+	f.StringVar(&s.signingKey, "signing-key", "", "the key that signs its package lists (Debian, RPM, Alpine)")
+	f.StringVar(
+		&s.secondarySigningKey,
+		"secondary-signing-key",
+		"",
+		"a second key, for clients that must trust a new key before you change it",
+	)
+	f.Int32Var(&s.metadataDepth, "metadata-depth", 0, "local: how many folders down the package lists are (RPM)")
+	f.StringSliceVar(&s.architectures, "architectures", nil, "virtual: the architectures it lists (Debian)")
+	f.StringVar(&s.indexURL, "index-url", "", "remote: the registry's package index when it is not --url")
+	f.BoolVar(&s.disableCache, "disable-cache", false, "remote: pass files on without keeping them")
+	f.DurationVar(
+		&s.cachePeriod,
+		"cache-period",
+		0,
+		"remote: how long package lists are kept, such as 2h; 0 for the default",
+	)
+	f.DurationVar(&s.timeout, "timeout", 0, "remote: how long one request may take, such as 30s; 0 for the default")
+	f.DurationVar(
+		&s.missedRetrievalCachePeriod,
+		"missed-retrieval-cache-period",
+		0,
+		"remote: how long a file the registry does not have is not asked for again, such as 30m; 0 to always ask",
 	)
 }
 
@@ -760,6 +812,49 @@ func (s *repositorySettings) byFlag(cmd *cobra.Command) map[string]repositorySet
 		}),
 		"local-only": virtual(func(v *relicv1.VirtualRepositorySettings) {
 			v.LocalOnlyPatterns = s.localOnlyPatterns
+		}),
+		"notes": every(func(r *relicv1.Repository) {
+			r.Notes = s.notes
+		}),
+		"environments": every(func(r *relicv1.Repository) {
+			r.Environments = s.environments
+		}),
+		"signing-key": every(func(r *relicv1.Repository) {
+			r.SigningKey = s.signingKey
+		}),
+		"secondary-signing-key": every(func(r *relicv1.Repository) {
+			r.SecondarySigningKey = s.secondarySigningKey
+		}),
+		"metadata-depth": local(func(r *relicv1.Repository) error {
+			r.MetadataDepth = s.metadataDepth
+			return nil
+		}),
+		"architectures": {
+			class: classVirtual,
+			set: func(r *relicv1.Repository) error {
+				r.Architectures = s.architectures
+				return nil
+			},
+		},
+		"index-url": remote(func(r *relicv1.RemoteRepositorySettings) error {
+			r.IndexUrl = s.indexURL
+			return nil
+		}),
+		"disable-cache": remote(func(r *relicv1.RemoteRepositorySettings) error {
+			r.DisableCache = s.disableCache
+			return nil
+		}),
+		"cache-period": remote(func(r *relicv1.RemoteRepositorySettings) error {
+			r.CachePeriodSeconds = int64(s.cachePeriod.Seconds())
+			return nil
+		}),
+		"timeout": remote(func(r *relicv1.RemoteRepositorySettings) error {
+			r.TimeoutMilliseconds = s.timeout.Milliseconds()
+			return nil
+		}),
+		"missed-retrieval-cache-period": remote(func(r *relicv1.RemoteRepositorySettings) error {
+			r.MissedRetrievalCachePeriodSeconds = new(int64(s.missedRetrievalCachePeriod.Seconds()))
+			return nil
 		}),
 	}
 }
