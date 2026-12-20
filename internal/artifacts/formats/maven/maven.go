@@ -654,8 +654,9 @@ func isMutable(p string) bool {
 		return !versioned && snapshotName.MatchString(name)
 	}
 
+	prefix := "-" + version[1]
 	for i := range name {
-		rest, ok := strings.CutPrefix(name[i:], "-"+version[1])
+		rest, ok := strings.CutPrefix(name[i:], prefix)
 		if ok && snapshotTimestamp.MatchString(rest) {
 			return false
 		}

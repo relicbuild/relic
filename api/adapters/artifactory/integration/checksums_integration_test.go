@@ -489,3 +489,106 @@ func TestFolderNamedLikeAChecksumFileIsListed(t *testing.T) {
 		}
 	}
 }
+
+func TestChecksumOfAMemberWhoseUpstreamIsBusyForItOnly(t *testing.T) {
+	t.Parallel()
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".sha1") {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+
+		_, _ = io.WriteString(w, "from the upstream")
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := server(t)
+
+	createChecksumRepository(t, srv, "own", `{"rclass":"local","packageType":"generic"}`)
+	createChecksumRepository(t, srv, "upstream", fmt.Sprintf(
+		`{"rclass":"remote","packageType":"generic","url":%q}`, upstream.URL,
+	))
+	createChecksumRepository(
+		t,
+		srv,
+		"files",
+		`{"rclass":"virtual","packageType":"generic","repositories":["upstream","own"]}`,
+	)
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/own/a.bin",
+		body:   "a local file",
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("upload = %d %s", resp.StatusCode, body)
+	}
+
+	status, sum := adminContent(t, srv, "files/a.bin.sha1")
+	if status != http.StatusOK || sum != sha1Hex("from the upstream") {
+		t.Errorf("the checksum = %d %s, want that of the upstream's file", status, sum)
+	}
+
+	if _, file := adminContent(t, srv, "files/a.bin"); file != "from the upstream" {
+		t.Errorf("the file = %q, want the upstream's", file)
+	}
+}
+
+func TestLocalOnlyChecksumFileNeverReachesRemotes(t *testing.T) {
+	t.Parallel()
+
+	var asked atomic.Int32
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, ".sha1") {
+			asked.Add(1)
+		}
+
+		_, _ = io.WriteString(w, "from the upstream")
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := server(t)
+
+	createChecksumRepository(t, srv, "own", `{"rclass":"local","packageType":"generic"}`)
+	createChecksumRepository(t, srv, "upstream", fmt.Sprintf(
+		`{"rclass":"remote","packageType":"generic","url":%q}`, upstream.URL,
+	))
+
+	if resp, body := do(t, srv, call{
+		method: "POST",
+		path:   "/api/v1/repositories",
+		body: `{"name":"files","class":"REPOSITORY_CLASS_VIRTUAL","virtual":` +
+			`{"members":["upstream","own"],"localOnlyPatterns":["acme/*.sha1"]}}`,
+		headers: map[string]string{
+			"Content-Type": "application/json",
+		},
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("create files = %d %s", resp.StatusCode, body)
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/own/acme/a.bin",
+		body:   "a local file",
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("upload = %d %s", resp.StatusCode, body)
+	}
+
+	status, sum := adminContent(t, srv, "files/acme/a.bin.sha1")
+	if status != http.StatusOK || sum != sha1Hex("from the upstream") {
+		t.Errorf("the checksum = %d %s, want that of the upstream's file, which is served", status, sum)
+	}
+
+	if n := asked.Load(); n != 0 {
+		t.Errorf("the upstream got %d requests for a local-only checksum file", n)
+	}
+
+	if status, body := adminContent(t, srv, "files/open/a.bin.sha1"); status != http.StatusOK {
+		t.Errorf("another checksum file = %d %s, want 200", status, body)
+	}
+
+	if n := asked.Load(); n != 1 {
+		t.Errorf("the upstream got %d requests for the other checksum file, want 1", n)
+	}
+}

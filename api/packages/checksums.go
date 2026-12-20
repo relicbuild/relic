@@ -65,6 +65,12 @@ func (h *Handler) findChecksum(
 ) (checksum, error) {
 	var upstreamErr error
 
+	// A local-only pattern may cover the checksum file and not its base.
+	publishers := map[string]bool{}
+	for _, member := range h.repos.Flatten(ctx, r, t.Path) {
+		publishers[member.Name] = true
+	}
+
 	for _, member := range h.repos.Flatten(ctx, r, base) {
 		var (
 			found checksum
@@ -72,7 +78,7 @@ func (h *Handler) findChecksum(
 		)
 
 		if member.Class == repository.ClassRemote {
-			found, err = h.remoteChecksum(ctx, member, t, base)
+			found, err = h.remoteChecksum(ctx, member, t, base, publishers[member.Name])
 		} else {
 			found, err = h.localChecksum(ctx, member, t, base)
 		}
@@ -119,11 +125,14 @@ func (h *Handler) localChecksum(
 	}, err
 }
 
+// remoteChecksum asks the upstream of member for its checksum file only when
+// published is set.
 func (h *Handler) remoteChecksum(
 	ctx context.Context,
 	member repository.Repository,
 	t Target,
 	base string,
+	published bool,
 ) (checksum, error) {
 	_, storedErr := h.storedFile(ctx, member, base)
 	if storedErr != nil && !errors.Is(storedErr, repository.ErrNotFound) {
@@ -132,17 +141,12 @@ func (h *Handler) remoteChecksum(
 
 	stored := storedErr == nil
 
-	if !stored || !h.repos.IsMetadata(member.Format, base) {
+	if published && (!stored || !h.repos.IsMetadata(member.Format, base)) {
 		file, err := h.repos.Resolve(ctx, member.Name, t.Path)
 		if err == nil {
 			return checksum{
 				file: file,
 			}, nil
-		}
-
-		// An upstream that is in trouble would fail for base too.
-		if errors.Is(err, repository.ErrUnavailable) && !stored {
-			return checksum{}, err
 		}
 
 		if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrUpstream) {
