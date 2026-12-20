@@ -3,6 +3,7 @@ syntax = "proto3";
 package relic.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "relic/v1/options.proto";
 
@@ -30,6 +31,10 @@ service ProjectService {
     option (google.api.http) = {
       put: "/api/v1/projects/{project.key}"
       body: "project"
+      additional_bindings {
+        patch: "/api/v1/projects/{project.key}"
+        body: "project"
+      }
     };
   }
   // DeleteProject removes a project; its repositories keep naming it, with no
@@ -116,6 +121,9 @@ message GetProjectResponse {
 
 message PutProjectRequest {
   Project project = 1;
+  // update_mask names the fields to change; the others stay as they are. PATCH
+  // fills it from the fields in the body. Without it every field is replaced.
+  google.protobuf.FieldMask update_mask = 2;
 }
 
 message PutProjectResponse {

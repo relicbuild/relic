@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -548,8 +549,11 @@ func (x *GetWebhookResponse) GetWebhook() *Webhook {
 }
 
 type PutWebhookRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Webhook       *Webhook               `protobuf:"bytes,1,opt,name=webhook,proto3" json:"webhook,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Webhook *Webhook               `protobuf:"bytes,1,opt,name=webhook,proto3" json:"webhook,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -587,6 +591,13 @@ func (*PutWebhookRequest) Descriptor() ([]byte, []int) {
 func (x *PutWebhookRequest) GetWebhook() *Webhook {
 	if x != nil {
 		return x.Webhook
+	}
+	return nil
+}
+
+func (x *PutWebhookRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -906,7 +917,7 @@ var File_relic_v1_webhook_proto protoreflect.FileDescriptor
 
 const file_relic_v1_webhook_proto_rawDesc = "" +
 	"\n" +
-	"\x16relic/v1/webhook.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xd7\x02\n" +
+	"\x16relic/v1/webhook.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xd7\x02\n" +
 	"\aWebhook\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x16\n" +
@@ -939,9 +950,11 @@ const file_relic_v1_webhook_proto_rawDesc = "" +
 	"\x11GetWebhookRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"A\n" +
 	"\x12GetWebhookResponse\x12+\n" +
-	"\awebhook\x18\x01 \x01(\v2\x11.relic.v1.WebhookR\awebhook\"@\n" +
+	"\awebhook\x18\x01 \x01(\v2\x11.relic.v1.WebhookR\awebhook\"}\n" +
 	"\x11PutWebhookRequest\x12+\n" +
-	"\awebhook\x18\x01 \x01(\v2\x11.relic.v1.WebhookR\awebhook\"A\n" +
+	"\awebhook\x18\x01 \x01(\v2\x11.relic.v1.WebhookR\awebhook\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"A\n" +
 	"\x12PutWebhookResponse\x12+\n" +
 	"\awebhook\x18\x01 \x01(\v2\x11.relic.v1.WebhookR\awebhook\"*\n" +
 	"\x14DeleteWebhookRequest\x12\x12\n" +
@@ -966,13 +979,13 @@ const file_relic_v1_webhook_proto_rawDesc = "" +
 	"#WEBHOOK_DELIVERY_STATUS_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fWEBHOOK_DELIVERY_STATUS_PENDING\x10\x01\x12%\n" +
 	"!WEBHOOK_DELIVERY_STATUS_DELIVERED\x10\x02\x12\"\n" +
-	"\x1eWEBHOOK_DELIVERY_STATUS_FAILED\x10\x032\xed\x05\n" +
+	"\x1eWEBHOOK_DELIVERY_STATUS_FAILED\x10\x032\x9a\x06\n" +
 	"\x0eWebhookService\x12k\n" +
 	"\fListWebhooks\x12\x1d.relic.v1.ListWebhooksRequest\x1a\x1e.relic.v1.ListWebhooksResponse\"\x1c\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/webhooks\x12l\n" +
 	"\n" +
-	"GetWebhook\x12\x1b.relic.v1.GetWebhookRequest\x1a\x1c.relic.v1.GetWebhookResponse\"#\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/webhooks/{name}\x12}\n" +
+	"GetWebhook\x12\x1b.relic.v1.GetWebhookRequest\x1a\x1c.relic.v1.GetWebhookResponse\"#\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/webhooks/{name}\x12\xa9\x01\n" +
 	"\n" +
-	"PutWebhook\x12\x1b.relic.v1.PutWebhookRequest\x1a\x1c.relic.v1.PutWebhookResponse\"4\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02*:\awebhook\x1a\x1f/api/v1/webhooks/{webhook.name}\x12u\n" +
+	"PutWebhook\x12\x1b.relic.v1.PutWebhookRequest\x1a\x1c.relic.v1.PutWebhookResponse\"`\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02V:\awebhookZ*:\awebhook2\x1f/api/v1/webhooks/{webhook.name}\x1a\x1f/api/v1/webhooks/{webhook.name}\x12u\n" +
 	"\rDeleteWebhook\x12\x1e.relic.v1.DeleteWebhookRequest\x1a\x1f.relic.v1.DeleteWebhookResponse\"#\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x19*\x17/api/v1/webhooks/{name}\x12\x90\x01\n" +
 	"\x15ListWebhookDeliveries\x12&.relic.v1.ListWebhookDeliveriesRequest\x1a'.relic.v1.ListWebhookDeliveriesResponse\"&\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/v1/webhook-deliveries\x12w\n" +
 	"\vPingWebhook\x12\x1c.relic.v1.PingWebhookRequest\x1a\x1d.relic.v1.PingWebhookResponse\"+\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/api/v1/webhooks/{name}:pingB}\n" +
@@ -1010,6 +1023,7 @@ var file_relic_v1_webhook_proto_goTypes = []any{
 	(*PingWebhookRequest)(nil),            // 14: relic.v1.PingWebhookRequest
 	(*PingWebhookResponse)(nil),           // 15: relic.v1.PingWebhookResponse
 	(*timestamppb.Timestamp)(nil),         // 16: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),         // 17: google.protobuf.FieldMask
 }
 var file_relic_v1_webhook_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.Webhook.format:type_name -> relic.v1.WebhookFormat
@@ -1022,25 +1036,26 @@ var file_relic_v1_webhook_proto_depIdxs = []int32{
 	2,  // 7: relic.v1.ListWebhooksResponse.webhooks:type_name -> relic.v1.Webhook
 	2,  // 8: relic.v1.GetWebhookResponse.webhook:type_name -> relic.v1.Webhook
 	2,  // 9: relic.v1.PutWebhookRequest.webhook:type_name -> relic.v1.Webhook
-	2,  // 10: relic.v1.PutWebhookResponse.webhook:type_name -> relic.v1.Webhook
-	3,  // 11: relic.v1.ListWebhookDeliveriesResponse.deliveries:type_name -> relic.v1.WebhookDelivery
-	4,  // 12: relic.v1.WebhookService.ListWebhooks:input_type -> relic.v1.ListWebhooksRequest
-	6,  // 13: relic.v1.WebhookService.GetWebhook:input_type -> relic.v1.GetWebhookRequest
-	8,  // 14: relic.v1.WebhookService.PutWebhook:input_type -> relic.v1.PutWebhookRequest
-	10, // 15: relic.v1.WebhookService.DeleteWebhook:input_type -> relic.v1.DeleteWebhookRequest
-	12, // 16: relic.v1.WebhookService.ListWebhookDeliveries:input_type -> relic.v1.ListWebhookDeliveriesRequest
-	14, // 17: relic.v1.WebhookService.PingWebhook:input_type -> relic.v1.PingWebhookRequest
-	5,  // 18: relic.v1.WebhookService.ListWebhooks:output_type -> relic.v1.ListWebhooksResponse
-	7,  // 19: relic.v1.WebhookService.GetWebhook:output_type -> relic.v1.GetWebhookResponse
-	9,  // 20: relic.v1.WebhookService.PutWebhook:output_type -> relic.v1.PutWebhookResponse
-	11, // 21: relic.v1.WebhookService.DeleteWebhook:output_type -> relic.v1.DeleteWebhookResponse
-	13, // 22: relic.v1.WebhookService.ListWebhookDeliveries:output_type -> relic.v1.ListWebhookDeliveriesResponse
-	15, // 23: relic.v1.WebhookService.PingWebhook:output_type -> relic.v1.PingWebhookResponse
-	18, // [18:24] is the sub-list for method output_type
-	12, // [12:18] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 10: relic.v1.PutWebhookRequest.update_mask:type_name -> google.protobuf.FieldMask
+	2,  // 11: relic.v1.PutWebhookResponse.webhook:type_name -> relic.v1.Webhook
+	3,  // 12: relic.v1.ListWebhookDeliveriesResponse.deliveries:type_name -> relic.v1.WebhookDelivery
+	4,  // 13: relic.v1.WebhookService.ListWebhooks:input_type -> relic.v1.ListWebhooksRequest
+	6,  // 14: relic.v1.WebhookService.GetWebhook:input_type -> relic.v1.GetWebhookRequest
+	8,  // 15: relic.v1.WebhookService.PutWebhook:input_type -> relic.v1.PutWebhookRequest
+	10, // 16: relic.v1.WebhookService.DeleteWebhook:input_type -> relic.v1.DeleteWebhookRequest
+	12, // 17: relic.v1.WebhookService.ListWebhookDeliveries:input_type -> relic.v1.ListWebhookDeliveriesRequest
+	14, // 18: relic.v1.WebhookService.PingWebhook:input_type -> relic.v1.PingWebhookRequest
+	5,  // 19: relic.v1.WebhookService.ListWebhooks:output_type -> relic.v1.ListWebhooksResponse
+	7,  // 20: relic.v1.WebhookService.GetWebhook:output_type -> relic.v1.GetWebhookResponse
+	9,  // 21: relic.v1.WebhookService.PutWebhook:output_type -> relic.v1.PutWebhookResponse
+	11, // 22: relic.v1.WebhookService.DeleteWebhook:output_type -> relic.v1.DeleteWebhookResponse
+	13, // 23: relic.v1.WebhookService.ListWebhookDeliveries:output_type -> relic.v1.ListWebhookDeliveriesResponse
+	15, // 24: relic.v1.WebhookService.PingWebhook:output_type -> relic.v1.PingWebhookResponse
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_webhook_proto_init() }

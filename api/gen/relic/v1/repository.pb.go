@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -1076,8 +1077,11 @@ func (x *CreateRepositoryResponse) GetRepository() *Repository {
 }
 
 type UpdateRepositoryRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Repository    *Repository            `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Repository *Repository            `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1115,6 +1119,13 @@ func (*UpdateRepositoryRequest) Descriptor() ([]byte, []int) {
 func (x *UpdateRepositoryRequest) GetRepository() *Repository {
 	if x != nil {
 		return x.Repository
+	}
+	return nil
+}
+
+func (x *UpdateRepositoryRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -1358,7 +1369,7 @@ var File_relic_v1_repository_proto protoreflect.FileDescriptor
 
 const file_relic_v1_repository_proto_rawDesc = "" +
 	"\n" +
-	"\x19relic/v1/repository.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xeb\x03\n" +
+	"\x19relic/v1/repository.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xeb\x03\n" +
 	"\x18RemoteRepositorySettings\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
@@ -1434,11 +1445,13 @@ const file_relic_v1_repository_proto_rawDesc = "" +
 	"\x18CreateRepositoryResponse\x124\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x14.relic.v1.RepositoryR\n" +
-	"repository\"O\n" +
+	"repository\"\x8c\x01\n" +
 	"\x17UpdateRepositoryRequest\x124\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x14.relic.v1.RepositoryR\n" +
-	"repository\"P\n" +
+	"repository\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"P\n" +
 	"\x18UpdateRepositoryResponse\x124\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x14.relic.v1.RepositoryR\n" +
@@ -1512,16 +1525,17 @@ const file_relic_v1_repository_proto_rawDesc = "" +
 	"\x0fFORMAT_EVIDENCE\x10*\x12\x0e\n" +
 	"\n" +
 	"FORMAT_MCP\x10+\x12\x11\n" +
-	"\rFORMAT_SKILLS\x10,2\xf8\a\n" +
+	"\rFORMAT_SKILLS\x10,2\xae\b\n" +
 	"\x11RepositoryService\x12{\n" +
 	"\x10ListRepositories\x12!.relic.v1.ListRepositoriesRequest\x1a\".relic.v1.ListRepositoriesResponse\" \x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/repositories\x12y\n" +
 	"\rGetRepository\x12\x1e.relic.v1.GetRepositoryRequest\x1a\x1f.relic.v1.GetRepositoryResponse\"'\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x1d\x12\x1b/api/v1/repositories/{name}\x12\xa3\x01\n" +
 	"\x17GetRepositorySigningKey\x12(.relic.v1.GetRepositorySigningKeyRequest\x1a).relic.v1.GetRepositorySigningKeyResponse\"3\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02)\x12'/api/v1/repositories/{name}/signing-key\x12\x99\x01\n" +
 	"\x12GetClientEndpoints\x12#.relic.v1.GetClientEndpointsRequest\x1a$.relic.v1.GetClientEndpointsResponse\"8\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02.\x12,/api/v1/repositories/{name}/client-endpoints\x12\x87\x01\n" +
 	"\x10CreateRepository\x12!.relic.v1.CreateRepositoryRequest\x1a\".relic.v1.CreateRepositoryResponse\",\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\":\n" +
-	"repository\"\x14/api/v1/repositories\x12\x99\x01\n" +
-	"\x10UpdateRepository\x12!.relic.v1.UpdateRepositoryRequest\x1a\".relic.v1.UpdateRepositoryResponse\">\x88\xb5\x18\x02\x82\xd3\xe4\x93\x024:\n" +
-	"repository\x1a&/api/v1/repositories/{repository.name}\x12\x82\x01\n" +
+	"repository\"\x14/api/v1/repositories\x12\xcf\x01\n" +
+	"\x10UpdateRepository\x12!.relic.v1.UpdateRepositoryRequest\x1a\".relic.v1.UpdateRepositoryResponse\"t\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02j:\n" +
+	"repositoryZ4:\n" +
+	"repository2&/api/v1/repositories/{repository.name}\x1a&/api/v1/repositories/{repository.name}\x12\x82\x01\n" +
 	"\x10DeleteRepository\x12!.relic.v1.DeleteRepositoryRequest\x1a\".relic.v1.DeleteRepositoryResponse\"'\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x1d*\x1b/api/v1/repositories/{name}B\x80\x01\n" +
 	"\fcom.relic.v1B\x0fRepositoryProtoP\x01Z\x1erelic/api/gen/relic/v1;relicv1\xa2\x02\x03RXX\xaa\x02\bRelic.V1\xca\x02\bRelic\\V1\xe2\x02\x14Relic\\V1\\GPBMetadata\xea\x02\tRelic::V1b\x06proto3"
 
@@ -1560,6 +1574,7 @@ var file_relic_v1_repository_proto_goTypes = []any{
 	(*GetClientEndpointsRequest)(nil),       // 17: relic.v1.GetClientEndpointsRequest
 	(*GetClientEndpointsResponse)(nil),      // 18: relic.v1.GetClientEndpointsResponse
 	(*timestamppb.Timestamp)(nil),           // 19: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),           // 20: google.protobuf.FieldMask
 }
 var file_relic_v1_repository_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.Repository.class:type_name -> relic.v1.RepositoryClass
@@ -1575,26 +1590,27 @@ var file_relic_v1_repository_proto_depIdxs = []int32{
 	4,  // 10: relic.v1.CreateRepositoryRequest.repository:type_name -> relic.v1.Repository
 	4,  // 11: relic.v1.CreateRepositoryResponse.repository:type_name -> relic.v1.Repository
 	4,  // 12: relic.v1.UpdateRepositoryRequest.repository:type_name -> relic.v1.Repository
-	4,  // 13: relic.v1.UpdateRepositoryResponse.repository:type_name -> relic.v1.Repository
-	5,  // 14: relic.v1.RepositoryService.ListRepositories:input_type -> relic.v1.ListRepositoriesRequest
-	7,  // 15: relic.v1.RepositoryService.GetRepository:input_type -> relic.v1.GetRepositoryRequest
-	8,  // 16: relic.v1.RepositoryService.GetRepositorySigningKey:input_type -> relic.v1.GetRepositorySigningKeyRequest
-	17, // 17: relic.v1.RepositoryService.GetClientEndpoints:input_type -> relic.v1.GetClientEndpointsRequest
-	11, // 18: relic.v1.RepositoryService.CreateRepository:input_type -> relic.v1.CreateRepositoryRequest
-	13, // 19: relic.v1.RepositoryService.UpdateRepository:input_type -> relic.v1.UpdateRepositoryRequest
-	15, // 20: relic.v1.RepositoryService.DeleteRepository:input_type -> relic.v1.DeleteRepositoryRequest
-	6,  // 21: relic.v1.RepositoryService.ListRepositories:output_type -> relic.v1.ListRepositoriesResponse
-	10, // 22: relic.v1.RepositoryService.GetRepository:output_type -> relic.v1.GetRepositoryResponse
-	9,  // 23: relic.v1.RepositoryService.GetRepositorySigningKey:output_type -> relic.v1.GetRepositorySigningKeyResponse
-	18, // 24: relic.v1.RepositoryService.GetClientEndpoints:output_type -> relic.v1.GetClientEndpointsResponse
-	12, // 25: relic.v1.RepositoryService.CreateRepository:output_type -> relic.v1.CreateRepositoryResponse
-	14, // 26: relic.v1.RepositoryService.UpdateRepository:output_type -> relic.v1.UpdateRepositoryResponse
-	16, // 27: relic.v1.RepositoryService.DeleteRepository:output_type -> relic.v1.DeleteRepositoryResponse
-	21, // [21:28] is the sub-list for method output_type
-	14, // [14:21] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	20, // 13: relic.v1.UpdateRepositoryRequest.update_mask:type_name -> google.protobuf.FieldMask
+	4,  // 14: relic.v1.UpdateRepositoryResponse.repository:type_name -> relic.v1.Repository
+	5,  // 15: relic.v1.RepositoryService.ListRepositories:input_type -> relic.v1.ListRepositoriesRequest
+	7,  // 16: relic.v1.RepositoryService.GetRepository:input_type -> relic.v1.GetRepositoryRequest
+	8,  // 17: relic.v1.RepositoryService.GetRepositorySigningKey:input_type -> relic.v1.GetRepositorySigningKeyRequest
+	17, // 18: relic.v1.RepositoryService.GetClientEndpoints:input_type -> relic.v1.GetClientEndpointsRequest
+	11, // 19: relic.v1.RepositoryService.CreateRepository:input_type -> relic.v1.CreateRepositoryRequest
+	13, // 20: relic.v1.RepositoryService.UpdateRepository:input_type -> relic.v1.UpdateRepositoryRequest
+	15, // 21: relic.v1.RepositoryService.DeleteRepository:input_type -> relic.v1.DeleteRepositoryRequest
+	6,  // 22: relic.v1.RepositoryService.ListRepositories:output_type -> relic.v1.ListRepositoriesResponse
+	10, // 23: relic.v1.RepositoryService.GetRepository:output_type -> relic.v1.GetRepositoryResponse
+	9,  // 24: relic.v1.RepositoryService.GetRepositorySigningKey:output_type -> relic.v1.GetRepositorySigningKeyResponse
+	18, // 25: relic.v1.RepositoryService.GetClientEndpoints:output_type -> relic.v1.GetClientEndpointsResponse
+	12, // 26: relic.v1.RepositoryService.CreateRepository:output_type -> relic.v1.CreateRepositoryResponse
+	14, // 27: relic.v1.RepositoryService.UpdateRepository:output_type -> relic.v1.UpdateRepositoryResponse
+	16, // 28: relic.v1.RepositoryService.DeleteRepository:output_type -> relic.v1.DeleteRepositoryResponse
+	22, // [22:29] is the sub-list for method output_type
+	15, // [15:22] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_repository_proto_init() }

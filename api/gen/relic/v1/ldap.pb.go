@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -460,8 +461,11 @@ func (x *ListLdapServersResponse) GetLdapServers() []*LdapServer {
 }
 
 type PutLdapServerRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	LdapServer    *LdapServer            `protobuf:"bytes,1,opt,name=ldap_server,json=ldapServer,proto3" json:"ldap_server,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	LdapServer *LdapServer            `protobuf:"bytes,1,opt,name=ldap_server,json=ldapServer,proto3" json:"ldap_server,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -499,6 +503,13 @@ func (*PutLdapServerRequest) Descriptor() ([]byte, []int) {
 func (x *PutLdapServerRequest) GetLdapServer() *LdapServer {
 	if x != nil {
 		return x.LdapServer
+	}
+	return nil
+}
+
+func (x *PutLdapServerRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -702,8 +713,11 @@ func (x *ListLdapGroupMappingsResponse) GetLdapGroupMappings() []*LdapGroupMappi
 type PutLdapGroupMappingRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	LdapGroupMapping *LdapGroupMapping      `protobuf:"bytes,1,opt,name=ldap_group_mapping,json=ldapGroupMapping,proto3" json:"ldap_group_mapping,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PutLdapGroupMappingRequest) Reset() {
@@ -739,6 +753,13 @@ func (*PutLdapGroupMappingRequest) Descriptor() ([]byte, []int) {
 func (x *PutLdapGroupMappingRequest) GetLdapGroupMapping() *LdapGroupMapping {
 	if x != nil {
 		return x.LdapGroupMapping
+	}
+	return nil
+}
+
+func (x *PutLdapGroupMappingRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -999,7 +1020,7 @@ var File_relic_v1_ldap_proto protoreflect.FileDescriptor
 
 const file_relic_v1_ldap_proto_rawDesc = "" +
 	"\n" +
-	"\x13relic/v1/ldap.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x16relic/v1/options.proto\"\xa1\x01\n" +
+	"\x13relic/v1/ldap.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x16relic/v1/options.proto\"\xa1\x01\n" +
 	"\x0eLdapUserSearch\x12\x16\n" +
 	"\x06filter\x18\x01 \x01(\tR\x06filter\x12\x12\n" +
 	"\x04base\x18\x02 \x01(\tR\x04base\x12\x19\n" +
@@ -1031,19 +1052,23 @@ const file_relic_v1_ldap_proto_rawDesc = "" +
 	"\bstrategy\x18\t \x01(\x0e2\x17.relic.v1.GroupStrategyR\bstrategy\"\x18\n" +
 	"\x16ListLdapServersRequest\"R\n" +
 	"\x17ListLdapServersResponse\x127\n" +
-	"\fldap_servers\x18\x01 \x03(\v2\x14.relic.v1.LdapServerR\vldapServers\"M\n" +
+	"\fldap_servers\x18\x01 \x03(\v2\x14.relic.v1.LdapServerR\vldapServers\"\x8a\x01\n" +
 	"\x14PutLdapServerRequest\x125\n" +
 	"\vldap_server\x18\x01 \x01(\v2\x14.relic.v1.LdapServerR\n" +
-	"ldapServer\"\x17\n" +
+	"ldapServer\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"\x17\n" +
 	"\x15PutLdapServerResponse\"-\n" +
 	"\x17DeleteLdapServerRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1a\n" +
 	"\x18DeleteLdapServerResponse\"\x1e\n" +
 	"\x1cListLdapGroupMappingsRequest\"k\n" +
 	"\x1dListLdapGroupMappingsResponse\x12J\n" +
-	"\x13ldap_group_mappings\x18\x01 \x03(\v2\x1a.relic.v1.LdapGroupMappingR\x11ldapGroupMappings\"f\n" +
+	"\x13ldap_group_mappings\x18\x01 \x03(\v2\x1a.relic.v1.LdapGroupMappingR\x11ldapGroupMappings\"\xa3\x01\n" +
 	"\x1aPutLdapGroupMappingRequest\x12H\n" +
-	"\x12ldap_group_mapping\x18\x01 \x01(\v2\x1a.relic.v1.LdapGroupMappingR\x10ldapGroupMapping\"\x1d\n" +
+	"\x12ldap_group_mapping\x18\x01 \x01(\v2\x1a.relic.v1.LdapGroupMappingR\x10ldapGroupMapping\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"\x1d\n" +
 	"\x1bPutLdapGroupMappingResponse\"3\n" +
 	"\x1dDeleteLdapGroupMappingRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\" \n" +
@@ -1063,13 +1088,13 @@ const file_relic_v1_ldap_proto_rawDesc = "" +
 	"\x1aGROUP_STRATEGY_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15GROUP_STRATEGY_STATIC\x10\x01\x12\x1a\n" +
 	"\x16GROUP_STRATEGY_DYNAMIC\x10\x02\x12\x1c\n" +
-	"\x18GROUP_STRATEGY_HIERARCHY\x10\x032\x8e\b\n" +
+	"\x18GROUP_STRATEGY_HIERARCHY\x10\x032\x95\t\n" +
 	"\vLdapService\x12x\n" +
-	"\x0fListLdapServers\x12 .relic.v1.ListLdapServersRequest\x1a!.relic.v1.ListLdapServersResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/ldap-servers\x12\x92\x01\n" +
-	"\rPutLdapServer\x12\x1e.relic.v1.PutLdapServerRequest\x1a\x1f.relic.v1.PutLdapServerResponse\"@\x88\xb5\x18\x03\x82\xd3\xe4\x93\x026:\vldap_server\x1a'/api/v1/ldap-servers/{ldap_server.name}\x12\x82\x01\n" +
+	"\x0fListLdapServers\x12 .relic.v1.ListLdapServersRequest\x1a!.relic.v1.ListLdapServersResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/ldap-servers\x12\xca\x01\n" +
+	"\rPutLdapServer\x12\x1e.relic.v1.PutLdapServerRequest\x1a\x1f.relic.v1.PutLdapServerResponse\"x\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02n:\vldap_serverZ6:\vldap_server2'/api/v1/ldap-servers/{ldap_server.name}\x1a'/api/v1/ldap-servers/{ldap_server.name}\x12\x82\x01\n" +
 	"\x10DeleteLdapServer\x12!.relic.v1.DeleteLdapServerRequest\x1a\".relic.v1.DeleteLdapServerResponse\"'\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1d*\x1b/api/v1/ldap-servers/{name}\x12\x91\x01\n" +
-	"\x15ListLdapGroupMappings\x12&.relic.v1.ListLdapGroupMappingsRequest\x1a'.relic.v1.ListLdapGroupMappingsResponse\"'\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1d\x12\x1b/api/v1/ldap-group-mappings\x12\xb9\x01\n" +
-	"\x13PutLdapGroupMapping\x12$.relic.v1.PutLdapGroupMappingRequest\x1a%.relic.v1.PutLdapGroupMappingResponse\"U\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02K:\x12ldap_group_mapping\x1a5/api/v1/ldap-group-mappings/{ldap_group_mapping.name}\x12\x9b\x01\n" +
+	"\x15ListLdapGroupMappings\x12&.relic.v1.ListLdapGroupMappingsRequest\x1a'.relic.v1.ListLdapGroupMappingsResponse\"'\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1d\x12\x1b/api/v1/ldap-group-mappings\x12\x88\x02\n" +
+	"\x13PutLdapGroupMapping\x12$.relic.v1.PutLdapGroupMappingRequest\x1a%.relic.v1.PutLdapGroupMappingResponse\"\xa3\x01\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x98\x01:\x12ldap_group_mappingZK:\x12ldap_group_mapping25/api/v1/ldap-group-mappings/{ldap_group_mapping.name}\x1a5/api/v1/ldap-group-mappings/{ldap_group_mapping.name}\x12\x9b\x01\n" +
 	"\x16DeleteLdapGroupMapping\x12'.relic.v1.DeleteLdapGroupMappingRequest\x1a(.relic.v1.DeleteLdapGroupMappingResponse\".\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02$*\"/api/v1/ldap-group-mappings/{name}\x12}\n" +
 	"\x0eTestLdapSignIn\x12\x1f.relic.v1.TestLdapSignInRequest\x1a .relic.v1.TestLdapSignInResponse\"(\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1e:\x01*\"\x19/api/v1/ldap-servers:testBz\n" +
 	"\fcom.relic.v1B\tLdapProtoP\x01Z\x1erelic/api/gen/relic/v1;relicv1\xa2\x02\x03RXX\xaa\x02\bRelic.V1\xca\x02\bRelic\\V1\xe2\x02\x14Relic\\V1\\GPBMetadata\xea\x02\tRelic::V1b\x06proto3"
@@ -1107,34 +1132,37 @@ var file_relic_v1_ldap_proto_goTypes = []any{
 	(*DeleteLdapGroupMappingResponse)(nil), // 15: relic.v1.DeleteLdapGroupMappingResponse
 	(*TestLdapSignInRequest)(nil),          // 16: relic.v1.TestLdapSignInRequest
 	(*TestLdapSignInResponse)(nil),         // 17: relic.v1.TestLdapSignInResponse
+	(*fieldmaskpb.FieldMask)(nil),          // 18: google.protobuf.FieldMask
 }
 var file_relic_v1_ldap_proto_depIdxs = []int32{
 	1,  // 0: relic.v1.LdapServer.search:type_name -> relic.v1.LdapUserSearch
 	0,  // 1: relic.v1.LdapGroupMapping.strategy:type_name -> relic.v1.GroupStrategy
 	2,  // 2: relic.v1.ListLdapServersResponse.ldap_servers:type_name -> relic.v1.LdapServer
 	2,  // 3: relic.v1.PutLdapServerRequest.ldap_server:type_name -> relic.v1.LdapServer
-	3,  // 4: relic.v1.ListLdapGroupMappingsResponse.ldap_group_mappings:type_name -> relic.v1.LdapGroupMapping
-	3,  // 5: relic.v1.PutLdapGroupMappingRequest.ldap_group_mapping:type_name -> relic.v1.LdapGroupMapping
-	2,  // 6: relic.v1.TestLdapSignInRequest.ldap_server:type_name -> relic.v1.LdapServer
-	4,  // 7: relic.v1.LdapService.ListLdapServers:input_type -> relic.v1.ListLdapServersRequest
-	6,  // 8: relic.v1.LdapService.PutLdapServer:input_type -> relic.v1.PutLdapServerRequest
-	8,  // 9: relic.v1.LdapService.DeleteLdapServer:input_type -> relic.v1.DeleteLdapServerRequest
-	10, // 10: relic.v1.LdapService.ListLdapGroupMappings:input_type -> relic.v1.ListLdapGroupMappingsRequest
-	12, // 11: relic.v1.LdapService.PutLdapGroupMapping:input_type -> relic.v1.PutLdapGroupMappingRequest
-	14, // 12: relic.v1.LdapService.DeleteLdapGroupMapping:input_type -> relic.v1.DeleteLdapGroupMappingRequest
-	16, // 13: relic.v1.LdapService.TestLdapSignIn:input_type -> relic.v1.TestLdapSignInRequest
-	5,  // 14: relic.v1.LdapService.ListLdapServers:output_type -> relic.v1.ListLdapServersResponse
-	7,  // 15: relic.v1.LdapService.PutLdapServer:output_type -> relic.v1.PutLdapServerResponse
-	9,  // 16: relic.v1.LdapService.DeleteLdapServer:output_type -> relic.v1.DeleteLdapServerResponse
-	11, // 17: relic.v1.LdapService.ListLdapGroupMappings:output_type -> relic.v1.ListLdapGroupMappingsResponse
-	13, // 18: relic.v1.LdapService.PutLdapGroupMapping:output_type -> relic.v1.PutLdapGroupMappingResponse
-	15, // 19: relic.v1.LdapService.DeleteLdapGroupMapping:output_type -> relic.v1.DeleteLdapGroupMappingResponse
-	17, // 20: relic.v1.LdapService.TestLdapSignIn:output_type -> relic.v1.TestLdapSignInResponse
-	14, // [14:21] is the sub-list for method output_type
-	7,  // [7:14] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	18, // 4: relic.v1.PutLdapServerRequest.update_mask:type_name -> google.protobuf.FieldMask
+	3,  // 5: relic.v1.ListLdapGroupMappingsResponse.ldap_group_mappings:type_name -> relic.v1.LdapGroupMapping
+	3,  // 6: relic.v1.PutLdapGroupMappingRequest.ldap_group_mapping:type_name -> relic.v1.LdapGroupMapping
+	18, // 7: relic.v1.PutLdapGroupMappingRequest.update_mask:type_name -> google.protobuf.FieldMask
+	2,  // 8: relic.v1.TestLdapSignInRequest.ldap_server:type_name -> relic.v1.LdapServer
+	4,  // 9: relic.v1.LdapService.ListLdapServers:input_type -> relic.v1.ListLdapServersRequest
+	6,  // 10: relic.v1.LdapService.PutLdapServer:input_type -> relic.v1.PutLdapServerRequest
+	8,  // 11: relic.v1.LdapService.DeleteLdapServer:input_type -> relic.v1.DeleteLdapServerRequest
+	10, // 12: relic.v1.LdapService.ListLdapGroupMappings:input_type -> relic.v1.ListLdapGroupMappingsRequest
+	12, // 13: relic.v1.LdapService.PutLdapGroupMapping:input_type -> relic.v1.PutLdapGroupMappingRequest
+	14, // 14: relic.v1.LdapService.DeleteLdapGroupMapping:input_type -> relic.v1.DeleteLdapGroupMappingRequest
+	16, // 15: relic.v1.LdapService.TestLdapSignIn:input_type -> relic.v1.TestLdapSignInRequest
+	5,  // 16: relic.v1.LdapService.ListLdapServers:output_type -> relic.v1.ListLdapServersResponse
+	7,  // 17: relic.v1.LdapService.PutLdapServer:output_type -> relic.v1.PutLdapServerResponse
+	9,  // 18: relic.v1.LdapService.DeleteLdapServer:output_type -> relic.v1.DeleteLdapServerResponse
+	11, // 19: relic.v1.LdapService.ListLdapGroupMappings:output_type -> relic.v1.ListLdapGroupMappingsResponse
+	13, // 20: relic.v1.LdapService.PutLdapGroupMapping:output_type -> relic.v1.PutLdapGroupMappingResponse
+	15, // 21: relic.v1.LdapService.DeleteLdapGroupMapping:output_type -> relic.v1.DeleteLdapGroupMappingResponse
+	17, // 22: relic.v1.LdapService.TestLdapSignIn:output_type -> relic.v1.TestLdapSignInResponse
+	16, // [16:23] is the sub-list for method output_type
+	9,  // [9:16] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_ldap_proto_init() }

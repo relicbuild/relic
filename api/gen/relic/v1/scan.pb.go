@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -2999,8 +3000,11 @@ func (x *ListPoliciesResponse) GetPolicies() []*Policy {
 }
 
 type PutPolicyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Policy        *Policy                `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Policy *Policy                `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3038,6 +3042,13 @@ func (*PutPolicyRequest) Descriptor() ([]byte, []int) {
 func (x *PutPolicyRequest) GetPolicy() *Policy {
 	if x != nil {
 		return x.Policy
+	}
+	return nil
+}
+
+func (x *PutPolicyRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -3379,8 +3390,11 @@ func (x *ListWatchesResponse) GetWatches() []*Watch {
 }
 
 type PutWatchRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Watch         *Watch                 `protobuf:"bytes,1,opt,name=watch,proto3" json:"watch,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Watch *Watch                 `protobuf:"bytes,1,opt,name=watch,proto3" json:"watch,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3418,6 +3432,13 @@ func (*PutWatchRequest) Descriptor() ([]byte, []int) {
 func (x *PutWatchRequest) GetWatch() *Watch {
 	if x != nil {
 		return x.Watch
+	}
+	return nil
+}
+
+func (x *PutWatchRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -5050,7 +5071,7 @@ var File_relic_v1_scan_proto protoreflect.FileDescriptor
 
 const file_relic_v1_scan_proto_rawDesc = "" +
 	"\n" +
-	"\x13relic/v1/scan.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"N\n" +
+	"\x13relic/v1/scan.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"N\n" +
 	"\x04Cvss\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06vector\x18\x02 \x01(\tR\x06vector\x12\x14\n" +
@@ -5314,9 +5335,11 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	"\x05rules\x18\x04 \x03(\v2\x14.relic.v1.PolicyRuleR\x05rules\"\x15\n" +
 	"\x13ListPoliciesRequest\"D\n" +
 	"\x14ListPoliciesResponse\x12,\n" +
-	"\bpolicies\x18\x01 \x03(\v2\x10.relic.v1.PolicyR\bpolicies\"<\n" +
+	"\bpolicies\x18\x01 \x03(\v2\x10.relic.v1.PolicyR\bpolicies\"y\n" +
 	"\x10PutPolicyRequest\x12(\n" +
-	"\x06policy\x18\x01 \x01(\v2\x10.relic.v1.PolicyR\x06policy\"\x13\n" +
+	"\x06policy\x18\x01 \x01(\v2\x10.relic.v1.PolicyR\x06policy\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"\x13\n" +
 	"\x11PutPolicyResponse\")\n" +
 	"\x13DeletePolicyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x16\n" +
@@ -5334,9 +5357,11 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	"\bpolicies\x18\x05 \x03(\tR\bpolicies\"\x14\n" +
 	"\x12ListWatchesRequest\"@\n" +
 	"\x13ListWatchesResponse\x12)\n" +
-	"\awatches\x18\x01 \x03(\v2\x0f.relic.v1.WatchR\awatches\"8\n" +
+	"\awatches\x18\x01 \x03(\v2\x0f.relic.v1.WatchR\awatches\"u\n" +
 	"\x0fPutWatchRequest\x12%\n" +
-	"\x05watch\x18\x01 \x01(\v2\x0f.relic.v1.WatchR\x05watch\"\x12\n" +
+	"\x05watch\x18\x01 \x01(\v2\x0f.relic.v1.WatchR\x05watch\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"\x12\n" +
 	"\x10PutWatchResponse\"(\n" +
 	"\x12DeleteWatchRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x15\n" +
@@ -5484,7 +5509,7 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	" PACKAGE_REFUSAL_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1ePACKAGE_REFUSAL_KIND_MALICIOUS\x10\x01\x12$\n" +
 	" PACKAGE_REFUSAL_KIND_NOT_OFFERED\x10\x02\x12\x1f\n" +
-	"\x1bPACKAGE_REFUSAL_KIND_POLICY\x10\x032\xf5\x16\n" +
+	"\x1bPACKAGE_REFUSAL_KIND_POLICY\x10\x032\xc8\x17\n" +
 	"\vScanService\x12\x89\x01\n" +
 	"\vGetItemScan\x12\x1c.relic.v1.GetItemScanRequest\x1a\x1d.relic.v1.GetItemScanResponse\"=\x88\xb5\x18\x02\x82\xd3\xe4\x93\x023\x121/api/v1/repositories/{repository}/scans/{path=**}\x12\x9f\x01\n" +
 	"\x0fExplainDownload\x12 .relic.v1.ExplainDownloadRequest\x1a!.relic.v1.ExplainDownloadResponse\"G\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02=\x12;/api/v1/repositories/{repository}/download-checks/{path=**}\x12q\n" +
@@ -5501,11 +5526,11 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	"\x12GetEndOfLifeStatus\x12#.relic.v1.GetEndOfLifeStatusRequest\x1a$.relic.v1.GetEndOfLifeStatusResponse\"$\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1a\x12\x18/api/v1/end-of-life-data\x12[\n" +
 	"\bListCves\x12\x19.relic.v1.ListCvesRequest\x1a\x1a.relic.v1.ListCvesResponse\"\x18\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x0e\x12\f/api/v1/cves\x12Z\n" +
 	"\x06GetCve\x12\x17.relic.v1.GetCveRequest\x1a\x18.relic.v1.GetCveResponse\"\x1d\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x13\x12\x11/api/v1/cves/{id}\x12k\n" +
-	"\fListPolicies\x12\x1d.relic.v1.ListPoliciesRequest\x1a\x1e.relic.v1.ListPoliciesResponse\"\x1c\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/policies\x12x\n" +
-	"\tPutPolicy\x12\x1a.relic.v1.PutPolicyRequest\x1a\x1b.relic.v1.PutPolicyResponse\"2\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02(:\x06policy\x1a\x1e/api/v1/policies/{policy.name}\x12r\n" +
+	"\fListPolicies\x12\x1d.relic.v1.ListPoliciesRequest\x1a\x1e.relic.v1.ListPoliciesResponse\"\x1c\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/policies\x12\xa2\x01\n" +
+	"\tPutPolicy\x12\x1a.relic.v1.PutPolicyRequest\x1a\x1b.relic.v1.PutPolicyResponse\"\\\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02R:\x06policyZ(:\x06policy2\x1e/api/v1/policies/{policy.name}\x1a\x1e/api/v1/policies/{policy.name}\x12r\n" +
 	"\fDeletePolicy\x12\x1d.relic.v1.DeletePolicyRequest\x1a\x1e.relic.v1.DeletePolicyResponse\"#\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x19*\x17/api/v1/policies/{name}\x12g\n" +
-	"\vListWatches\x12\x1c.relic.v1.ListWatchesRequest\x1a\x1d.relic.v1.ListWatchesResponse\"\x1b\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x11\x12\x0f/api/v1/watches\x12r\n" +
-	"\bPutWatch\x12\x19.relic.v1.PutWatchRequest\x1a\x1a.relic.v1.PutWatchResponse\"/\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02%:\x05watch\x1a\x1c/api/v1/watches/{watch.name}\x12n\n" +
+	"\vListWatches\x12\x1c.relic.v1.ListWatchesRequest\x1a\x1d.relic.v1.ListWatchesResponse\"\x1b\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x11\x12\x0f/api/v1/watches\x12\x99\x01\n" +
+	"\bPutWatch\x12\x19.relic.v1.PutWatchRequest\x1a\x1a.relic.v1.PutWatchResponse\"V\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02L:\x05watchZ%:\x05watch2\x1c/api/v1/watches/{watch.name}\x1a\x1c/api/v1/watches/{watch.name}\x12n\n" +
 	"\vDeleteWatch\x12\x1c.relic.v1.DeleteWatchRequest\x1a\x1d.relic.v1.DeleteWatchResponse\"\"\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x18*\x16/api/v1/watches/{name}\x12x\n" +
 	"\x0fListIgnoreRules\x12 .relic.v1.ListIgnoreRulesRequest\x1a!.relic.v1.ListIgnoreRulesResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/ignore-rules\x12\x81\x01\n" +
 	"\x10CreateIgnoreRule\x12!.relic.v1.CreateIgnoreRuleRequest\x1a\".relic.v1.CreateIgnoreRuleResponse\"&\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1c:\x04rule\"\x14/api/v1/ignore-rules\x12\x80\x01\n" +
@@ -5604,6 +5629,7 @@ var file_relic_v1_scan_proto_goTypes = []any{
 	(*CheckPackageResponse)(nil),         // 74: relic.v1.CheckPackageResponse
 	nil,                                  // 75: relic.v1.ItemScan.CountsEntry
 	(*timestamppb.Timestamp)(nil),        // 76: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),        // 77: google.protobuf.FieldMask
 }
 var file_relic_v1_scan_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.Finding.severity:type_name -> relic.v1.Severity
@@ -5647,77 +5673,79 @@ var file_relic_v1_scan_proto_depIdxs = []int32{
 	33, // 38: relic.v1.Policy.rules:type_name -> relic.v1.PolicyRule
 	34, // 39: relic.v1.ListPoliciesResponse.policies:type_name -> relic.v1.Policy
 	34, // 40: relic.v1.PutPolicyRequest.policy:type_name -> relic.v1.Policy
-	3,  // 41: relic.v1.WatchScope.kind:type_name -> relic.v1.WatchScopeKind
-	41, // 42: relic.v1.Watch.scopes:type_name -> relic.v1.WatchScope
-	42, // 43: relic.v1.ListWatchesResponse.watches:type_name -> relic.v1.Watch
-	42, // 44: relic.v1.PutWatchRequest.watch:type_name -> relic.v1.Watch
-	76, // 45: relic.v1.IgnoreRule.expires:type_name -> google.protobuf.Timestamp
-	50, // 46: relic.v1.IgnoreRule.builds:type_name -> relic.v1.IgnoredBuild
-	49, // 47: relic.v1.ListIgnoreRulesResponse.rules:type_name -> relic.v1.IgnoreRule
-	49, // 48: relic.v1.CreateIgnoreRuleRequest.rule:type_name -> relic.v1.IgnoreRule
-	49, // 49: relic.v1.CreateIgnoreRuleResponse.rule:type_name -> relic.v1.IgnoreRule
-	8,  // 50: relic.v1.GetBuildRunScanResponse.scan:type_name -> relic.v1.ItemScan
-	60, // 51: relic.v1.GetBuildRunScanResponse.violations:type_name -> relic.v1.PolicyViolation
-	8,  // 52: relic.v1.GetPackagesScanResponse.scan:type_name -> relic.v1.ItemScan
-	60, // 53: relic.v1.GetPackagesScanResponse.violations:type_name -> relic.v1.PolicyViolation
-	4,  // 54: relic.v1.ExportVexRequest.format:type_name -> relic.v1.VexFormat
-	49, // 55: relic.v1.ImportVexResponse.rules:type_name -> relic.v1.IgnoreRule
-	5,  // 56: relic.v1.PackageRefusal.kind:type_name -> relic.v1.PackageRefusalKind
-	73, // 57: relic.v1.CheckPackageResponse.refusals:type_name -> relic.v1.PackageRefusal
-	9,  // 58: relic.v1.CheckPackageResponse.risks:type_name -> relic.v1.OperationalRisk
-	15, // 59: relic.v1.ScanService.GetItemScan:input_type -> relic.v1.GetItemScanRequest
-	70, // 60: relic.v1.ScanService.ExplainDownload:input_type -> relic.v1.ExplainDownloadRequest
-	72, // 61: relic.v1.ScanService.CheckPackage:input_type -> relic.v1.CheckPackageRequest
-	57, // 62: relic.v1.ScanService.ScanBuildRun:input_type -> relic.v1.ScanBuildRunRequest
-	59, // 63: relic.v1.ScanService.GetBuildRunScan:input_type -> relic.v1.GetBuildRunScanRequest
-	62, // 64: relic.v1.ScanService.ScanPackages:input_type -> relic.v1.ScanPackagesRequest
-	64, // 65: relic.v1.ScanService.GetPackagesScan:input_type -> relic.v1.GetPackagesScanRequest
-	66, // 66: relic.v1.ScanService.ExportVex:input_type -> relic.v1.ExportVexRequest
-	68, // 67: relic.v1.ScanService.ImportVex:input_type -> relic.v1.ImportVexRequest
-	17, // 68: relic.v1.ScanService.GetItemSbom:input_type -> relic.v1.GetItemSbomRequest
-	23, // 69: relic.v1.ScanService.ListFindings:input_type -> relic.v1.ListFindingsRequest
-	10, // 70: relic.v1.ScanService.ListOperationalRisks:input_type -> relic.v1.ListOperationalRisksRequest
-	12, // 71: relic.v1.ScanService.GetEndOfLifeStatus:input_type -> relic.v1.GetEndOfLifeStatusRequest
-	27, // 72: relic.v1.ScanService.ListCves:input_type -> relic.v1.ListCvesRequest
-	31, // 73: relic.v1.ScanService.GetCve:input_type -> relic.v1.GetCveRequest
-	35, // 74: relic.v1.ScanService.ListPolicies:input_type -> relic.v1.ListPoliciesRequest
-	37, // 75: relic.v1.ScanService.PutPolicy:input_type -> relic.v1.PutPolicyRequest
-	39, // 76: relic.v1.ScanService.DeletePolicy:input_type -> relic.v1.DeletePolicyRequest
-	43, // 77: relic.v1.ScanService.ListWatches:input_type -> relic.v1.ListWatchesRequest
-	45, // 78: relic.v1.ScanService.PutWatch:input_type -> relic.v1.PutWatchRequest
-	47, // 79: relic.v1.ScanService.DeleteWatch:input_type -> relic.v1.DeleteWatchRequest
-	51, // 80: relic.v1.ScanService.ListIgnoreRules:input_type -> relic.v1.ListIgnoreRulesRequest
-	53, // 81: relic.v1.ScanService.CreateIgnoreRule:input_type -> relic.v1.CreateIgnoreRuleRequest
-	55, // 82: relic.v1.ScanService.DeleteIgnoreRule:input_type -> relic.v1.DeleteIgnoreRuleRequest
-	16, // 83: relic.v1.ScanService.GetItemScan:output_type -> relic.v1.GetItemScanResponse
-	71, // 84: relic.v1.ScanService.ExplainDownload:output_type -> relic.v1.ExplainDownloadResponse
-	74, // 85: relic.v1.ScanService.CheckPackage:output_type -> relic.v1.CheckPackageResponse
-	58, // 86: relic.v1.ScanService.ScanBuildRun:output_type -> relic.v1.ScanBuildRunResponse
-	61, // 87: relic.v1.ScanService.GetBuildRunScan:output_type -> relic.v1.GetBuildRunScanResponse
-	63, // 88: relic.v1.ScanService.ScanPackages:output_type -> relic.v1.ScanPackagesResponse
-	65, // 89: relic.v1.ScanService.GetPackagesScan:output_type -> relic.v1.GetPackagesScanResponse
-	67, // 90: relic.v1.ScanService.ExportVex:output_type -> relic.v1.ExportVexResponse
-	69, // 91: relic.v1.ScanService.ImportVex:output_type -> relic.v1.ImportVexResponse
-	21, // 92: relic.v1.ScanService.GetItemSbom:output_type -> relic.v1.GetItemSbomResponse
-	24, // 93: relic.v1.ScanService.ListFindings:output_type -> relic.v1.ListFindingsResponse
-	11, // 94: relic.v1.ScanService.ListOperationalRisks:output_type -> relic.v1.ListOperationalRisksResponse
-	13, // 95: relic.v1.ScanService.GetEndOfLifeStatus:output_type -> relic.v1.GetEndOfLifeStatusResponse
-	28, // 96: relic.v1.ScanService.ListCves:output_type -> relic.v1.ListCvesResponse
-	32, // 97: relic.v1.ScanService.GetCve:output_type -> relic.v1.GetCveResponse
-	36, // 98: relic.v1.ScanService.ListPolicies:output_type -> relic.v1.ListPoliciesResponse
-	38, // 99: relic.v1.ScanService.PutPolicy:output_type -> relic.v1.PutPolicyResponse
-	40, // 100: relic.v1.ScanService.DeletePolicy:output_type -> relic.v1.DeletePolicyResponse
-	44, // 101: relic.v1.ScanService.ListWatches:output_type -> relic.v1.ListWatchesResponse
-	46, // 102: relic.v1.ScanService.PutWatch:output_type -> relic.v1.PutWatchResponse
-	48, // 103: relic.v1.ScanService.DeleteWatch:output_type -> relic.v1.DeleteWatchResponse
-	52, // 104: relic.v1.ScanService.ListIgnoreRules:output_type -> relic.v1.ListIgnoreRulesResponse
-	54, // 105: relic.v1.ScanService.CreateIgnoreRule:output_type -> relic.v1.CreateIgnoreRuleResponse
-	56, // 106: relic.v1.ScanService.DeleteIgnoreRule:output_type -> relic.v1.DeleteIgnoreRuleResponse
-	83, // [83:107] is the sub-list for method output_type
-	59, // [59:83] is the sub-list for method input_type
-	59, // [59:59] is the sub-list for extension type_name
-	59, // [59:59] is the sub-list for extension extendee
-	0,  // [0:59] is the sub-list for field type_name
+	77, // 41: relic.v1.PutPolicyRequest.update_mask:type_name -> google.protobuf.FieldMask
+	3,  // 42: relic.v1.WatchScope.kind:type_name -> relic.v1.WatchScopeKind
+	41, // 43: relic.v1.Watch.scopes:type_name -> relic.v1.WatchScope
+	42, // 44: relic.v1.ListWatchesResponse.watches:type_name -> relic.v1.Watch
+	42, // 45: relic.v1.PutWatchRequest.watch:type_name -> relic.v1.Watch
+	77, // 46: relic.v1.PutWatchRequest.update_mask:type_name -> google.protobuf.FieldMask
+	76, // 47: relic.v1.IgnoreRule.expires:type_name -> google.protobuf.Timestamp
+	50, // 48: relic.v1.IgnoreRule.builds:type_name -> relic.v1.IgnoredBuild
+	49, // 49: relic.v1.ListIgnoreRulesResponse.rules:type_name -> relic.v1.IgnoreRule
+	49, // 50: relic.v1.CreateIgnoreRuleRequest.rule:type_name -> relic.v1.IgnoreRule
+	49, // 51: relic.v1.CreateIgnoreRuleResponse.rule:type_name -> relic.v1.IgnoreRule
+	8,  // 52: relic.v1.GetBuildRunScanResponse.scan:type_name -> relic.v1.ItemScan
+	60, // 53: relic.v1.GetBuildRunScanResponse.violations:type_name -> relic.v1.PolicyViolation
+	8,  // 54: relic.v1.GetPackagesScanResponse.scan:type_name -> relic.v1.ItemScan
+	60, // 55: relic.v1.GetPackagesScanResponse.violations:type_name -> relic.v1.PolicyViolation
+	4,  // 56: relic.v1.ExportVexRequest.format:type_name -> relic.v1.VexFormat
+	49, // 57: relic.v1.ImportVexResponse.rules:type_name -> relic.v1.IgnoreRule
+	5,  // 58: relic.v1.PackageRefusal.kind:type_name -> relic.v1.PackageRefusalKind
+	73, // 59: relic.v1.CheckPackageResponse.refusals:type_name -> relic.v1.PackageRefusal
+	9,  // 60: relic.v1.CheckPackageResponse.risks:type_name -> relic.v1.OperationalRisk
+	15, // 61: relic.v1.ScanService.GetItemScan:input_type -> relic.v1.GetItemScanRequest
+	70, // 62: relic.v1.ScanService.ExplainDownload:input_type -> relic.v1.ExplainDownloadRequest
+	72, // 63: relic.v1.ScanService.CheckPackage:input_type -> relic.v1.CheckPackageRequest
+	57, // 64: relic.v1.ScanService.ScanBuildRun:input_type -> relic.v1.ScanBuildRunRequest
+	59, // 65: relic.v1.ScanService.GetBuildRunScan:input_type -> relic.v1.GetBuildRunScanRequest
+	62, // 66: relic.v1.ScanService.ScanPackages:input_type -> relic.v1.ScanPackagesRequest
+	64, // 67: relic.v1.ScanService.GetPackagesScan:input_type -> relic.v1.GetPackagesScanRequest
+	66, // 68: relic.v1.ScanService.ExportVex:input_type -> relic.v1.ExportVexRequest
+	68, // 69: relic.v1.ScanService.ImportVex:input_type -> relic.v1.ImportVexRequest
+	17, // 70: relic.v1.ScanService.GetItemSbom:input_type -> relic.v1.GetItemSbomRequest
+	23, // 71: relic.v1.ScanService.ListFindings:input_type -> relic.v1.ListFindingsRequest
+	10, // 72: relic.v1.ScanService.ListOperationalRisks:input_type -> relic.v1.ListOperationalRisksRequest
+	12, // 73: relic.v1.ScanService.GetEndOfLifeStatus:input_type -> relic.v1.GetEndOfLifeStatusRequest
+	27, // 74: relic.v1.ScanService.ListCves:input_type -> relic.v1.ListCvesRequest
+	31, // 75: relic.v1.ScanService.GetCve:input_type -> relic.v1.GetCveRequest
+	35, // 76: relic.v1.ScanService.ListPolicies:input_type -> relic.v1.ListPoliciesRequest
+	37, // 77: relic.v1.ScanService.PutPolicy:input_type -> relic.v1.PutPolicyRequest
+	39, // 78: relic.v1.ScanService.DeletePolicy:input_type -> relic.v1.DeletePolicyRequest
+	43, // 79: relic.v1.ScanService.ListWatches:input_type -> relic.v1.ListWatchesRequest
+	45, // 80: relic.v1.ScanService.PutWatch:input_type -> relic.v1.PutWatchRequest
+	47, // 81: relic.v1.ScanService.DeleteWatch:input_type -> relic.v1.DeleteWatchRequest
+	51, // 82: relic.v1.ScanService.ListIgnoreRules:input_type -> relic.v1.ListIgnoreRulesRequest
+	53, // 83: relic.v1.ScanService.CreateIgnoreRule:input_type -> relic.v1.CreateIgnoreRuleRequest
+	55, // 84: relic.v1.ScanService.DeleteIgnoreRule:input_type -> relic.v1.DeleteIgnoreRuleRequest
+	16, // 85: relic.v1.ScanService.GetItemScan:output_type -> relic.v1.GetItemScanResponse
+	71, // 86: relic.v1.ScanService.ExplainDownload:output_type -> relic.v1.ExplainDownloadResponse
+	74, // 87: relic.v1.ScanService.CheckPackage:output_type -> relic.v1.CheckPackageResponse
+	58, // 88: relic.v1.ScanService.ScanBuildRun:output_type -> relic.v1.ScanBuildRunResponse
+	61, // 89: relic.v1.ScanService.GetBuildRunScan:output_type -> relic.v1.GetBuildRunScanResponse
+	63, // 90: relic.v1.ScanService.ScanPackages:output_type -> relic.v1.ScanPackagesResponse
+	65, // 91: relic.v1.ScanService.GetPackagesScan:output_type -> relic.v1.GetPackagesScanResponse
+	67, // 92: relic.v1.ScanService.ExportVex:output_type -> relic.v1.ExportVexResponse
+	69, // 93: relic.v1.ScanService.ImportVex:output_type -> relic.v1.ImportVexResponse
+	21, // 94: relic.v1.ScanService.GetItemSbom:output_type -> relic.v1.GetItemSbomResponse
+	24, // 95: relic.v1.ScanService.ListFindings:output_type -> relic.v1.ListFindingsResponse
+	11, // 96: relic.v1.ScanService.ListOperationalRisks:output_type -> relic.v1.ListOperationalRisksResponse
+	13, // 97: relic.v1.ScanService.GetEndOfLifeStatus:output_type -> relic.v1.GetEndOfLifeStatusResponse
+	28, // 98: relic.v1.ScanService.ListCves:output_type -> relic.v1.ListCvesResponse
+	32, // 99: relic.v1.ScanService.GetCve:output_type -> relic.v1.GetCveResponse
+	36, // 100: relic.v1.ScanService.ListPolicies:output_type -> relic.v1.ListPoliciesResponse
+	38, // 101: relic.v1.ScanService.PutPolicy:output_type -> relic.v1.PutPolicyResponse
+	40, // 102: relic.v1.ScanService.DeletePolicy:output_type -> relic.v1.DeletePolicyResponse
+	44, // 103: relic.v1.ScanService.ListWatches:output_type -> relic.v1.ListWatchesResponse
+	46, // 104: relic.v1.ScanService.PutWatch:output_type -> relic.v1.PutWatchResponse
+	48, // 105: relic.v1.ScanService.DeleteWatch:output_type -> relic.v1.DeleteWatchResponse
+	52, // 106: relic.v1.ScanService.ListIgnoreRules:output_type -> relic.v1.ListIgnoreRulesResponse
+	54, // 107: relic.v1.ScanService.CreateIgnoreRule:output_type -> relic.v1.CreateIgnoreRuleResponse
+	56, // 108: relic.v1.ScanService.DeleteIgnoreRule:output_type -> relic.v1.DeleteIgnoreRuleResponse
+	85, // [85:109] is the sub-list for method output_type
+	61, // [61:85] is the sub-list for method input_type
+	61, // [61:61] is the sub-list for extension type_name
+	61, // [61:61] is the sub-list for extension extendee
+	0,  // [0:61] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_scan_proto_init() }

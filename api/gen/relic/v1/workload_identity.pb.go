@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -359,8 +360,11 @@ func (x *GetWorkloadIdentityResponse) GetWorkloadIdentity() *WorkloadIdentity {
 type PutWorkloadIdentityRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	WorkloadIdentity *WorkloadIdentity      `protobuf:"bytes,1,opt,name=workload_identity,json=workloadIdentity,proto3" json:"workload_identity,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PutWorkloadIdentityRequest) Reset() {
@@ -396,6 +400,13 @@ func (*PutWorkloadIdentityRequest) Descriptor() ([]byte, []int) {
 func (x *PutWorkloadIdentityRequest) GetWorkloadIdentity() *WorkloadIdentity {
 	if x != nil {
 		return x.WorkloadIdentity
+	}
+	return nil
+}
+
+func (x *PutWorkloadIdentityRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -528,7 +539,7 @@ var File_relic_v1_workload_identity_proto protoreflect.FileDescriptor
 
 const file_relic_v1_workload_identity_proto_rawDesc = "" +
 	"\n" +
-	" relic/v1/workload_identity.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x16relic/v1/options.proto\"\xb1\x01\n" +
+	" relic/v1/workload_identity.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x16relic/v1/options.proto\"\xb1\x01\n" +
 	"\fWorkloadRule\x12:\n" +
 	"\x06claims\x18\x01 \x03(\v2\".relic.v1.WorkloadRule.ClaimsEntryR\x06claims\x12\x12\n" +
 	"\x04user\x18\x02 \x01(\tR\x04user\x12\x16\n" +
@@ -550,18 +561,20 @@ const file_relic_v1_workload_identity_proto_rawDesc = "" +
 	"\x1aGetWorkloadIdentityRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"f\n" +
 	"\x1bGetWorkloadIdentityResponse\x12G\n" +
-	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"e\n" +
+	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"\xa2\x01\n" +
 	"\x1aPutWorkloadIdentityRequest\x12G\n" +
-	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"f\n" +
+	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"f\n" +
 	"\x1bPutWorkloadIdentityResponse\x12G\n" +
 	"\x11workload_identity\x18\x01 \x01(\v2\x1a.relic.v1.WorkloadIdentityR\x10workloadIdentity\"3\n" +
 	"\x1dDeleteWorkloadIdentityRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\" \n" +
-	"\x1eDeleteWorkloadIdentityResponse2\x9d\x05\n" +
+	"\x1eDeleteWorkloadIdentityResponse2\xea\x05\n" +
 	"\x17WorkloadIdentityService\x12\x94\x01\n" +
 	"\x16ListWorkloadIdentities\x12'.relic.v1.ListWorkloadIdentitiesRequest\x1a(.relic.v1.ListWorkloadIdentitiesResponse\"'\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1d\x12\x1b/api/v1/workload-identities\x12\x92\x01\n" +
-	"\x13GetWorkloadIdentity\x12$.relic.v1.GetWorkloadIdentityRequest\x1a%.relic.v1.GetWorkloadIdentityResponse\".\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02$\x12\"/api/v1/workload-identities/{name}\x12\xb7\x01\n" +
-	"\x13PutWorkloadIdentity\x12$.relic.v1.PutWorkloadIdentityRequest\x1a%.relic.v1.PutWorkloadIdentityResponse\"S\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02I:\x11workload_identity\x1a4/api/v1/workload-identities/{workload_identity.name}\x12\x9b\x01\n" +
+	"\x13GetWorkloadIdentity\x12$.relic.v1.GetWorkloadIdentityRequest\x1a%.relic.v1.GetWorkloadIdentityResponse\".\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02$\x12\"/api/v1/workload-identities/{name}\x12\x84\x02\n" +
+	"\x13PutWorkloadIdentity\x12$.relic.v1.PutWorkloadIdentityRequest\x1a%.relic.v1.PutWorkloadIdentityResponse\"\x9f\x01\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x94\x01:\x11workload_identityZI:\x11workload_identity24/api/v1/workload-identities/{workload_identity.name}\x1a4/api/v1/workload-identities/{workload_identity.name}\x12\x9b\x01\n" +
 	"\x16DeleteWorkloadIdentity\x12'.relic.v1.DeleteWorkloadIdentityRequest\x1a(.relic.v1.DeleteWorkloadIdentityResponse\".\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02$*\"/api/v1/workload-identities/{name}B\x86\x01\n" +
 	"\fcom.relic.v1B\x15WorkloadIdentityProtoP\x01Z\x1erelic/api/gen/relic/v1;relicv1\xa2\x02\x03RXX\xaa\x02\bRelic.V1\xca\x02\bRelic\\V1\xe2\x02\x14Relic\\V1\\GPBMetadata\xea\x02\tRelic::V1b\x06proto3"
 
@@ -590,6 +603,7 @@ var file_relic_v1_workload_identity_proto_goTypes = []any{
 	(*DeleteWorkloadIdentityRequest)(nil),  // 8: relic.v1.DeleteWorkloadIdentityRequest
 	(*DeleteWorkloadIdentityResponse)(nil), // 9: relic.v1.DeleteWorkloadIdentityResponse
 	nil,                                    // 10: relic.v1.WorkloadRule.ClaimsEntry
+	(*fieldmaskpb.FieldMask)(nil),          // 11: google.protobuf.FieldMask
 }
 var file_relic_v1_workload_identity_proto_depIdxs = []int32{
 	10, // 0: relic.v1.WorkloadRule.claims:type_name -> relic.v1.WorkloadRule.ClaimsEntry
@@ -597,20 +611,21 @@ var file_relic_v1_workload_identity_proto_depIdxs = []int32{
 	1,  // 2: relic.v1.ListWorkloadIdentitiesResponse.workload_identities:type_name -> relic.v1.WorkloadIdentity
 	1,  // 3: relic.v1.GetWorkloadIdentityResponse.workload_identity:type_name -> relic.v1.WorkloadIdentity
 	1,  // 4: relic.v1.PutWorkloadIdentityRequest.workload_identity:type_name -> relic.v1.WorkloadIdentity
-	1,  // 5: relic.v1.PutWorkloadIdentityResponse.workload_identity:type_name -> relic.v1.WorkloadIdentity
-	2,  // 6: relic.v1.WorkloadIdentityService.ListWorkloadIdentities:input_type -> relic.v1.ListWorkloadIdentitiesRequest
-	4,  // 7: relic.v1.WorkloadIdentityService.GetWorkloadIdentity:input_type -> relic.v1.GetWorkloadIdentityRequest
-	6,  // 8: relic.v1.WorkloadIdentityService.PutWorkloadIdentity:input_type -> relic.v1.PutWorkloadIdentityRequest
-	8,  // 9: relic.v1.WorkloadIdentityService.DeleteWorkloadIdentity:input_type -> relic.v1.DeleteWorkloadIdentityRequest
-	3,  // 10: relic.v1.WorkloadIdentityService.ListWorkloadIdentities:output_type -> relic.v1.ListWorkloadIdentitiesResponse
-	5,  // 11: relic.v1.WorkloadIdentityService.GetWorkloadIdentity:output_type -> relic.v1.GetWorkloadIdentityResponse
-	7,  // 12: relic.v1.WorkloadIdentityService.PutWorkloadIdentity:output_type -> relic.v1.PutWorkloadIdentityResponse
-	9,  // 13: relic.v1.WorkloadIdentityService.DeleteWorkloadIdentity:output_type -> relic.v1.DeleteWorkloadIdentityResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	11, // 5: relic.v1.PutWorkloadIdentityRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 6: relic.v1.PutWorkloadIdentityResponse.workload_identity:type_name -> relic.v1.WorkloadIdentity
+	2,  // 7: relic.v1.WorkloadIdentityService.ListWorkloadIdentities:input_type -> relic.v1.ListWorkloadIdentitiesRequest
+	4,  // 8: relic.v1.WorkloadIdentityService.GetWorkloadIdentity:input_type -> relic.v1.GetWorkloadIdentityRequest
+	6,  // 9: relic.v1.WorkloadIdentityService.PutWorkloadIdentity:input_type -> relic.v1.PutWorkloadIdentityRequest
+	8,  // 10: relic.v1.WorkloadIdentityService.DeleteWorkloadIdentity:input_type -> relic.v1.DeleteWorkloadIdentityRequest
+	3,  // 11: relic.v1.WorkloadIdentityService.ListWorkloadIdentities:output_type -> relic.v1.ListWorkloadIdentitiesResponse
+	5,  // 12: relic.v1.WorkloadIdentityService.GetWorkloadIdentity:output_type -> relic.v1.GetWorkloadIdentityResponse
+	7,  // 13: relic.v1.WorkloadIdentityService.PutWorkloadIdentity:output_type -> relic.v1.PutWorkloadIdentityResponse
+	9,  // 14: relic.v1.WorkloadIdentityService.DeleteWorkloadIdentity:output_type -> relic.v1.DeleteWorkloadIdentityResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_workload_identity_proto_init() }

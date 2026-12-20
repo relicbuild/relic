@@ -96,7 +96,7 @@ func (s *securityServer) PutUser(
 	case err == nil:
 		u.Extensions = old.Extensions
 
-		if u.Groups == nil {
+		if u.Groups == nil && req.GetUpdateMask() != nil {
 			u.Groups = []string{}
 		}
 	case !errors.Is(err, security.ErrNotFound):

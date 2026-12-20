@@ -36,6 +36,10 @@
         "additionalProperties": true,
         "description": "Contains an arbitrary serialized message along with a @type that describes the type of the serialized message."
       },
+      "google.protobuf.FieldMask": {
+        "type": "string",
+        "description": "Comma-separated field paths in lowerCamelCase (for example, `user.displayName,photo`)."
+      },
       "google.protobuf.Timestamp": {
         "type": "string",
         "examples": [
@@ -7233,6 +7237,11 @@
           "policy": {
             "title": "policy",
             "$ref": "#/components/schemas/relic.v1.CleanupPolicy"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutCleanupPolicyRequest",
@@ -7255,6 +7264,11 @@
           "group": {
             "title": "group",
             "$ref": "#/components/schemas/relic.v1.Group"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutGroupRequest",
@@ -7305,6 +7319,11 @@
           "identityProvider": {
             "title": "identity_provider",
             "$ref": "#/components/schemas/relic.v1.IdentityProvider"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutIdentityProviderRequest",
@@ -7327,6 +7346,11 @@
           "ldapGroupMapping": {
             "title": "ldap_group_mapping",
             "$ref": "#/components/schemas/relic.v1.LdapGroupMapping"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutLdapGroupMappingRequest",
@@ -7343,6 +7367,11 @@
           "ldapServer": {
             "title": "ldap_server",
             "$ref": "#/components/schemas/relic.v1.LdapServer"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutLdapServerRequest",
@@ -7359,6 +7388,11 @@
           "permission": {
             "title": "permission",
             "$ref": "#/components/schemas/relic.v1.Permission"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutPermissionRequest",
@@ -7381,6 +7415,11 @@
           "policy": {
             "title": "policy",
             "$ref": "#/components/schemas/relic.v1.Policy"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutPolicyRequest",
@@ -7397,6 +7436,11 @@
           "project": {
             "title": "project",
             "$ref": "#/components/schemas/relic.v1.Project"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutProjectRequest",
@@ -7419,6 +7463,11 @@
           "promotionGate": {
             "title": "promotion_gate",
             "$ref": "#/components/schemas/relic.v1.PromotionGate"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutPromotionGateRequest",
@@ -7441,6 +7490,11 @@
           "replication": {
             "title": "replication",
             "$ref": "#/components/schemas/relic.v1.Replication"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutReplicationRequest",
@@ -7457,6 +7511,11 @@
           "user": {
             "title": "user",
             "$ref": "#/components/schemas/relic.v1.User"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutUserRequest",
@@ -7483,6 +7542,11 @@
           "watch": {
             "title": "watch",
             "$ref": "#/components/schemas/relic.v1.Watch"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutWatchRequest",
@@ -7499,6 +7563,11 @@
           "webhook": {
             "title": "webhook",
             "$ref": "#/components/schemas/relic.v1.Webhook"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutWebhookRequest",
@@ -7521,6 +7590,11 @@
           "workloadIdentity": {
             "title": "workload_identity",
             "$ref": "#/components/schemas/relic.v1.WorkloadIdentity"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "PutWorkloadIdentityRequest",
@@ -9147,6 +9221,11 @@
           "repository": {
             "title": "repository",
             "$ref": "#/components/schemas/relic.v1.Repository"
+          },
+          "updateMask": {
+            "title": "update_mask",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "$ref": "#/components/schemas/google.protobuf.FieldMask"
           }
         },
         "title": "UpdateRepositoryRequest",
@@ -10788,6 +10867,73 @@
               "type": "string",
               "title": "name"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "policy",
+                "$ref": "#/components/schemas/relic.v1.CleanupPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutCleanupPolicyResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "CleanupService"
+        ],
+        "summary": "PutCleanupPolicy",
+        "description": "PutCleanupPolicy creates or replaces a policy.",
+        "operationId": "CleanupService_PutCleanupPolicy2",
+        "parameters": [
+          {
+            "name": "policy.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -11314,6 +11460,73 @@
               "type": "string",
               "title": "name"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "group",
+                "$ref": "#/components/schemas/relic.v1.Group"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutGroupResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "SecurityService"
+        ],
+        "summary": "PutGroup",
+        "description": "PutGroup creates or replaces a group and its members.",
+        "operationId": "SecurityService_PutGroup2",
+        "parameters": [
+          {
+            "name": "group.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -11597,6 +11810,73 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "identity_provider",
+                "$ref": "#/components/schemas/relic.v1.IdentityProvider"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutIdentityProviderResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "IdentityProviderService"
+        ],
+        "summary": "PutIdentityProvider",
+        "description": "PutIdentityProvider creates or replaces an identity provider. An empty\n client secret keeps the stored one.",
+        "operationId": "IdentityProviderService_PutIdentityProvider2",
+        "parameters": [
+          {
+            "name": "identityProvider.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -12056,6 +12336,72 @@
               "type": "string",
               "title": "name"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ldap_group_mapping",
+                "$ref": "#/components/schemas/relic.v1.LdapGroupMapping"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutLdapGroupMappingResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "LdapService"
+        ],
+        "summary": "PutLdapGroupMapping",
+        "operationId": "LdapService_PutLdapGroupMapping2",
+        "parameters": [
+          {
+            "name": "ldapGroupMapping.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -12181,6 +12527,73 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "ldap_server",
+                "$ref": "#/components/schemas/relic.v1.LdapServer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutLdapServerResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "LdapService"
+        ],
+        "summary": "PutLdapServer",
+        "description": "PutLdapServer creates or replaces an LDAP server. An empty manager password\n keeps the stored one.",
+        "operationId": "LdapService_PutLdapServer2",
+        "parameters": [
+          {
+            "name": "ldapServer.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -12648,6 +13061,73 @@
               "type": "string",
               "title": "name"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "permission",
+                "$ref": "#/components/schemas/relic.v1.Permission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutPermissionResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "SecurityService"
+        ],
+        "summary": "PutPermission",
+        "description": "PutPermission creates or replaces a permission.",
+        "operationId": "SecurityService_PutPermission2",
+        "parameters": [
+          {
+            "name": "permission.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -12772,6 +13252,72 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "policy",
+                "$ref": "#/components/schemas/relic.v1.Policy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutPolicyResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "ScanService"
+        ],
+        "summary": "PutPolicy",
+        "operationId": "ScanService_PutPolicy2",
+        "parameters": [
+          {
+            "name": "policy.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -13253,6 +13799,73 @@
               "type": "string",
               "title": "key"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "project",
+                "$ref": "#/components/schemas/relic.v1.Project"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutProjectResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "ProjectService"
+        ],
+        "summary": "PutProject",
+        "operationId": "ProjectService_PutProject2",
+        "parameters": [
+          {
+            "name": "project.key",
+            "in": "path",
+            "description": "key is 2 to 32 lower-case letters and digits, starting with a letter.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "key"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -13417,6 +14030,72 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "promotion_gate",
+                "$ref": "#/components/schemas/relic.v1.PromotionGate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutPromotionGateResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "PromotionGateService"
+        ],
+        "summary": "PutPromotionGate",
+        "operationId": "PromotionGateService_PutPromotionGate2",
+        "parameters": [
+          {
+            "name": "promotionGate.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -14627,6 +15306,73 @@
               "type": "string",
               "title": "repository"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "replication",
+                "$ref": "#/components/schemas/relic.v1.Replication"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutReplicationResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "ReplicationService"
+        ],
+        "summary": "PutReplication",
+        "description": "PutReplication creates or replaces a repository's replication. An empty\n password keeps the stored one.",
+        "operationId": "ReplicationService_PutReplication2",
+        "parameters": [
+          {
+            "name": "replication.repository",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "repository"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -14679,6 +15425,73 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "repository",
+                "$ref": "#/components/schemas/relic.v1.Repository"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.UpdateRepositoryResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "RepositoryService"
+        ],
+        "summary": "UpdateRepository",
+        "description": "UpdateRepository replaces a repository's settings. An empty remote\n password keeps the stored one. Administrators may, and a project's admins\n within their project.",
+        "operationId": "RepositoryService_UpdateRepository2",
+        "parameters": [
+          {
+            "name": "repository.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -17380,7 +18193,7 @@
           "SecurityService"
         ],
         "summary": "PutUser",
-        "description": "PutUser creates or replaces a user. A new user needs a password; a\n replaced one keeps it when none is given.",
+        "description": "PutUser creates or replaces a user. A new user needs a password; a\n replaced one keeps it when none is given. Without an update mask it also\n keeps its groups when none are given.",
         "operationId": "SecurityService_PutUser",
         "parameters": [
           {
@@ -17390,6 +18203,73 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "user",
+                "$ref": "#/components/schemas/relic.v1.User"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutUserResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "SecurityService"
+        ],
+        "summary": "PutUser",
+        "description": "PutUser creates or replaces a user. A new user needs a password; a\n replaced one keeps it when none is given. Without an update mask it also\n keeps its groups when none are given.",
+        "operationId": "SecurityService_PutUser2",
+        "parameters": [
+          {
+            "name": "user.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -18036,6 +18916,72 @@
               "type": "string",
               "title": "name"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "watch",
+                "$ref": "#/components/schemas/relic.v1.Watch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutWatchResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "ScanService"
+        ],
+        "summary": "PutWatch",
+        "operationId": "ScanService_PutWatch2",
+        "parameters": [
+          {
+            "name": "watch.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -18402,6 +19348,72 @@
               "type": "string",
               "title": "name"
             }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "webhook",
+                "$ref": "#/components/schemas/relic.v1.Webhook"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutWebhookResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "WebhookService"
+        ],
+        "summary": "PutWebhook",
+        "operationId": "WebhookService_PutWebhook2",
+        "parameters": [
+          {
+            "name": "webhook.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -18567,6 +19579,72 @@
             "schema": {
               "type": "string",
               "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "workload_identity",
+                "$ref": "#/components/schemas/relic.v1.WorkloadIdentity"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.PutWorkloadIdentityResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "WorkloadIdentityService"
+        ],
+        "summary": "PutWorkloadIdentity",
+        "operationId": "WorkloadIdentityService_PutWorkloadIdentity2",
+        "parameters": [
+          {
+            "name": "workloadIdentity.name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
+            "schema": {
+              "type": "string"
             }
           }
         ],

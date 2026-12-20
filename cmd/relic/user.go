@@ -162,7 +162,7 @@ func userUpdateCmd(g *globals) *cobra.Command {
 
 			settings.apply(cmd, u)
 
-			if err := putUser(cmd.Context(), c, u); err != nil {
+			if err := updateUser(cmd.Context(), c, u); err != nil {
 				return fmt.Errorf("update %s: %w", args[0], err)
 			}
 
@@ -219,7 +219,7 @@ func userPasswordCmd(g *globals) *cobra.Command {
 				return err
 			}
 
-			if err := putUser(cmd.Context(), c, u); err != nil {
+			if err := updateUser(cmd.Context(), c, u); err != nil {
 				return fmt.Errorf("set the password of %s: %w", args[0], err)
 			}
 

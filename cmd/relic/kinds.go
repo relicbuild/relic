@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	relicv1 "relic/api/gen/relic/v1"
 )
@@ -127,7 +128,7 @@ var kinds = []*kind{
 			return message(r, err, (*relicv1.GetUserResponse).GetUser)
 		},
 		create: putUser,
-		update: putUser,
+		update: updateUser,
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.security.DeleteUser(ctx, &relicv1.DeleteUserRequest{
 				Name: name,
@@ -789,6 +790,45 @@ func putUser(ctx context.Context, c *client, m proto.Message) error {
 	})
 
 	return err
+}
+
+// updateUser saves an existing user. Only an update mask takes a user out of the last group: without one the
+// server keeps the groups of a user sent without any.
+func updateUser(ctx context.Context, c *client, m proto.Message) error {
+	u, _ := m.(*relicv1.User)
+	if len(u.GetGroups()) > 0 {
+		return putUser(ctx, c, u)
+	}
+
+	mask := &fieldmaskpb.FieldMask{
+		Paths: []string{
+			"email",
+			"admin",
+			"viewer",
+			"disabled",
+			"groups",
+		},
+	}
+	if u.GetPassword() != "" {
+		mask.Paths = append(mask.Paths, "password")
+	}
+
+	res, err := c.security.PutUser(ctx, &relicv1.PutUserRequest{
+		User:       u,
+		UpdateMask: mask,
+	})
+	if err != nil {
+		return err
+	}
+
+	if kept := res.GetUser().GetGroups(); len(kept) > 0 {
+		return fmt.Errorf(
+			"this server keeps the groups %s: take the user out with relic group member-remove",
+			strings.Join(kept, ", "),
+		)
+	}
+
+	return nil
 }
 
 func putGroup(ctx context.Context, c *client, m proto.Message) error {

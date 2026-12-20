@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -407,8 +408,11 @@ func (x *GetCleanupPolicyResponse) GetPolicy() *CleanupPolicy {
 }
 
 type PutCleanupPolicyRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Policy        *CleanupPolicy         `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Policy *CleanupPolicy         `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -446,6 +450,13 @@ func (*PutCleanupPolicyRequest) Descriptor() ([]byte, []int) {
 func (x *PutCleanupPolicyRequest) GetPolicy() *CleanupPolicy {
 	if x != nil {
 		return x.Policy
+	}
+	return nil
+}
+
+func (x *PutCleanupPolicyRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -763,7 +774,7 @@ var File_relic_v1_cleanup_proto protoreflect.FileDescriptor
 
 const file_relic_v1_cleanup_proto_rawDesc = "" +
 	"\n" +
-	"\x16relic/v1/cleanup.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xde\x03\n" +
+	"\x16relic/v1/cleanup.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xde\x03\n" +
 	"\rCleanupPolicy\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\x12\"\n" +
@@ -795,9 +806,11 @@ const file_relic_v1_cleanup_proto_rawDesc = "" +
 	"\x17GetCleanupPolicyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"K\n" +
 	"\x18GetCleanupPolicyResponse\x12/\n" +
-	"\x06policy\x18\x01 \x01(\v2\x17.relic.v1.CleanupPolicyR\x06policy\"J\n" +
+	"\x06policy\x18\x01 \x01(\v2\x17.relic.v1.CleanupPolicyR\x06policy\"\x87\x01\n" +
 	"\x17PutCleanupPolicyRequest\x12/\n" +
-	"\x06policy\x18\x01 \x01(\v2\x17.relic.v1.CleanupPolicyR\x06policy\"K\n" +
+	"\x06policy\x18\x01 \x01(\v2\x17.relic.v1.CleanupPolicyR\x06policy\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"K\n" +
 	"\x18PutCleanupPolicyResponse\x12/\n" +
 	"\x06policy\x18\x01 \x01(\v2\x17.relic.v1.CleanupPolicyR\x06policy\"0\n" +
 	"\x1aDeleteCleanupPolicyRequest\x12\x12\n" +
@@ -813,11 +826,11 @@ const file_relic_v1_cleanup_proto_rawDesc = "" +
 	"\x17RunCleanupPolicyRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"0\n" +
 	"\x18RunCleanupPolicyResponse\x12\x14\n" +
-	"\x05moved\x18\x01 \x01(\x03R\x05moved2\xf7\x06\n" +
+	"\x05moved\x18\x01 \x01(\x03R\x05moved2\xa9\a\n" +
 	"\x0eCleanupService\x12\x88\x01\n" +
 	"\x13ListCleanupPolicies\x12$.relic.v1.ListCleanupPoliciesRequest\x1a%.relic.v1.ListCleanupPoliciesResponse\"$\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1a\x12\x18/api/v1/cleanup-policies\x12\x86\x01\n" +
-	"\x10GetCleanupPolicy\x12!.relic.v1.GetCleanupPolicyRequest\x1a\".relic.v1.GetCleanupPolicyResponse\"+\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02!\x12\x1f/api/v1/cleanup-policies/{name}\x12\x95\x01\n" +
-	"\x10PutCleanupPolicy\x12!.relic.v1.PutCleanupPolicyRequest\x1a\".relic.v1.PutCleanupPolicyResponse\":\x88\xb5\x18\x03\x82\xd3\xe4\x93\x020:\x06policy\x1a&/api/v1/cleanup-policies/{policy.name}\x12\x8f\x01\n" +
+	"\x10GetCleanupPolicy\x12!.relic.v1.GetCleanupPolicyRequest\x1a\".relic.v1.GetCleanupPolicyResponse\"+\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02!\x12\x1f/api/v1/cleanup-policies/{name}\x12\xc7\x01\n" +
+	"\x10PutCleanupPolicy\x12!.relic.v1.PutCleanupPolicyRequest\x1a\".relic.v1.PutCleanupPolicyResponse\"l\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02b:\x06policyZ0:\x06policy2&/api/v1/cleanup-policies/{policy.name}\x1a&/api/v1/cleanup-policies/{policy.name}\x12\x8f\x01\n" +
 	"\x13DeleteCleanupPolicy\x12$.relic.v1.DeleteCleanupPolicyRequest\x1a%.relic.v1.DeleteCleanupPolicyResponse\"+\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02!*\x1f/api/v1/cleanup-policies/{name}\x12\x96\x01\n" +
 	"\x14PreviewCleanupPolicy\x12%.relic.v1.PreviewCleanupPolicyRequest\x1a&.relic.v1.PreviewCleanupPolicyResponse\"/\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02%:\x01*\" /api/v1/cleanup-policies:preview\x12\x8d\x01\n" +
 	"\x10RunCleanupPolicy\x12!.relic.v1.RunCleanupPolicyRequest\x1a\".relic.v1.RunCleanupPolicyResponse\"2\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02(:\x01*\"#/api/v1/cleanup-policies/{name}:runB}\n" +
@@ -852,6 +865,7 @@ var file_relic_v1_cleanup_proto_goTypes = []any{
 	(*RunCleanupPolicyRequest)(nil),      // 12: relic.v1.RunCleanupPolicyRequest
 	(*RunCleanupPolicyResponse)(nil),     // 13: relic.v1.RunCleanupPolicyResponse
 	(*timestamppb.Timestamp)(nil),        // 14: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),        // 15: google.protobuf.FieldMask
 }
 var file_relic_v1_cleanup_proto_depIdxs = []int32{
 	14, // 0: relic.v1.CleanupPolicy.created:type_name -> google.protobuf.Timestamp
@@ -862,26 +876,27 @@ var file_relic_v1_cleanup_proto_depIdxs = []int32{
 	0,  // 5: relic.v1.ListCleanupPoliciesResponse.policies:type_name -> relic.v1.CleanupPolicy
 	0,  // 6: relic.v1.GetCleanupPolicyResponse.policy:type_name -> relic.v1.CleanupPolicy
 	0,  // 7: relic.v1.PutCleanupPolicyRequest.policy:type_name -> relic.v1.CleanupPolicy
-	0,  // 8: relic.v1.PutCleanupPolicyResponse.policy:type_name -> relic.v1.CleanupPolicy
-	0,  // 9: relic.v1.PreviewCleanupPolicyRequest.policy:type_name -> relic.v1.CleanupPolicy
-	1,  // 10: relic.v1.PreviewCleanupPolicyResponse.candidates:type_name -> relic.v1.CleanupCandidate
-	2,  // 11: relic.v1.CleanupService.ListCleanupPolicies:input_type -> relic.v1.ListCleanupPoliciesRequest
-	4,  // 12: relic.v1.CleanupService.GetCleanupPolicy:input_type -> relic.v1.GetCleanupPolicyRequest
-	6,  // 13: relic.v1.CleanupService.PutCleanupPolicy:input_type -> relic.v1.PutCleanupPolicyRequest
-	8,  // 14: relic.v1.CleanupService.DeleteCleanupPolicy:input_type -> relic.v1.DeleteCleanupPolicyRequest
-	10, // 15: relic.v1.CleanupService.PreviewCleanupPolicy:input_type -> relic.v1.PreviewCleanupPolicyRequest
-	12, // 16: relic.v1.CleanupService.RunCleanupPolicy:input_type -> relic.v1.RunCleanupPolicyRequest
-	3,  // 17: relic.v1.CleanupService.ListCleanupPolicies:output_type -> relic.v1.ListCleanupPoliciesResponse
-	5,  // 18: relic.v1.CleanupService.GetCleanupPolicy:output_type -> relic.v1.GetCleanupPolicyResponse
-	7,  // 19: relic.v1.CleanupService.PutCleanupPolicy:output_type -> relic.v1.PutCleanupPolicyResponse
-	9,  // 20: relic.v1.CleanupService.DeleteCleanupPolicy:output_type -> relic.v1.DeleteCleanupPolicyResponse
-	11, // 21: relic.v1.CleanupService.PreviewCleanupPolicy:output_type -> relic.v1.PreviewCleanupPolicyResponse
-	13, // 22: relic.v1.CleanupService.RunCleanupPolicy:output_type -> relic.v1.RunCleanupPolicyResponse
-	17, // [17:23] is the sub-list for method output_type
-	11, // [11:17] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	15, // 8: relic.v1.PutCleanupPolicyRequest.update_mask:type_name -> google.protobuf.FieldMask
+	0,  // 9: relic.v1.PutCleanupPolicyResponse.policy:type_name -> relic.v1.CleanupPolicy
+	0,  // 10: relic.v1.PreviewCleanupPolicyRequest.policy:type_name -> relic.v1.CleanupPolicy
+	1,  // 11: relic.v1.PreviewCleanupPolicyResponse.candidates:type_name -> relic.v1.CleanupCandidate
+	2,  // 12: relic.v1.CleanupService.ListCleanupPolicies:input_type -> relic.v1.ListCleanupPoliciesRequest
+	4,  // 13: relic.v1.CleanupService.GetCleanupPolicy:input_type -> relic.v1.GetCleanupPolicyRequest
+	6,  // 14: relic.v1.CleanupService.PutCleanupPolicy:input_type -> relic.v1.PutCleanupPolicyRequest
+	8,  // 15: relic.v1.CleanupService.DeleteCleanupPolicy:input_type -> relic.v1.DeleteCleanupPolicyRequest
+	10, // 16: relic.v1.CleanupService.PreviewCleanupPolicy:input_type -> relic.v1.PreviewCleanupPolicyRequest
+	12, // 17: relic.v1.CleanupService.RunCleanupPolicy:input_type -> relic.v1.RunCleanupPolicyRequest
+	3,  // 18: relic.v1.CleanupService.ListCleanupPolicies:output_type -> relic.v1.ListCleanupPoliciesResponse
+	5,  // 19: relic.v1.CleanupService.GetCleanupPolicy:output_type -> relic.v1.GetCleanupPolicyResponse
+	7,  // 20: relic.v1.CleanupService.PutCleanupPolicy:output_type -> relic.v1.PutCleanupPolicyResponse
+	9,  // 21: relic.v1.CleanupService.DeleteCleanupPolicy:output_type -> relic.v1.DeleteCleanupPolicyResponse
+	11, // 22: relic.v1.CleanupService.PreviewCleanupPolicy:output_type -> relic.v1.PreviewCleanupPolicyResponse
+	13, // 23: relic.v1.CleanupService.RunCleanupPolicy:output_type -> relic.v1.RunCleanupPolicyResponse
+	18, // [18:24] is the sub-list for method output_type
+	12, // [12:18] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_cleanup_proto_init() }

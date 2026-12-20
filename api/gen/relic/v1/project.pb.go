@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -419,8 +420,11 @@ func (x *GetProjectResponse) GetProject() *Project {
 }
 
 type PutProjectRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Project       *Project               `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Project *Project               `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -458,6 +462,13 @@ func (*PutProjectRequest) Descriptor() ([]byte, []int) {
 func (x *PutProjectRequest) GetProject() *Project {
 	if x != nil {
 		return x.Project
+	}
+	return nil
+}
+
+func (x *PutProjectRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -887,7 +898,7 @@ var File_relic_v1_project_proto protoreflect.FileDescriptor
 
 const file_relic_v1_project_proto_rawDesc = "" +
 	"\n" +
-	"\x16relic/v1/project.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"d\n" +
+	"\x16relic/v1/project.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"d\n" +
 	"\rProjectMember\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05group\x18\x02 \x01(\bR\x05group\x12)\n" +
@@ -909,9 +920,11 @@ const file_relic_v1_project_proto_rawDesc = "" +
 	"\x11GetProjectRequest\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\"A\n" +
 	"\x12GetProjectResponse\x12+\n" +
-	"\aproject\x18\x01 \x01(\v2\x11.relic.v1.ProjectR\aproject\"@\n" +
+	"\aproject\x18\x01 \x01(\v2\x11.relic.v1.ProjectR\aproject\"}\n" +
 	"\x11PutProjectRequest\x12+\n" +
-	"\aproject\x18\x01 \x01(\v2\x11.relic.v1.ProjectR\aproject\"A\n" +
+	"\aproject\x18\x01 \x01(\v2\x11.relic.v1.ProjectR\aproject\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"A\n" +
 	"\x12PutProjectResponse\x12+\n" +
 	"\aproject\x18\x01 \x01(\v2\x11.relic.v1.ProjectR\aproject\"(\n" +
 	"\x14DeleteProjectRequest\x12\x10\n" +
@@ -937,13 +950,13 @@ const file_relic_v1_project_proto_rawDesc = "" +
 	"\x18PROJECT_ROLE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PROJECT_ROLE_ADMIN\x10\x01\x12\x1a\n" +
 	"\x16PROJECT_ROLE_DEVELOPER\x10\x02\x12\x17\n" +
-	"\x13PROJECT_ROLE_VIEWER\x10\x032\x94\a\n" +
+	"\x13PROJECT_ROLE_VIEWER\x10\x032\xc0\a\n" +
 	"\x0eProjectService\x12k\n" +
 	"\fListProjects\x12\x1d.relic.v1.ListProjectsRequest\x1a\x1e.relic.v1.ListProjectsResponse\"\x1c\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x12\x12\x10/api/v1/projects\x12k\n" +
 	"\n" +
-	"GetProject\x12\x1b.relic.v1.GetProjectRequest\x1a\x1c.relic.v1.GetProjectResponse\"\"\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x18\x12\x16/api/v1/projects/{key}\x12|\n" +
+	"GetProject\x12\x1b.relic.v1.GetProjectRequest\x1a\x1c.relic.v1.GetProjectResponse\"\"\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x18\x12\x16/api/v1/projects/{key}\x12\xa7\x01\n" +
 	"\n" +
-	"PutProject\x12\x1b.relic.v1.PutProjectRequest\x1a\x1c.relic.v1.PutProjectResponse\"3\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02):\aproject\x1a\x1e/api/v1/projects/{project.key}\x12t\n" +
+	"PutProject\x12\x1b.relic.v1.PutProjectRequest\x1a\x1c.relic.v1.PutProjectResponse\"^\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02T:\aprojectZ):\aproject2\x1e/api/v1/projects/{project.key}\x1a\x1e/api/v1/projects/{project.key}\x12t\n" +
 	"\rDeleteProject\x12\x1e.relic.v1.DeleteProjectRequest\x1a\x1f.relic.v1.DeleteProjectResponse\"\"\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x18*\x16/api/v1/projects/{key}\x12\x8b\x01\n" +
 	"\x11SetProjectMembers\x12\".relic.v1.SetProjectMembersRequest\x1a#.relic.v1.SetProjectMembersResponse\"-\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02#:\x01*\x1a\x1e/api/v1/projects/{key}/members\x12\x8d\x01\n" +
 	"\x10AddProjectMember\x12!.relic.v1.AddProjectMemberRequest\x1a\".relic.v1.AddProjectMemberResponse\"2\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02(:\x06member\"\x1e/api/v1/projects/{key}/members\x12\x95\x01\n" +
@@ -983,6 +996,7 @@ var file_relic_v1_project_proto_goTypes = []any{
 	(*RemoveProjectMemberRequest)(nil),  // 15: relic.v1.RemoveProjectMemberRequest
 	(*RemoveProjectMemberResponse)(nil), // 16: relic.v1.RemoveProjectMemberResponse
 	(*timestamppb.Timestamp)(nil),       // 17: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),       // 18: google.protobuf.FieldMask
 }
 var file_relic_v1_project_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.ProjectMember.role:type_name -> relic.v1.ProjectRole
@@ -992,31 +1006,32 @@ var file_relic_v1_project_proto_depIdxs = []int32{
 	2,  // 4: relic.v1.ListProjectsResponse.projects:type_name -> relic.v1.Project
 	2,  // 5: relic.v1.GetProjectResponse.project:type_name -> relic.v1.Project
 	2,  // 6: relic.v1.PutProjectRequest.project:type_name -> relic.v1.Project
-	2,  // 7: relic.v1.PutProjectResponse.project:type_name -> relic.v1.Project
-	1,  // 8: relic.v1.SetProjectMembersRequest.members:type_name -> relic.v1.ProjectMember
-	2,  // 9: relic.v1.SetProjectMembersResponse.project:type_name -> relic.v1.Project
-	1,  // 10: relic.v1.AddProjectMemberRequest.member:type_name -> relic.v1.ProjectMember
-	2,  // 11: relic.v1.AddProjectMemberResponse.project:type_name -> relic.v1.Project
-	2,  // 12: relic.v1.RemoveProjectMemberResponse.project:type_name -> relic.v1.Project
-	3,  // 13: relic.v1.ProjectService.ListProjects:input_type -> relic.v1.ListProjectsRequest
-	5,  // 14: relic.v1.ProjectService.GetProject:input_type -> relic.v1.GetProjectRequest
-	7,  // 15: relic.v1.ProjectService.PutProject:input_type -> relic.v1.PutProjectRequest
-	9,  // 16: relic.v1.ProjectService.DeleteProject:input_type -> relic.v1.DeleteProjectRequest
-	11, // 17: relic.v1.ProjectService.SetProjectMembers:input_type -> relic.v1.SetProjectMembersRequest
-	13, // 18: relic.v1.ProjectService.AddProjectMember:input_type -> relic.v1.AddProjectMemberRequest
-	15, // 19: relic.v1.ProjectService.RemoveProjectMember:input_type -> relic.v1.RemoveProjectMemberRequest
-	4,  // 20: relic.v1.ProjectService.ListProjects:output_type -> relic.v1.ListProjectsResponse
-	6,  // 21: relic.v1.ProjectService.GetProject:output_type -> relic.v1.GetProjectResponse
-	8,  // 22: relic.v1.ProjectService.PutProject:output_type -> relic.v1.PutProjectResponse
-	10, // 23: relic.v1.ProjectService.DeleteProject:output_type -> relic.v1.DeleteProjectResponse
-	12, // 24: relic.v1.ProjectService.SetProjectMembers:output_type -> relic.v1.SetProjectMembersResponse
-	14, // 25: relic.v1.ProjectService.AddProjectMember:output_type -> relic.v1.AddProjectMemberResponse
-	16, // 26: relic.v1.ProjectService.RemoveProjectMember:output_type -> relic.v1.RemoveProjectMemberResponse
-	20, // [20:27] is the sub-list for method output_type
-	13, // [13:20] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	18, // 7: relic.v1.PutProjectRequest.update_mask:type_name -> google.protobuf.FieldMask
+	2,  // 8: relic.v1.PutProjectResponse.project:type_name -> relic.v1.Project
+	1,  // 9: relic.v1.SetProjectMembersRequest.members:type_name -> relic.v1.ProjectMember
+	2,  // 10: relic.v1.SetProjectMembersResponse.project:type_name -> relic.v1.Project
+	1,  // 11: relic.v1.AddProjectMemberRequest.member:type_name -> relic.v1.ProjectMember
+	2,  // 12: relic.v1.AddProjectMemberResponse.project:type_name -> relic.v1.Project
+	2,  // 13: relic.v1.RemoveProjectMemberResponse.project:type_name -> relic.v1.Project
+	3,  // 14: relic.v1.ProjectService.ListProjects:input_type -> relic.v1.ListProjectsRequest
+	5,  // 15: relic.v1.ProjectService.GetProject:input_type -> relic.v1.GetProjectRequest
+	7,  // 16: relic.v1.ProjectService.PutProject:input_type -> relic.v1.PutProjectRequest
+	9,  // 17: relic.v1.ProjectService.DeleteProject:input_type -> relic.v1.DeleteProjectRequest
+	11, // 18: relic.v1.ProjectService.SetProjectMembers:input_type -> relic.v1.SetProjectMembersRequest
+	13, // 19: relic.v1.ProjectService.AddProjectMember:input_type -> relic.v1.AddProjectMemberRequest
+	15, // 20: relic.v1.ProjectService.RemoveProjectMember:input_type -> relic.v1.RemoveProjectMemberRequest
+	4,  // 21: relic.v1.ProjectService.ListProjects:output_type -> relic.v1.ListProjectsResponse
+	6,  // 22: relic.v1.ProjectService.GetProject:output_type -> relic.v1.GetProjectResponse
+	8,  // 23: relic.v1.ProjectService.PutProject:output_type -> relic.v1.PutProjectResponse
+	10, // 24: relic.v1.ProjectService.DeleteProject:output_type -> relic.v1.DeleteProjectResponse
+	12, // 25: relic.v1.ProjectService.SetProjectMembers:output_type -> relic.v1.SetProjectMembersResponse
+	14, // 26: relic.v1.ProjectService.AddProjectMember:output_type -> relic.v1.AddProjectMemberResponse
+	16, // 27: relic.v1.ProjectService.RemoveProjectMember:output_type -> relic.v1.RemoveProjectMemberResponse
+	21, // [21:28] is the sub-list for method output_type
+	14, // [14:21] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_project_proto_init() }

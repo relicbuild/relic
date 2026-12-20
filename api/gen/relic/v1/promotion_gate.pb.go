@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -287,6 +288,9 @@ func (x *GetPromotionGateResponse) GetPromotionGate() *PromotionGate {
 type PutPromotionGateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PromotionGate *PromotionGate         `protobuf:"bytes,1,opt,name=promotion_gate,json=promotionGate,proto3" json:"promotion_gate,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -324,6 +328,13 @@ func (*PutPromotionGateRequest) Descriptor() ([]byte, []int) {
 func (x *PutPromotionGateRequest) GetPromotionGate() *PromotionGate {
 	if x != nil {
 		return x.PromotionGate
+	}
+	return nil
+}
+
+func (x *PutPromotionGateRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
 	}
 	return nil
 }
@@ -456,7 +467,7 @@ var File_relic_v1_promotion_gate_proto protoreflect.FileDescriptor
 
 const file_relic_v1_promotion_gate_proto_rawDesc = "" +
 	"\n" +
-	"\x1drelic/v1/promotion_gate.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xf1\x01\n" +
+	"\x1drelic/v1/promotion_gate.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xf1\x01\n" +
 	"\rPromotionGate\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x1c\n" +
@@ -470,18 +481,20 @@ const file_relic_v1_promotion_gate_proto_rawDesc = "" +
 	"\x17GetPromotionGateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"Z\n" +
 	"\x18GetPromotionGateResponse\x12>\n" +
-	"\x0epromotion_gate\x18\x01 \x01(\v2\x17.relic.v1.PromotionGateR\rpromotionGate\"Y\n" +
+	"\x0epromotion_gate\x18\x01 \x01(\v2\x17.relic.v1.PromotionGateR\rpromotionGate\"\x96\x01\n" +
 	"\x17PutPromotionGateRequest\x12>\n" +
-	"\x0epromotion_gate\x18\x01 \x01(\v2\x17.relic.v1.PromotionGateR\rpromotionGate\"Z\n" +
+	"\x0epromotion_gate\x18\x01 \x01(\v2\x17.relic.v1.PromotionGateR\rpromotionGate\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\"Z\n" +
 	"\x18PutPromotionGateResponse\x12>\n" +
 	"\x0epromotion_gate\x18\x01 \x01(\v2\x17.relic.v1.PromotionGateR\rpromotionGate\"0\n" +
 	"\x1aDeletePromotionGateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1d\n" +
-	"\x1bDeletePromotionGateResponse2\xdd\x04\n" +
+	"\x1bDeletePromotionGateResponse2\xa0\x05\n" +
 	"\x14PromotionGateService\x12\x84\x01\n" +
 	"\x12ListPromotionGates\x12#.relic.v1.ListPromotionGatesRequest\x1a$.relic.v1.ListPromotionGatesResponse\"#\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v1/promotion-gates\x12\x85\x01\n" +
-	"\x10GetPromotionGate\x12!.relic.v1.GetPromotionGateRequest\x1a\".relic.v1.GetPromotionGateResponse\"*\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02 \x12\x1e/api/v1/promotion-gates/{name}\x12\xa4\x01\n" +
-	"\x10PutPromotionGate\x12!.relic.v1.PutPromotionGateRequest\x1a\".relic.v1.PutPromotionGateResponse\"I\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02?:\x0epromotion_gate\x1a-/api/v1/promotion-gates/{promotion_gate.name}\x12\x8e\x01\n" +
+	"\x10GetPromotionGate\x12!.relic.v1.GetPromotionGateRequest\x1a\".relic.v1.GetPromotionGateResponse\"*\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02 \x12\x1e/api/v1/promotion-gates/{name}\x12\xe7\x01\n" +
+	"\x10PutPromotionGate\x12!.relic.v1.PutPromotionGateRequest\x1a\".relic.v1.PutPromotionGateResponse\"\x8b\x01\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x80\x01:\x0epromotion_gateZ?:\x0epromotion_gate2-/api/v1/promotion-gates/{promotion_gate.name}\x1a-/api/v1/promotion-gates/{promotion_gate.name}\x12\x8e\x01\n" +
 	"\x13DeletePromotionGate\x12$.relic.v1.DeletePromotionGateRequest\x1a%.relic.v1.DeletePromotionGateResponse\"*\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02 *\x1e/api/v1/promotion-gates/{name}B\x83\x01\n" +
 	"\fcom.relic.v1B\x12PromotionGateProtoP\x01Z\x1erelic/api/gen/relic/v1;relicv1\xa2\x02\x03RXX\xaa\x02\bRelic.V1\xca\x02\bRelic\\V1\xe2\x02\x14Relic\\V1\\GPBMetadata\xea\x02\tRelic::V1b\x06proto3"
 
@@ -509,6 +522,7 @@ var file_relic_v1_promotion_gate_proto_goTypes = []any{
 	(*DeletePromotionGateRequest)(nil),  // 7: relic.v1.DeletePromotionGateRequest
 	(*DeletePromotionGateResponse)(nil), // 8: relic.v1.DeletePromotionGateResponse
 	(*timestamppb.Timestamp)(nil),       // 9: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),       // 10: google.protobuf.FieldMask
 }
 var file_relic_v1_promotion_gate_proto_depIdxs = []int32{
 	9,  // 0: relic.v1.PromotionGate.created:type_name -> google.protobuf.Timestamp
@@ -516,20 +530,21 @@ var file_relic_v1_promotion_gate_proto_depIdxs = []int32{
 	0,  // 2: relic.v1.ListPromotionGatesResponse.promotion_gates:type_name -> relic.v1.PromotionGate
 	0,  // 3: relic.v1.GetPromotionGateResponse.promotion_gate:type_name -> relic.v1.PromotionGate
 	0,  // 4: relic.v1.PutPromotionGateRequest.promotion_gate:type_name -> relic.v1.PromotionGate
-	0,  // 5: relic.v1.PutPromotionGateResponse.promotion_gate:type_name -> relic.v1.PromotionGate
-	1,  // 6: relic.v1.PromotionGateService.ListPromotionGates:input_type -> relic.v1.ListPromotionGatesRequest
-	3,  // 7: relic.v1.PromotionGateService.GetPromotionGate:input_type -> relic.v1.GetPromotionGateRequest
-	5,  // 8: relic.v1.PromotionGateService.PutPromotionGate:input_type -> relic.v1.PutPromotionGateRequest
-	7,  // 9: relic.v1.PromotionGateService.DeletePromotionGate:input_type -> relic.v1.DeletePromotionGateRequest
-	2,  // 10: relic.v1.PromotionGateService.ListPromotionGates:output_type -> relic.v1.ListPromotionGatesResponse
-	4,  // 11: relic.v1.PromotionGateService.GetPromotionGate:output_type -> relic.v1.GetPromotionGateResponse
-	6,  // 12: relic.v1.PromotionGateService.PutPromotionGate:output_type -> relic.v1.PutPromotionGateResponse
-	8,  // 13: relic.v1.PromotionGateService.DeletePromotionGate:output_type -> relic.v1.DeletePromotionGateResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	10, // 5: relic.v1.PutPromotionGateRequest.update_mask:type_name -> google.protobuf.FieldMask
+	0,  // 6: relic.v1.PutPromotionGateResponse.promotion_gate:type_name -> relic.v1.PromotionGate
+	1,  // 7: relic.v1.PromotionGateService.ListPromotionGates:input_type -> relic.v1.ListPromotionGatesRequest
+	3,  // 8: relic.v1.PromotionGateService.GetPromotionGate:input_type -> relic.v1.GetPromotionGateRequest
+	5,  // 9: relic.v1.PromotionGateService.PutPromotionGate:input_type -> relic.v1.PutPromotionGateRequest
+	7,  // 10: relic.v1.PromotionGateService.DeletePromotionGate:input_type -> relic.v1.DeletePromotionGateRequest
+	2,  // 11: relic.v1.PromotionGateService.ListPromotionGates:output_type -> relic.v1.ListPromotionGatesResponse
+	4,  // 12: relic.v1.PromotionGateService.GetPromotionGate:output_type -> relic.v1.GetPromotionGateResponse
+	6,  // 13: relic.v1.PromotionGateService.PutPromotionGate:output_type -> relic.v1.PutPromotionGateResponse
+	8,  // 14: relic.v1.PromotionGateService.DeletePromotionGate:output_type -> relic.v1.DeletePromotionGateResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_promotion_gate_proto_init() }
