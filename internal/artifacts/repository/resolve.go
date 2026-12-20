@@ -156,8 +156,18 @@ func (s *Service) resolveCached(
 			return cached, nil
 		}
 
+		refreshKey := r.Name + "\x00" + path
+		if s.failedRefresh.recent(refreshKey, s.now()) {
+			telemetry.RemoteCache(r.Name, string(r.Format), "stale")
+			return cached, nil
+		}
+
 		fresh, ferr := s.fetchShared(ctx, r, cfg, upstreamURL, path, metadata)
 		if ferr != nil {
+			if ctx.Err() == nil {
+				s.failedRefresh.remember(refreshKey, s.now().Add(min(period, failedRefreshPeriod)))
+			}
+
 			telemetry.RemoteCache(r.Name, string(r.Format), "stale")
 			s.log.WarnContext(ctx, "serving stale remote metadata", "repo", r.Name, "path", path, "error", ferr)
 

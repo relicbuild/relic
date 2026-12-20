@@ -26,7 +26,7 @@ var errUpstreamAbsent = fmt.Errorf("%w: absent upstream", ErrNotFound)
 
 const (
 	defaultMissedRetrievalPeriod = 30 * time.Minute
-	missedMaxEntries             = 100_000
+	maxExpiringPaths             = 100_000
 	maxRetryAfter                = 30 * time.Second
 )
 
@@ -46,13 +46,17 @@ func (c RemoteConfig) MissedRetrievalPeriod() time.Duration {
 	return time.Duration(*c.MissedRetrievalCachePeriodSeconds) * time.Second
 }
 
-// missedRetrievals remembers paths upstreams did not have.
-type missedRetrievals struct {
+// failedRefreshPeriod is how long cached metadata is served without asking
+// an upstream that just failed to refresh it.
+const failedRefreshPeriod = time.Minute
+
+// expiringPaths remembers paths, each until a time of its own.
+type expiringPaths struct {
 	mu      sync.Mutex
 	expires map[string]time.Time
 }
 
-func (m *missedRetrievals) recent(key string, now time.Time) bool {
+func (m *expiringPaths) recent(key string, now time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -65,18 +69,18 @@ func (m *missedRetrievals) recent(key string, now time.Time) bool {
 	return ok
 }
 
-func (m *missedRetrievals) remember(key string, until time.Time) {
+func (m *expiringPaths) remember(key string, until time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.expires == nil || len(m.expires) >= missedMaxEntries {
+	if m.expires == nil || len(m.expires) >= maxExpiringPaths {
 		m.expires = map[string]time.Time{}
 	}
 
 	m.expires[key] = until
 }
 
-func (m *missedRetrievals) forget(key string) {
+func (m *expiringPaths) forget(key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

@@ -48,7 +48,8 @@ type Service struct {
 	metadata      []func(name string) bool
 	box           *sealing.Box
 	fetches       Coalescer[Item]
-	missed        missedRetrievals
+	missed        expiringPaths
+	failedRefresh expiringPaths
 	versionGate   VersionGate
 	events        events.Publisher
 	projectQuota  func(context.Context, string) (int64, error)
@@ -549,7 +550,7 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 		return Item{}, err
 	}
 
-	if recheck && !in.cache {
+	if recheck {
 		if err := s.restoreObject(ctx, b.Sha256, tmpKey, b.Size); err != nil {
 			return Item{}, err
 		}

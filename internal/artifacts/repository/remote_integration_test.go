@@ -164,6 +164,79 @@ func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
 	}
 }
 
+func TestFailedRefreshIsNotRepeatedAtOnce(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	var down atomic.Bool
+
+	srv, hits := countingUpstream(t, func(w http.ResponseWriter, n int32) {
+		if down.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		_, _ = fmt.Fprintf(w, "answer %d", n)
+	})
+	r := remoteRepo("go-remote", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	now := time.Now()
+	s.now = func() time.Time {
+		return now
+	}
+
+	for _, tt := range []struct {
+		name  string
+		after time.Duration
+		down  bool
+		want  string
+		hits  int32
+	}{
+		{
+			name: "first request",
+			want: "answer 1",
+			hits: 1,
+		},
+		{
+			name:  "the refresh fails",
+			after: 3 * time.Hour,
+			down:  true,
+			want:  "answer 1",
+			hits:  2,
+		},
+		{
+			name:  "right after the failure",
+			after: time.Second,
+			down:  true,
+			want:  "answer 1",
+			hits:  2,
+		},
+		{
+			name:  "a minute later, with the upstream back",
+			after: time.Minute,
+			want:  "answer 3",
+			hits:  3,
+		},
+	} {
+		now = now.Add(tt.after)
+
+		down.Store(tt.down)
+
+		item, err := s.ResolveMetadataURL(t.Context(), r, srv.URL+"/index", "index")
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+
+		if item.Checksums.SHA256 != sha256Hex(tt.want) || hits.Load() != tt.hits {
+			t.Errorf("%s: upstream asked %d times, want %d and %q", tt.name, hits.Load(), tt.hits, tt.want)
+		}
+	}
+}
+
 func TestRemoteUpstreamFailuresAreNotRemembered(t *testing.T) {
 	t.Parallel()
 
