@@ -57,7 +57,7 @@ func (s *permissionScope) register(cmd *cobra.Command) {
 func (s *permissionScope) apply(cmd *cobra.Command, c *client, rule *relicv1.PermissionRule) error {
 	f := cmd.Flags()
 
-	if rule.GetSelector() == nil {
+	if rule.GetSelector() == nil || f.Changed("repositories") || f.Changed("sets") {
 		rule.Selector = &relicv1.RepositorySelector{}
 	}
 
@@ -290,12 +290,16 @@ func permissionCreateCmd(g *globals) *cobra.Command {
 				return err
 			}
 
-			return putPermissionAndPrint(cmd, c, &relicv1.Permission{
+			if err := mustKind("permission").create(cmd.Context(), c, &relicv1.Permission{
 				Name: args[0],
 				Rules: []*relicv1.PermissionRule{
 					rule,
 				},
-			})
+			}); err != nil {
+				return fmt.Errorf("create %s: %w", args[0], err)
+			}
+
+			return printPermission(cmd, c, args[0])
 		},
 	}
 	scope.register(cmd)
@@ -312,8 +316,9 @@ func permissionUpdateCmd(g *globals) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <name>",
 		Short: "Change which repositories and paths a permission covers",
-		Long: "Changes what a permission covers, for everyone in it. Each flag replaces the whole list; the lists you " +
-			"do not name stay. A permission has one rule for each --resource; update adds the one it lacks.\n" +
+		Long: "Changes what a permission covers, for everyone in it. --repositories and --sets replace all it covered; " +
+			"--include and --exclude replace their own list. What you do not name stays. A permission has one rule " +
+			"for each --resource; update adds the one it lacks.\n" +
 			"relic permission grant and revoke change who has access.",
 		Example: "  relic permission update npm-users --repositories npm,npm-local\n" +
 			"  relic permission update libs --include 'com/acme/**'",
@@ -446,28 +451,23 @@ func changePermission(
 		return err
 	}
 
-	p, err := getResource[*relicv1.Permission](cmd.Context(), c, "permission", name)
-	if err != nil {
+	if err := changeItem(cmd.Context(), c, "permission", name, func(p *relicv1.Permission) error {
+		return change(c, p)
+	}); err != nil {
 		return err
 	}
 
-	if err := change(c, p); err != nil {
-		return err
-	}
-
-	return putPermissionAndPrint(cmd, c, p)
+	return printPermission(cmd, c, name)
 }
 
-func putPermissionAndPrint(cmd *cobra.Command, c *client, p *relicv1.Permission) error {
-	res, err := c.security.PutPermission(cmd.Context(), &relicv1.PutPermissionRequest{
-		Permission: p,
-	})
+func printPermission(cmd *cobra.Command, c *client, name string) error {
+	saved, err := getResource[*relicv1.Permission](cmd.Context(), c, "permission", name)
 	if err != nil {
-		return fmt.Errorf("save %s: %w", p.GetName(), err)
+		return err
 	}
 
 	return permissionTable([]proto.Message{
-		res.GetPermission(),
+		saved,
 	}).Print(cmd.OutOrStdout())
 }
 

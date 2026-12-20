@@ -218,6 +218,7 @@ func (d deletion) findAll(ctx context.Context, c *client, names []string, ignore
 		err := d.find(ctx, c, name)
 
 		switch {
+		case slices.Contains(found, name):
 		case isNotFound(err) && ignoreNotFound:
 		case err != nil:
 			return nil, fmt.Errorf("get %s: %w; nothing was deleted", name, err)
@@ -280,6 +281,8 @@ type resourceCommands[M proto.Message] struct {
 	complete func(*cobra.Command) func(M) error
 	// next prints what to do after create; it may be nil.
 	next func(*cobra.Command, *client, M) error
+	// adjust changes what follows from an update; it may be nil.
+	adjust func(cmd *cobra.Command, before, after M)
 }
 
 func (r resourceCommands[M]) command(verb string, text commandText) (*cobra.Command, *settingFlags[M]) {
@@ -348,14 +351,21 @@ func (r resourceCommands[M]) updateCmd(g *globals) *cobra.Command {
 		}
 
 		return changeResource(cmd, g, r.alias, args[0], func(_ *client, m M) error {
-			return settings.apply(m)
+			before, _ := proto.Clone(m).(M)
+			if err := settings.apply(m); err != nil || r.adjust == nil {
+				return err
+			}
+
+			r.adjust(cmd, before, m)
+
+			return nil
 		})
 	}
 
 	return cmd
 }
 
-// changeResource reads a resource, changes it and saves it.
+// changeResource reads a resource, changes it and saves it; change may run more than once.
 func changeResource[M proto.Message](
 	cmd *cobra.Command,
 	g *globals,
@@ -367,17 +377,10 @@ func changeResource[M proto.Message](
 		return err
 	}
 
-	m, err := getResource[M](cmd.Context(), c, alias, name)
-	if err != nil {
+	if err := changeItem(cmd.Context(), c, alias, name, func(m M) error {
+		return change(c, m)
+	}); err != nil {
 		return err
-	}
-
-	if err := change(c, m); err != nil {
-		return err
-	}
-
-	if err := mustKind(alias).update(cmd.Context(), c, m); err != nil {
-		return fmt.Errorf("update %s: %w", name, err)
 	}
 
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Updated %s\n", name)

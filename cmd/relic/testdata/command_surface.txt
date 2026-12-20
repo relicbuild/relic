@@ -921,6 +921,7 @@ default relic sso create --groups-claim ""
 default relic sso create --issuer ""
 default relic sso create --metadata-file ""
 default relic sso create --metadata-url ""
+default relic sso create --no-client-secret "false"
 default relic sso create --scopes "[]"
 default relic sso create --username-claim ""
 default relic sso delete --ignore-not-found "false"
@@ -1690,6 +1691,7 @@ flag relic sso create --groups-claim string
 flag relic sso create --issuer string
 flag relic sso create --metadata-file string
 flag relic sso create --metadata-url string
+flag relic sso create --no-client-secret bool
 flag relic sso create --scopes stringSlice
 flag relic sso create --username-claim string
 flag relic sso delete --ignore-not-found bool
@@ -2542,6 +2544,7 @@ optional relic sso create --groups-claim
 optional relic sso create --issuer
 optional relic sso create --metadata-file
 optional relic sso create --metadata-url
+optional relic sso create --no-client-secret
 optional relic sso create --scopes
 optional relic sso create --username-claim
 optional relic sso delete --ignore-not-found

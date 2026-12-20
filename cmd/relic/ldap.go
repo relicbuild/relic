@@ -235,8 +235,9 @@ var ldapGroupMappingCommands = resourceCommands[*relicv1.LdapGroupMapping]{
 			"  relic ldap group-mapping create corp-groups --ldap-server corp --strategy dynamic",
 	},
 	update: commandText{
-		short:   "Change a group mapping",
-		long:    "Changes the settings you name and keeps the others.",
+		short: "Change a group mapping",
+		long: "Changes the settings you name and keeps the others. With another --strategy, attributes that have the " +
+			"old strategy's default get the new one's.",
 		example: "  relic ldap group-mapping update corp-groups --base-dn ou=teams",
 	},
 	settings: func(s *settingFlags[*relicv1.LdapGroupMapping]) {
@@ -285,6 +286,7 @@ var ldapGroupMappingCommands = resourceCommands[*relicv1.LdapGroupMapping]{
 			},
 		)
 	},
+	adjust: adjustGroupAttributes,
 	blank: func(name string) *relicv1.LdapGroupMapping {
 		return &relicv1.LdapGroupMapping{
 			Name:    name,
@@ -296,22 +298,44 @@ var ldapGroupMappingCommands = resourceCommands[*relicv1.LdapGroupMapping]{
 		showDefault(cmd, "subtree", "true")
 
 		return func(l *relicv1.LdapGroupMapping) error {
-			nameAttribute, memberAttribute := "cn", "uniqueMember"
-
-			if l.GetStrategy() == relicv1.GroupStrategy_GROUP_STRATEGY_DYNAMIC {
-				memberAttribute = "memberOf"
-			}
-
-			if l.GetStrategy() == relicv1.GroupStrategy_GROUP_STRATEGY_HIERARCHY {
-				nameAttribute, memberAttribute = "ou", ""
-			}
-
+			nameAttribute, memberAttribute := defaultGroupAttributes(l.GetStrategy())
 			l.NameAttribute = cmp.Or(l.GetNameAttribute(), nameAttribute)
 			l.MemberAttribute = cmp.Or(l.GetMemberAttribute(), memberAttribute)
 
 			return nil
 		}
 	},
+}
+
+// defaultGroupAttributes are the attributes a strategy reads the group's name and its members, or the user's
+// groups, from.
+func defaultGroupAttributes(strategy relicv1.GroupStrategy) (name, member string) {
+	switch strategy {
+	case relicv1.GroupStrategy_GROUP_STRATEGY_DYNAMIC:
+		return "cn", "memberOf"
+	case relicv1.GroupStrategy_GROUP_STRATEGY_HIERARCHY:
+		return "ou", ""
+	default:
+		return "cn", "uniqueMember"
+	}
+}
+
+// adjustGroupAttributes replaces the old strategy's default attributes with the new one's.
+func adjustGroupAttributes(cmd *cobra.Command, before, after *relicv1.LdapGroupMapping) {
+	if before.GetStrategy() == after.GetStrategy() {
+		return
+	}
+
+	oldName, oldMember := defaultGroupAttributes(before.GetStrategy())
+	newName, newMember := defaultGroupAttributes(after.GetStrategy())
+
+	if after.GetNameAttribute() == oldName && !cmd.Flags().Changed("name-attribute") {
+		after.NameAttribute = newName
+	}
+
+	if after.GetMemberAttribute() == oldMember && !cmd.Flags().Changed("member-attribute") {
+		after.MemberAttribute = newMember
+	}
 }
 
 func ldapGroupMappingDetails(m proto.Message) terminal.Table {

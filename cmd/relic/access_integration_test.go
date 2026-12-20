@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -152,6 +153,43 @@ func TestGroupCommands(t *testing.T) {
 	admin.lacks(admin.succeeds("", "group", "get", "developers"), "alice")
 	admin.fails("alice is not in developers", "", "group", "member-remove", "developers", "alice")
 
+	admin.succeeds("", "group", "update", "developers", "--members", "")
+
+	var changes sync.WaitGroup
+
+	for _, args := range [][]string{
+		{
+			"group",
+			"member-add",
+			"developers",
+			"alice",
+		},
+		{
+			"group",
+			"member-add",
+			"developers",
+			"bob",
+		},
+		{
+			"user",
+			"update",
+			"alice",
+			"--email",
+			"alice@example.com",
+		},
+	} {
+		changes.Go(func() {
+			if _, err := relic(t, config, "", args...); err != nil {
+				t.Errorf("relic %s: %v", strings.Join(args, " "), err)
+			}
+		})
+	}
+
+	changes.Wait()
+	admin.holds(admin.succeeds("", "group", "get", "developers"), "alice, bob", "Everyone who builds")
+	admin.holds(admin.succeeds("", "user", "get", "alice"), "alice@example.com", "developers")
+	admin.succeeds("", "group", "member-remove", "developers", "alice")
+
 	admin.succeeds("", "group", "update", "developers", "--default-for-new-users")
 	admin.holds(admin.succeeds("", "group", "get", "developers"), "default for new users", "Everyone who builds", "bob")
 	admin.lacks(
@@ -277,6 +315,15 @@ func TestPermissionCommands(t *testing.T) {
 	)
 	alice.holds(alice.succeeds("", "repository", "list"), "libs", "private")
 	admin.holds(admin.succeeds("", "permission", "list"), "libs-users", "readers")
+
+	admin.lacks(
+		admin.succeeds("", "permission", "update", "readers", "--repositories", "libs"),
+		"all repositories",
+	)
+
+	repositories = alice.succeeds("", "repository", "list")
+	alice.holds(repositories, "libs")
+	alice.lacks(repositories, "private")
 
 	admin.succeeds("", "permission", "delete", "readers", "--yes")
 	alice.lacks(alice.succeeds("", "repository", "list"), "libs")

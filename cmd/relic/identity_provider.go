@@ -28,7 +28,8 @@ var identityProviderCommands = resourceCommands[*relicv1.IdentityProvider]{
 		short: "Add an identity provider",
 		long: "Adds a button for an identity provider to the sign-in page. For OpenID Connect give --issuer and " +
 			"--client-id; it asks for the client secret on a terminal, and --client-secret-stdin reads it from " +
-			"standard input. For SAML give --metadata-url or --metadata-file.\n" +
+			"standard input. Use --no-client-secret when the provider gave none. For SAML give --metadata-url or " +
+			"--metadata-file.\n" +
 			"It prints the address to give the provider.",
 		example: "  relic sso create corp --display-name 'Acme SSO' --issuer https://login.example.com --client-id relic \\\n" +
 			"    --auto-create-users\n" +
@@ -144,8 +145,12 @@ var identityProviderCommands = resourceCommands[*relicv1.IdentityProvider]{
 		cmd.MarkFlagsOneRequired("issuer", "metadata-url", "metadata-file")
 		cmd.MarkFlagsRequiredTogether("issuer", "client-id")
 
+		none := cmd.Flags().Bool("no-client-secret", false, "OpenID Connect: the provider gave Relic no client secret")
+
+		cmd.MarkFlagsMutuallyExclusive("no-client-secret", "client-secret-stdin")
+
 		return func(p *relicv1.IdentityProvider) error {
-			if p.GetOidc() == nil {
+			if p.GetOidc() == nil || *none {
 				return nil
 			}
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -115,6 +116,9 @@ func (s *settingFlags[M]) disabled(usage string, enabled func(M) *bool) {
 // secret registers a flag that reads the field from standard input.
 func (s *settingFlags[M]) secret(name, usage string, field func(M) *string) {
 	given := s.cmd.Flags().Bool(name, false, usage)
+	read := sync.OnceValues(func() (string, error) {
+		return readPassword(s.cmd, true)
+	})
 
 	s.add(name, func(m M) error {
 		target := field(m)
@@ -126,7 +130,7 @@ func (s *settingFlags[M]) secret(name, usage string, field func(M) *string) {
 			return errOtherProtocol
 		}
 
-		value, err := readPassword(s.cmd, true)
+		value, err := read()
 		*target = value
 
 		return err
@@ -135,7 +139,12 @@ func (s *settingFlags[M]) secret(name, usage string, field func(M) *string) {
 
 // file registers a flag that reads the field from a file; - is standard input and an empty value clears it.
 func (s *settingFlags[M]) file(name, usage string, field func(M) *string) {
-	s.parsed(name, usage, func(m M, path string) error {
+	var (
+		content []byte
+		read    bool
+	)
+
+	s.parsed(name, usage, func(m M, path string) (err error) {
 		target := field(m)
 
 		switch {
@@ -147,10 +156,17 @@ func (s *settingFlags[M]) file(name, usage string, field func(M) *string) {
 			return nil
 		}
 
-		content, err := readFileOrStdin(s.cmd, path)
+		if !read {
+			if content, err = readFileOrStdin(s.cmd, path); err != nil {
+				return err
+			}
+
+			read = true
+		}
+
 		*target = string(content)
 
-		return err
+		return nil
 	})
 	_ = s.cmd.MarkFlagFilename(name)
 }

@@ -84,9 +84,17 @@ func scopeFlags(s *settingFlags[*relicv1.Watch], kind relicv1.WatchScopeKind, pl
 		return nil
 	})
 	s.add("all-"+plural, func(w *relicv1.Watch) error {
+		if !*all {
+			w.Scopes = slices.DeleteFunc(w.GetScopes(), func(stored *relicv1.WatchScope) bool {
+				return stored.GetKind() == kind && stored.GetAll()
+			})
+
+			return nil
+		}
+
 		setScope(w, &relicv1.WatchScope{
 			Kind: kind,
-			All:  *all,
+			All:  true,
 		})
 
 		return nil

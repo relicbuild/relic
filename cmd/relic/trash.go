@@ -40,6 +40,8 @@ func trashCmd(g *globals) *cobra.Command {
 }
 
 func findTrashEntry(ctx context.Context, c *client, path string) error {
+	path = strings.Trim(path, "/")
+
 	for page := int32(1); ; page++ {
 		res, err := c.trash.ListTrash(ctx, &relicv1.ListTrashRequest{
 			Page:     page,
@@ -50,8 +52,12 @@ func findTrashEntry(ctx context.Context, c *client, path string) error {
 		}
 
 		for _, entry := range res.GetEntries() {
-			if entry.GetPath() == path || strings.HasPrefix(path, entry.GetPath()+"/") {
+			if entry.GetPath() == path {
 				return nil
+			}
+
+			if strings.HasPrefix(path, entry.GetPath()+"/") {
+				return findInTrashedFolder(ctx, c, res.GetRepository(), path)
 			}
 		}
 
@@ -59,6 +65,20 @@ func findTrashEntry(ctx context.Context, c *client, path string) error {
 			return connect.Errorf(connect.CodeNotFound, "%s is not in the trash", path)
 		}
 	}
+}
+
+// findInTrashedFolder looks for path in the repository that holds the trash, which older servers do not name.
+func findInTrashedFolder(ctx context.Context, c *client, repository, path string) error {
+	if repository == "" {
+		return nil
+	}
+
+	_, err := c.artifacts.StatItem(ctx, &relicv1.StatItemRequest{
+		Repository: repository,
+		Path:       path,
+	})
+
+	return err
 }
 
 func trashListCmd(g *globals) *cobra.Command {

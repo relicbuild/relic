@@ -134,11 +134,16 @@ func userPasswordCmd(g *globals) *cobra.Command {
 				)
 			}
 
-			if u.Password, err = readNewPassword(cmd, passwordStdin); err != nil {
+			password, err := readNewPassword(cmd, passwordStdin)
+			if err != nil {
 				return err
 			}
 
-			if err := updateUser(cmd.Context(), c, u); err != nil {
+			if err := changeItem(cmd.Context(), c, "user", args[0], func(u *relicv1.User) error {
+				u.Password = password
+
+				return nil
+			}); err != nil {
 				return fmt.Errorf("set the password of %s: %w", args[0], err)
 			}
 

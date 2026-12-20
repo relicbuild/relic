@@ -157,22 +157,10 @@ func repositoryUpdateCmd(g *globals) *cobra.Command {
 				return err
 			}
 
-			live, err := c.repositories.GetRepository(cmd.Context(), &relicv1.GetRepositoryRequest{
-				Name: args[0],
-			})
-			if err != nil {
-				return fmt.Errorf("get %s: %w", args[0], err)
-			}
-
-			r := live.GetRepository()
-			if err := settings.apply(cmd, r); err != nil {
-				return err
-			}
-
-			if _, err := c.repositories.UpdateRepository(cmd.Context(), &relicv1.UpdateRepositoryRequest{
-				Repository: r,
+			if err := changeItem(cmd.Context(), c, "repository", args[0], func(r *relicv1.Repository) error {
+				return settings.apply(cmd, r)
 			}); err != nil {
-				return fmt.Errorf("update %s: %w", args[0], err)
+				return err
 			}
 
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Updated %s\n", args[0])
@@ -722,6 +710,14 @@ func (s *repositorySettings) register(cmd *cobra.Command) {
 	)
 }
 
+func wholeUnits(duration, unit time.Duration) (int64, error) {
+	if duration < 0 || duration%unit != 0 {
+		return 0, fmt.Errorf("%s: use 0 or more, in steps of %s", duration, unit)
+	}
+
+	return int64(duration / unit), nil
+}
+
 type repositorySetting struct {
 	// class is the one the setting is for; unspecified is every class.
 	class relicv1.RepositoryClass
@@ -845,16 +841,22 @@ func (s *repositorySettings) byFlag(cmd *cobra.Command) map[string]repositorySet
 			return nil
 		}),
 		"cache-period": remote(func(r *relicv1.RemoteRepositorySettings) error {
-			r.CachePeriodSeconds = int64(s.cachePeriod.Seconds())
-			return nil
+			seconds, err := wholeUnits(s.cachePeriod, time.Second)
+			r.CachePeriodSeconds = seconds
+
+			return err
 		}),
 		"timeout": remote(func(r *relicv1.RemoteRepositorySettings) error {
-			r.TimeoutMilliseconds = s.timeout.Milliseconds()
-			return nil
+			milliseconds, err := wholeUnits(s.timeout, time.Millisecond)
+			r.TimeoutMilliseconds = milliseconds
+
+			return err
 		}),
 		"missed-retrieval-cache-period": remote(func(r *relicv1.RemoteRepositorySettings) error {
-			r.MissedRetrievalCachePeriodSeconds = new(int64(s.missedRetrievalCachePeriod.Seconds()))
-			return nil
+			seconds, err := wholeUnits(s.missedRetrievalCachePeriod, time.Second)
+			r.MissedRetrievalCachePeriodSeconds = &seconds
+
+			return err
 		}),
 	}
 }

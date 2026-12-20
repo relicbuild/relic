@@ -226,6 +226,11 @@ func TestPolicyAndWatchCommands(t *testing.T) {
 	admin.holds(details, "baseline, licenses", "builds")
 	admin.lacks(details, "libs")
 
+	admin.run("security watch update production --repositories libs")
+	admin.run("security watch update production --all-repositories=false")
+	admin.holds(admin.run("security watch get production"), "libs")
+	admin.run("security watch update production --all-repositories")
+
 	admin.run("security watch update production --all-builds=false --disabled")
 
 	details = admin.run("security watch get production")
@@ -242,9 +247,15 @@ func TestIgnoreRuleCommands(t *testing.T) {
 	admin.refuses("at least one of the flags", "security ignore-rule create --notes none")
 
 	created := admin.run(
-		"security ignore-rule create --cve CVE-2020-8203 --build app@7 --notes unused --expires-days 30",
+		"security ignore-rule create --cve CVE-2020-8203 --build app/7 --notes unused --expires-days 30",
 	)
 	id := strings.Fields(created)[3]
+
+	admin.refuses("<name>/* is every run", "security ignore-rule create --cve CVE-2020-8203 --build app")
+	admin.refuses("use 1 or more", "security ignore-rule create --cve CVE-2020-8203 --expires-days 0")
+	admin.run("security ignore-rule create --cve CVE-2020-8204 --build acme/app/*")
+	admin.holds(admin.run("security ignore-rule list"), "build:acme/app")
+	admin.lacks(admin.run("security ignore-rule list"), "acme/app/*")
 
 	admin.holds(admin.run("security ignore-rule list"), id, "CVE-2020-8203", "build:app/7", "unused")
 	admin.refuses("not found", "security ignore-rule delete gone --yes")
@@ -273,6 +284,9 @@ func TestIdentityProviderCommands(t *testing.T) {
 		"--metadata-url: is for a provider with the other protocol",
 		"sso update corp --metadata-url https://x.example.com/m",
 	)
+
+	admin.run("sso create public --issuer https://login.example.com --client-id relic --no-client-secret")
+	admin.holds(admin.run("sso get public"), "https://login.example.com")
 
 	metadata := filepath.Join(t.TempDir(), "metadata.xml")
 	if err := os.WriteFile(metadata, []byte("<EntityDescriptor/>"), 0o600); err != nil {
@@ -313,7 +327,20 @@ func TestLdapCommands(t *testing.T) {
 
 	admin.refuses("ldap-server", "ldap group-mapping create corp-groups")
 	admin.run("ldap group-mapping create corp-groups --ldap-server corp --base-dn ou=groups")
+	admin.run("ldap group-mapping update corp-groups --strategy dynamic")
+
+	mapping := admin.run("ldap group-mapping get corp-groups")
+	admin.holds(mapping, "memberOf", "cn")
+	admin.lacks(mapping, "uniqueMember")
+	admin.run("ldap group-mapping update corp-groups --strategy hierarchy")
+
+	mapping = admin.run("ldap group-mapping get corp-groups")
+	admin.holds(mapping, "ou")
+	admin.lacks(mapping, "memberOf")
 	admin.run("ldap group-mapping update corp-groups --strategy dynamic --member-attribute member")
+	admin.run("ldap group-mapping update corp-groups --strategy static")
+	admin.holds(admin.run("ldap group-mapping get corp-groups"), "member ")
+	admin.run("ldap group-mapping update corp-groups --strategy dynamic")
 	admin.holds(admin.run("ldap group-mapping get corp-groups"), "dynamic", "ou=groups", "cn", "subtree")
 	admin.holds(admin.run("ldap group-mapping list"), "corp-groups")
 	admin.run("ldap group-mapping create corp-own --ldap-server corp --strategy dynamic")
@@ -370,6 +397,14 @@ func TestTrashCommands(t *testing.T) {
 	admin.run("trash delete libs/org/b.txt --yes")
 	admin.lacks(admin.run("trash list"), "b.txt")
 
+	admin.run("artifact upload " + file + " libs/folder/one.txt")
+	admin.run("artifact rm libs/folder")
+	admin.refuses("nothing was deleted", "trash delete libs/folder libs/folder/gone.txt --yes")
+	admin.run("trash delete libs/folder/gone.txt --yes --ignore-not-found")
+	admin.run("trash delete libs/folder/one.txt --yes")
+	admin.run("trash delete libs/folder/ libs/folder/ --yes")
+	admin.lacks(admin.run("trash list"), "folder")
+
 	discard("org/c.txt")
 	admin.fails("pass --yes", "", "trash", "empty")
 	admin.holds(admin.run("trash empty --yes"), "Emptied the trash")
@@ -388,6 +423,11 @@ func TestRepositorySettingsHaveFlags(t *testing.T) {
 	admin.holds(
 		admin.run("repository get debian-remote"),
 		"https://index.example.com", "2h0m0s", "45s", "missed retrieval cache period", "0s", "disable cache",
+	)
+	admin.refuses("--timeout: -5s: use 0 or more", "repository update debian-remote --timeout=-5s")
+	admin.refuses(
+		"--cache-period: 500ms: use 0 or more, in steps of 1s",
+		"repository update debian-remote --cache-period 500ms",
 	)
 	admin.run("repository create rpm --local --metadata-depth 2 --secondary-signing-key next")
 	admin.run("repository update rpm --signing-key first")

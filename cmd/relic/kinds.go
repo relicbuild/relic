@@ -9,7 +9,6 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	relicv1 "relic/api/gen/relic/v1"
 )
@@ -22,9 +21,10 @@ type kind struct {
 	new       func() proto.Message
 	list      func(context.Context, *client) ([]proto.Message, error)
 	// get answers a connect.CodeNotFound error for a missing resource.
-	get     func(context.Context, *client, string) (proto.Message, error)
-	create  func(context.Context, *client, proto.Message) error
-	update  func(context.Context, *client, proto.Message) error
+	get    func(context.Context, *client, string) (proto.Message, error)
+	create func(context.Context, *client, proto.Message) error
+	// update saves what differs between before and after.
+	update  func(ctx context.Context, c *client, before, after proto.Message) error
 	delete  func(context.Context, *client, string) error
 	ignored []string
 	// sets are top-level lists of strings the server keeps sorted and
@@ -105,16 +105,18 @@ var kinds = []*kind{
 
 			return err
 		},
-		update: func(ctx context.Context, c *client, m proto.Message) error {
+		update: changed(func(ctx context.Context, c *client, m proto.Message, s saving) error {
 			_, err := c.repositories.UpdateRepository(
 				ctx,
 				&relicv1.UpdateRepositoryRequest{
 					Repository: m.(*relicv1.Repository),
+					UpdateMask: s.mask,
+					Expected:   s.expected,
 				},
 			)
 
 			return err
-		},
+		}),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.repositories.DeleteRepository(
 				ctx,
@@ -158,8 +160,8 @@ var kinds = []*kind{
 
 			return message(r, err, (*relicv1.GetUserResponse).GetUser)
 		},
-		create: putUser,
-		update: updateUser,
+		create: created(putUser),
+		update: changed(updateUser),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.security.DeleteUser(ctx, &relicv1.DeleteUserRequest{
 				Name: name,
@@ -200,8 +202,8 @@ var kinds = []*kind{
 
 			return message(r, err, (*relicv1.GetGroupResponse).GetGroup)
 		},
-		create: putGroup,
-		update: putGroup,
+		create: created(putGroup),
+		update: changed(putGroup),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.security.DeleteGroup(ctx, &relicv1.DeleteGroupRequest{
 				Name: name,
@@ -239,8 +241,8 @@ var kinds = []*kind{
 
 			return message(r, err, (*relicv1.GetPermissionResponse).GetPermission)
 		},
-		create: putPermission,
-		update: putPermission,
+		create: created(putPermission),
+		update: changed(putPermission),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.security.DeletePermission(ctx, &relicv1.DeletePermissionRequest{
 				Name: name,
@@ -274,8 +276,8 @@ var kinds = []*kind{
 		get: func(ctx context.Context, c *client, name string) (proto.Message, error) {
 			return findIn(ctx, c, listDirectories, "name", name)
 		},
-		create: putLdapServer,
-		update: putLdapServer,
+		create: created(putLdapServer),
+		update: changed(putLdapServer),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.ldap.DeleteLdapServer(ctx, &relicv1.DeleteLdapServerRequest{
 				Name: name,
@@ -324,8 +326,8 @@ var kinds = []*kind{
 
 			return r.GetIdentityProvider(), nil
 		},
-		create: putIdentityProvider,
-		update: putIdentityProvider,
+		create: created(putIdentityProvider),
+		update: changed(putIdentityProvider),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.identityProviders.DeleteIdentityProvider(
 				ctx,
@@ -385,8 +387,8 @@ var kinds = []*kind{
 
 			return r.GetPromotionGate(), nil
 		},
-		create: putPromotionGate,
-		update: putPromotionGate,
+		create: created(putPromotionGate),
+		update: changed(putPromotionGate),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.promotionGates.DeletePromotionGate(
 				ctx,
@@ -441,8 +443,8 @@ var kinds = []*kind{
 
 			return r.GetWebhook(), nil
 		},
-		create: putWebhook,
-		update: putWebhook,
+		create: created(putWebhook),
+		update: changed(putWebhook),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.webhooks.DeleteWebhook(
 				ctx,
@@ -499,8 +501,8 @@ var kinds = []*kind{
 
 			return r.GetProject(), nil
 		},
-		create: putProject,
-		update: putProject,
+		create: created(putProject),
+		update: changed(putProject),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.projects.DeleteProject(
 				ctx,
@@ -554,8 +556,8 @@ var kinds = []*kind{
 
 			return r.GetWorkloadIdentity(), nil
 		},
-		create: putWorkloadIdentity,
-		update: putWorkloadIdentity,
+		create: created(putWorkloadIdentity),
+		update: changed(putWorkloadIdentity),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.workloadIdentities.DeleteWorkloadIdentity(
 				ctx,
@@ -595,8 +597,8 @@ var kinds = []*kind{
 		get: func(ctx context.Context, c *client, name string) (proto.Message, error) {
 			return findIn(ctx, c, listMappings, "name", name)
 		},
-		create: putMapping,
-		update: putMapping,
+		create: created(putMapping),
+		update: changed(putMapping),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.ldap.DeleteLdapGroupMapping(
 				ctx,
@@ -628,8 +630,8 @@ var kinds = []*kind{
 		get: func(ctx context.Context, c *client, name string) (proto.Message, error) {
 			return findIn(ctx, c, listPolicies, "name", name)
 		},
-		create: putPolicy,
-		update: putPolicy,
+		create: created(putPolicy),
+		update: changed(putPolicy),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.scans.DeletePolicy(ctx, &relicv1.DeletePolicyRequest{
 				Name: name,
@@ -659,8 +661,8 @@ var kinds = []*kind{
 		get: func(ctx context.Context, c *client, name string) (proto.Message, error) {
 			return findIn(ctx, c, listWatches, "name", name)
 		},
-		create: putWatch,
-		update: putWatch,
+		create: created(putWatch),
+		update: changed(putWatch),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.scans.DeleteWatch(ctx, &relicv1.DeleteWatchRequest{
 				Name: name,
@@ -700,8 +702,8 @@ var kinds = []*kind{
 
 			return message(r, err, (*relicv1.GetReplicationResponse).GetReplication)
 		},
-		create: putReplication,
-		update: putReplication,
+		create: created(putReplication),
+		update: changed(putReplication),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.replications.DeleteReplication(
 				ctx,
@@ -757,8 +759,8 @@ var kinds = []*kind{
 
 			return message(r, err, (*relicv1.GetCleanupPolicyResponse).GetPolicy)
 		},
-		create: putCleanupPolicy,
-		update: putCleanupPolicy,
+		create: created(putCleanupPolicy),
+		update: changed(putCleanupPolicy),
 		delete: func(ctx context.Context, c *client, name string) error {
 			_, err := c.cleanup.DeleteCleanupPolicy(
 				ctx,
@@ -779,22 +781,26 @@ var kinds = []*kind{
 	},
 }
 
-func putCleanupPolicy(ctx context.Context, c *client, m proto.Message) error {
+func putCleanupPolicy(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.cleanup.PutCleanupPolicy(
 		ctx,
 		&relicv1.PutCleanupPolicyRequest{
-			Policy: m.(*relicv1.CleanupPolicy),
+			Policy:     m.(*relicv1.CleanupPolicy),
+			UpdateMask: s.mask,
+			Expected:   s.expected,
 		},
 	)
 
 	return err
 }
 
-func putReplication(ctx context.Context, c *client, m proto.Message) error {
+func putReplication(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.replications.PutReplication(
 		ctx,
 		&relicv1.PutReplicationRequest{
 			Replication: m.(*relicv1.Replication),
+			UpdateMask:  s.mask,
+			Expected:    s.expected,
 		},
 	)
 
@@ -857,44 +863,31 @@ func findIn(
 	return nil, connect.Errorf(connect.CodeNotFound, "%s not found", name)
 }
 
-func putUser(ctx context.Context, c *client, m proto.Message) error {
+func putUser(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.security.PutUser(ctx, &relicv1.PutUserRequest{
-		User: m.(*relicv1.User),
+		User:       m.(*relicv1.User),
+		UpdateMask: s.mask,
+		Expected:   s.expected,
 	})
 
 	return err
 }
 
-// updateUser saves an existing user. Only an update mask takes a user out of the last group: without one the
-// server keeps the groups of a user sent without any.
-func updateUser(ctx context.Context, c *client, m proto.Message) error {
+// updateUser saves an existing user. Servers without update masks keep the groups of a user sent without any.
+func updateUser(ctx context.Context, c *client, m proto.Message, s saving) error {
 	u, _ := m.(*relicv1.User)
-	if len(u.GetGroups()) > 0 {
-		return putUser(ctx, c, u)
-	}
-
-	mask := &fieldmaskpb.FieldMask{
-		Paths: []string{
-			"email",
-			"admin",
-			"viewer",
-			"disabled",
-			"groups",
-		},
-	}
-	if u.GetPassword() != "" {
-		mask.Paths = append(mask.Paths, "password")
-	}
 
 	res, err := c.security.PutUser(ctx, &relicv1.PutUserRequest{
 		User:       u,
-		UpdateMask: mask,
+		UpdateMask: s.mask,
+		Expected:   s.expected,
 	})
 	if err != nil {
 		return err
 	}
 
-	if kept := res.GetUser().GetGroups(); len(kept) > 0 {
+	if kept := res.GetUser().GetGroups(); len(kept) > 0 && len(u.GetGroups()) == 0 &&
+		slices.Contains(s.mask.GetPaths(), "groups") {
 		return fmt.Errorf(
 			"this server keeps the groups %s: take the user out with relic group member-remove",
 			strings.Join(kept, ", "),
@@ -904,19 +897,23 @@ func updateUser(ctx context.Context, c *client, m proto.Message) error {
 	return nil
 }
 
-func putGroup(ctx context.Context, c *client, m proto.Message) error {
+func putGroup(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.security.PutGroup(ctx, &relicv1.PutGroupRequest{
-		Group: m.(*relicv1.Group),
+		Group:      m.(*relicv1.Group),
+		UpdateMask: s.mask,
+		Expected:   s.expected,
 	})
 
 	return err
 }
 
-func putPermission(ctx context.Context, c *client, m proto.Message) error {
+func putPermission(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.security.PutPermission(
 		ctx,
 		&relicv1.PutPermissionRequest{
 			Permission: m.(*relicv1.Permission),
+			UpdateMask: s.mask,
+			Expected:   s.expected,
 		},
 	)
 
@@ -928,11 +925,13 @@ func listDirectories(ctx context.Context, c *client) ([]proto.Message, error) {
 	return messages(r, err, (*relicv1.ListLdapServersResponse).GetLdapServers)
 }
 
-func putLdapServer(ctx context.Context, c *client, m proto.Message) error {
+func putLdapServer(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.ldap.PutLdapServer(
 		ctx,
 		&relicv1.PutLdapServerRequest{
 			LdapServer: m.(*relicv1.LdapServer),
+			UpdateMask: s.mask,
+			Expected:   s.expected,
 		},
 	)
 
@@ -948,44 +947,52 @@ func listWorkloadIdentities(ctx context.Context, c *client) ([]proto.Message, er
 	return messages(r, err, (*relicv1.ListWorkloadIdentitiesResponse).GetWorkloadIdentities)
 }
 
-func putPromotionGate(ctx context.Context, c *client, m proto.Message) error {
+func putPromotionGate(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.promotionGates.PutPromotionGate(
 		ctx,
 		&relicv1.PutPromotionGateRequest{
 			PromotionGate: m.(*relicv1.PromotionGate),
+			UpdateMask:    s.mask,
+			Expected:      s.expected,
 		},
 	)
 
 	return err
 }
 
-func putProject(ctx context.Context, c *client, m proto.Message) error {
+func putProject(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.projects.PutProject(
 		ctx,
 		&relicv1.PutProjectRequest{
-			Project: m.(*relicv1.Project),
+			Project:    m.(*relicv1.Project),
+			UpdateMask: s.mask,
+			Expected:   s.expected,
 		},
 	)
 
 	return err
 }
 
-func putWebhook(ctx context.Context, c *client, m proto.Message) error {
+func putWebhook(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.webhooks.PutWebhook(
 		ctx,
 		&relicv1.PutWebhookRequest{
-			Webhook: m.(*relicv1.Webhook),
+			Webhook:    m.(*relicv1.Webhook),
+			UpdateMask: s.mask,
+			Expected:   s.expected,
 		},
 	)
 
 	return err
 }
 
-func putWorkloadIdentity(ctx context.Context, c *client, m proto.Message) error {
+func putWorkloadIdentity(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.workloadIdentities.PutWorkloadIdentity(
 		ctx,
 		&relicv1.PutWorkloadIdentityRequest{
 			WorkloadIdentity: m.(*relicv1.WorkloadIdentity),
+			UpdateMask:       s.mask,
+			Expected:         s.expected,
 		},
 	)
 
@@ -1001,11 +1008,13 @@ func listIdentityProviders(ctx context.Context, c *client) ([]proto.Message, err
 	return messages(r, err, (*relicv1.ListIdentityProvidersResponse).GetIdentityProviders)
 }
 
-func putIdentityProvider(ctx context.Context, c *client, m proto.Message) error {
+func putIdentityProvider(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.identityProviders.PutIdentityProvider(
 		ctx,
 		&relicv1.PutIdentityProviderRequest{
 			IdentityProvider: m.(*relicv1.IdentityProvider),
+			UpdateMask:       s.mask,
+			Expected:         s.expected,
 		},
 	)
 
@@ -1017,11 +1026,13 @@ func listMappings(ctx context.Context, c *client) ([]proto.Message, error) {
 	return messages(r, err, (*relicv1.ListLdapGroupMappingsResponse).GetLdapGroupMappings)
 }
 
-func putMapping(ctx context.Context, c *client, m proto.Message) error {
+func putMapping(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.ldap.PutLdapGroupMapping(
 		ctx,
 		&relicv1.PutLdapGroupMappingRequest{
 			LdapGroupMapping: m.(*relicv1.LdapGroupMapping),
+			UpdateMask:       s.mask,
+			Expected:         s.expected,
 		},
 	)
 
@@ -1033,9 +1044,11 @@ func listPolicies(ctx context.Context, c *client) ([]proto.Message, error) {
 	return messages(r, err, (*relicv1.ListPoliciesResponse).GetPolicies)
 }
 
-func putPolicy(ctx context.Context, c *client, m proto.Message) error {
+func putPolicy(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.scans.PutPolicy(ctx, &relicv1.PutPolicyRequest{
-		Policy: m.(*relicv1.Policy),
+		Policy:     m.(*relicv1.Policy),
+		UpdateMask: s.mask,
+		Expected:   s.expected,
 	})
 
 	return err
@@ -1078,9 +1091,11 @@ func listWatches(ctx context.Context, c *client) ([]proto.Message, error) {
 	return messages(r, err, (*relicv1.ListWatchesResponse).GetWatches)
 }
 
-func putWatch(ctx context.Context, c *client, m proto.Message) error {
+func putWatch(ctx context.Context, c *client, m proto.Message, s saving) error {
 	_, err := c.scans.PutWatch(ctx, &relicv1.PutWatchRequest{
-		Watch: m.(*relicv1.Watch),
+		Watch:      m.(*relicv1.Watch),
+		UpdateMask: s.mask,
+		Expected:   s.expected,
 	})
 
 	return err

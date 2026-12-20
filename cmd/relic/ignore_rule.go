@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -95,7 +94,7 @@ func ignoreRuleCreateCmd(g *globals) *cobra.Command {
 			"    --notes 'the vulnerable function is not used'",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if days < 0 {
+			if cmd.Flags().Changed("expires-days") && days < 1 {
 				return fmt.Errorf("--expires-days %d: use 1 or more", days)
 			}
 
@@ -104,7 +103,15 @@ func ignoreRuleCreateCmd(g *globals) *cobra.Command {
 			}
 
 			for _, build := range builds {
-				name, number, _ := strings.Cut(build, "@")
+				name, number, err := parseBuildRef(build)
+				if err != nil {
+					return fmt.Errorf("%w; <name>/* is every run", err)
+				}
+
+				if number == "*" {
+					number = ""
+				}
+
 				rule.Builds = append(rule.Builds, &relicv1.IgnoredBuild{
 					Name:   name,
 					Number: number,
@@ -131,7 +138,8 @@ func ignoreRuleCreateCmd(g *globals) *cobra.Command {
 		},
 	}
 	findingFlags(cmd, &rule)
-	cmd.Flags().StringSliceVar(&builds, "build", nil, "builds the rule is limited to: <name> or <name>@<number>")
+	cmd.Flags().
+		StringSliceVar(&builds, "build", nil, "builds the rule is limited to: <name>/<number>, or <name>/* for every run")
 	cmd.Flags().StringVar(&rule.Notes, "notes", "", "why the findings do not apply")
 	cmd.Flags().IntVar(&days, "expires-days", 0, "end the rule after this many days")
 	cmd.MarkFlagsOneRequired(filters...)
