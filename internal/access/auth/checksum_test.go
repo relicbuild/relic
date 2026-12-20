@@ -1,6 +1,9 @@
 package auth
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestExcludingAFileExcludesItsChecksumFiles(t *testing.T) {
 	t.Parallel()
@@ -42,6 +45,21 @@ func TestExcludingAFileExcludesItsChecksumFiles(t *testing.T) {
 			include: "**",
 			exclude: "secret/*.jar",
 			path:    "secret/.sha1",
+			want:    true,
+		},
+		{
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "secret/a.jar//.sha1",
+		},
+		{
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "open/a" + strings.Repeat(".md5", 5),
+		},
+		{
+			include: "**",
+			path:    "open/a" + strings.Repeat(".md5", 5),
 			want:    true,
 		},
 		{

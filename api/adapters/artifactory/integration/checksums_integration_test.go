@@ -374,6 +374,11 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 		"files/secret/published.txt":               false,
 		"files/secret/published.txt.sha1":          false,
 		"files/secret/alone.txt.sha1":              false,
+		"own/secret/own.txt/.sha1":                 false,
+		"own/secret/own.txt//.sha256":              false,
+		"own/secret/own.txt%2F.sha1":               false,
+		"files/secret/own.txt/.sha1":               false,
+		"upstream/secret/published.txt/.sha1":      false,
 		"own/secret/own.txt.sha1/":                 false,
 		"upstream/open/published.txt.sha1/":        true,
 		"upstream/secret/published.txt.sha1/":      false,
@@ -446,6 +451,7 @@ func TestMergedMetadataChecksumNeedsAccessToTheMetadata(t *testing.T) {
 		metadata,
 		metadata + ".sha1",
 		metadata + ".sha1/",
+		metadata + "/.sha1",
 	} {
 		if resp, body := do(t, srv, call{
 			method:  "GET",

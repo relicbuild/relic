@@ -29,7 +29,7 @@ var checksumKinds = map[string]func(repository.Checksums) string{
 
 func checksumOf(p string) (base string, get func(repository.Checksums) string, ok bool) {
 	for suffix, get := range checksumKinds {
-		if b, found := strings.CutSuffix(p, suffix); found {
+		if b, found := strings.CutSuffix(p, suffix); found && b != "" && !strings.HasSuffix(b, "/") {
 			return b, get, true
 		}
 	}

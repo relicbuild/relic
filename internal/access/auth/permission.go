@@ -261,27 +261,48 @@ func (sec *Section) coversPath(p string) bool {
 	return !sec.excludes(p)
 }
 
-// excludes reports whether the rule excludes p, or the file that p is a
-// checksum file of.
-func (sec *Section) excludes(p string) bool {
-	if slices.ContainsFunc(sec.Exclude, func(pat string) bool {
-		return pat != "" && MatchesAntPattern(pat, p)
-	}) {
-		return true
-	}
+// maxChecksumSuffixes bounds the work for a path such as a.md5.md5.md5.
+const maxChecksumSuffixes = 4
 
-	if len(sec.Exclude) == 0 {
+// excludes reports whether the rule excludes p, or the file that p is a
+// checksum file of. It also excludes a path with more checksum suffixes than
+// maxChecksumSuffixes.
+func (sec *Section) excludes(p string) bool {
+	if !slices.ContainsFunc(sec.Exclude, func(pat string) bool {
+		return pat != ""
+	}) {
 		return false
 	}
 
-	trimmed := strings.TrimRight(p, "/")
+	for range maxChecksumSuffixes + 1 {
+		if slices.ContainsFunc(sec.Exclude, func(pat string) bool {
+			return pat != "" && MatchesAntPattern(pat, p)
+		}) {
+			return true
+		}
+
+		base, ok := checksumBase(p)
+		if !ok {
+			return false
+		}
+
+		p = base
+	}
+
+	return true
+}
+
+func checksumBase(p string) (string, bool) {
+	p = strings.TrimRight(p, "/")
+
 	for _, suffix := range checksumSuffixes {
-		if base, ok := strings.CutSuffix(trimmed, suffix); ok && base != "" && !strings.HasSuffix(base, "/") {
-			return sec.excludes(base)
+		if base, ok := strings.CutSuffix(p, suffix); ok {
+			base = strings.TrimRight(base, "/")
+			return base, base != ""
 		}
 	}
 
-	return false
+	return "", false
 }
 
 // Write and delete do not imply read.
