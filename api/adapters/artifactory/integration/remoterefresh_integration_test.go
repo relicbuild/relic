@@ -262,17 +262,34 @@ func TestChecksumsNeedReadAccessToTheMember(t *testing.T) {
 		}
 	}
 
-	for _, suffix := range []string{
-		"",
-		".sha1",
-	} {
-		resp, body := do(t, srv, call{
-			method:  "GET",
-			path:    "/artifactory/maven" + path + suffix,
-			headers: basicAuthHeader("reader", "Reader-pass-1"),
-		})
-		if resp.StatusCode != http.StatusNotFound {
-			t.Errorf("GET %s without access to the member = %d %s, want 404", path+suffix, resp.StatusCode, body)
+	read := func(want int) {
+		t.Helper()
+
+		for _, suffix := range []string{
+			"",
+			".sha1",
+		} {
+			resp, body := do(t, srv, call{
+				method:  "GET",
+				path:    "/artifactory/maven" + path + suffix,
+				headers: basicAuthHeader("reader", "Reader-pass-1"),
+			})
+			if resp.StatusCode != want {
+				t.Errorf("GET %s = %d %s, want %d", path+suffix, resp.StatusCode, body, want)
+			}
 		}
 	}
+
+	read(http.StatusNotFound)
+
+	if resp, body := do(t, srv, call{
+		method: "POST",
+		path:   "/artifactory/api/v2/security/permissions/member",
+		body: `{"name":"member","repo":{"repositories":["maven-remote"],"include-patterns":["**"],` +
+			`"actions":{"users":{"reader":["read"]}}}}`,
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("grant the member = %d %s", resp.StatusCode, body)
+	}
+
+	read(http.StatusOK)
 }

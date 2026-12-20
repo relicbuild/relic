@@ -396,6 +396,71 @@ func TestUnavailableUpstreamPausesEveryRefreshOfItsHost(t *testing.T) {
 	}
 }
 
+func TestHangingUpstreamIsLeftAloneAfterThreeFiles(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+
+	var hangs atomic.Bool
+
+	srv, hits := countingUpstream(t, func(w http.ResponseWriter, _ int32) {
+		if hangs.Load() {
+			time.Sleep(300 * time.Millisecond)
+		}
+
+		_, _ = io.WriteString(w, "content")
+	})
+	r := remoteRepo("maven-remote", RemoteConfig{
+		URL:                 srv.URL,
+		TimeoutMilliseconds: 100,
+	})
+	createRepo(t, s, r)
+
+	paths := []string{
+		"a",
+		"b",
+		"c",
+		"d",
+		"e",
+		"f",
+	}
+	resolve := func(path string) {
+		t.Helper()
+
+		if _, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:      srv.URL + "/" + path,
+			Path:     path,
+			Metadata: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, path := range paths {
+		resolve(path)
+	}
+
+	hangs.Store(true)
+
+	asked := hits.Load()
+
+	now := time.Now().Add(3 * time.Hour)
+	s.now = func() time.Time {
+		return now
+	}
+
+	for _, path := range paths {
+		resolve(path)
+
+		now = now.Add(15 * time.Second)
+	}
+
+	// Each file is asked for twice, in case only its connection was lost.
+	if n := hits.Load() - asked; n != 6 {
+		t.Errorf("the hanging host got %d requests, want 6", n)
+	}
+}
+
 func TestFailingFileDoesNotPauseTheOthersOfItsHost(t *testing.T) {
 	t.Parallel()
 

@@ -276,7 +276,7 @@ func Refresh[T any](
 	var none T
 
 	key, host := repoKey+"\x00"+file.Path, repoKey+"\x00"+hostname(file.URL)
-	if s.failedRefresh.recent(key, s.now()) || s.troubledHosts.recent(host, s.now()) {
+	if s.failedRefresh.recent(key, s.now()) || s.troubledHosts.paused(host, s.now()) {
 		return none, ErrRefreshPaused
 	}
 
@@ -289,14 +289,14 @@ func Refresh[T any](
 
 	go func() {
 		fresh, err := fetch(context.WithoutCancel(ctx))
-		until := s.now().Add(min(period, FailedRefreshPeriod))
+		now, pause := s.now(), min(period, FailedRefreshPeriod)
 
 		if err != nil {
-			s.failedRefresh.remember(key, until)
+			s.failedRefresh.remember(key, now.Add(pause))
 		}
 
 		if errors.Is(err, ErrUnavailable) {
-			s.troubledHosts.remember(host, file.Path, until)
+			s.troubledHosts.remember(host, file.Path, now, pause)
 		} else {
 			s.troubledHosts.forget(host)
 		}
@@ -519,20 +519,17 @@ func (s *Service) fetchRemoteOnce(
 		_ = resp.Body.Close()
 	}()
 
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotModified:
+	switch status := resp.StatusCode; {
+	case status == http.StatusOK:
+	case status == http.StatusNotModified:
 		item, err := s.revalidate(ctx, r, file)
 
 		return item, 0, err != nil, err
-	case http.StatusNotFound, http.StatusGone:
+	case status == http.StatusNotFound, status == http.StatusGone:
 		return Item{}, 0, false, errUpstreamAbsent
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case status == http.StatusUnauthorized, status == http.StatusForbidden:
 		return Item{}, 0, false, fmt.Errorf("%w: upstream answered %s", ErrNotFound, resp.Status)
-	case http.StatusTooManyRequests,
-		http.StatusBadGateway,
-		http.StatusServiceUnavailable,
-		http.StatusGatewayTimeout:
+	case UnavailableStatus(status):
 		return Item{}, retryAfter(resp.Header, s.now()), true, fmt.Errorf(
 			"%w: %s returned %s",
 			ErrUnavailable,

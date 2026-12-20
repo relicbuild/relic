@@ -180,6 +180,8 @@ func (s *Service) upstreamManifest(
 	switch {
 	case notThere(resp.StatusCode):
 		return "", nil, ErrManifestUnknown
+	case repository.UnavailableStatus(resp.StatusCode):
+		return "", nil, fmt.Errorf("%w: manifest %s:%s: %s", repository.ErrUnavailable, image, ref, resp.Status)
 	case resp.StatusCode != http.StatusOK:
 		return "", nil, fmt.Errorf("%w: manifest %s:%s: %s", repository.ErrUpstream, image, ref, resp.Status)
 	}
@@ -450,6 +452,10 @@ func (s *Service) fetchToken(
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+
+	if repository.UnavailableStatus(resp.StatusCode) {
+		return "", 0, fmt.Errorf("%w: token: %s", repository.ErrUnavailable, resp.Status)
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		return "", 0, fmt.Errorf("%w: token: %s", repository.ErrUpstream, resp.Status)

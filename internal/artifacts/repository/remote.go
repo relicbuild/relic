@@ -88,49 +88,86 @@ func (m *expiringPaths) forget(key string) {
 	delete(m.expires, key)
 }
 
-// troubledHostFiles is how many files of a host must fail in a row before the
-// host counts as troubled: fewer may be the files' own trouble.
-const troubledHostFiles = 3
+const (
+	// troubledHostFiles is how many files of a host must fail in a row before
+	// the host is left alone: fewer may be the files' own trouble.
+	troubledHostFiles = 3
+	// failureStreakPeriod is how far apart those failures may be. A host that
+	// hangs needs the request timeout for each.
+	failureStreakPeriod = 10 * time.Minute
+)
 
-// troubledHosts remembers the files that hosts failed to refresh since their
-// last answer, each until a time of its own.
-type troubledHosts struct {
-	mu     sync.Mutex
-	failed map[string]map[string]time.Time
+// troubledHost is a host that did not answer lately.
+type troubledHost struct {
+	pausedUntil time.Time
+	// failed is when each file failed since the last answer or pause.
+	failed map[string]time.Time
 }
 
-func (h *troubledHosts) recent(host string, now time.Time) bool {
+type troubledHosts struct {
+	mu    sync.Mutex
+	hosts map[string]troubledHost
+}
+
+func (h *troubledHosts) paused(host string, now time.Time) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	files := h.failed[host]
-	maps.DeleteFunc(files, func(_ string, until time.Time) bool {
-		return !now.Before(until)
+	return now.Before(h.hosts[host].pausedUntil)
+}
+
+// remember records that path failed, and pauses the host for period when it
+// is the last of several in a row.
+func (h *troubledHosts) remember(host, path string, now time.Time, period time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	t := h.hosts[host]
+	if now.Before(t.pausedUntil) {
+		return
+	}
+
+	if h.hosts == nil || len(h.hosts) >= maxExpiringPaths {
+		h.hosts = map[string]troubledHost{}
+	}
+
+	if t.failed == nil {
+		t.failed = map[string]time.Time{}
+	}
+
+	maps.DeleteFunc(t.failed, func(_ string, at time.Time) bool {
+		return now.Sub(at) > failureStreakPeriod
 	})
 
-	return len(files) >= troubledHostFiles
-}
-
-func (h *troubledHosts) remember(host, path string, until time.Time) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	if h.failed == nil || len(h.failed) >= maxExpiringPaths {
-		h.failed = map[string]map[string]time.Time{}
+	t.failed[path] = now
+	if len(t.failed) >= troubledHostFiles {
+		t = troubledHost{
+			pausedUntil: now.Add(period),
+		}
 	}
 
-	if h.failed[host] == nil {
-		h.failed[host] = map[string]time.Time{}
-	}
-
-	h.failed[host][path] = until
+	h.hosts[host] = t
 }
 
 func (h *troubledHosts) forget(host string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	delete(h.failed, host)
+	delete(h.hosts, host)
+}
+
+// UnavailableStatus reports whether an upstream that answers with status asks
+// to be left alone for now.
+func UnavailableStatus(status int) bool {
+	switch status {
+	case http.StatusTooManyRequests,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
 }
 
 // retryable reports whether a failed request may be tried again: not when the
