@@ -209,62 +209,79 @@ func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {
 		`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","size":2,` +
 		`"digest":"sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"},"layers":[]}`
 
-	var (
-		busy     atomic.Bool
-		requests atomic.Int32
-	)
+	for name, tokens := range map[string]bool{
+		"the registry":     false,
+		"its token server": true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if busy.Load() {
-			requests.Add(1)
-			w.WriteHeader(http.StatusTooManyRequests)
+			var (
+				busy     atomic.Bool
+				requests atomic.Int32
+				upstream *httptest.Server
+			)
 
-			return
-		}
+			upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if busy.Load() && tokens && r.URL.Path != "/token" {
+					w.Header().Set("WWW-Authenticate", `Bearer realm="`+upstream.URL+`/token"`)
+					w.WriteHeader(http.StatusUnauthorized)
 
-		w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
-		_, _ = io.WriteString(w, manifest)
-	}))
-	t.Cleanup(upstream.Close)
+					return
+				}
 
-	log := slog.New(slog.DiscardHandler)
-	db := databasetest.NewDB(t)
-	blobs := objectstoretest.NewMemory()
-	repos := repository.NewService(db, blobs, log)
-	repos.AllowPrivateUpstreams(true)
+				if busy.Load() {
+					requests.Add(1)
+					w.WriteHeader(http.StatusTooManyRequests)
 
-	s := NewService(repos, blobs, log)
-	r := repository.Repository{
-		Name:   "docker-remote",
-		Class:  repository.ClassRemote,
-		Format: repository.FormatDocker,
-		Config: repository.Config{
-			Remote: &repository.RemoteConfig{
-				URL: upstream.URL,
-			},
-		},
-	}
+					return
+				}
 
-	if err := repos.CreateRepository(t.Context(), r); err != nil {
-		t.Fatal(err)
-	}
+				w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+				_, _ = io.WriteString(w, manifest)
+			}))
+			t.Cleanup(upstream.Close)
 
-	pull := func() {
-		t.Helper()
+			log := slog.New(slog.DiscardHandler)
+			db := databasetest.NewDB(t)
+			blobs := objectstoretest.NewMemory()
+			repos := repository.NewService(db, blobs, log)
+			repos.AllowPrivateUpstreams(true)
 
-		for tag := range 6 {
-			if _, err := s.Manifest(t.Context(), r, "acme/app", fmt.Sprintf("1.%d", tag)); err != nil {
+			s := NewService(repos, blobs, log)
+			r := repository.Repository{
+				Name:   "docker-remote",
+				Class:  repository.ClassRemote,
+				Format: repository.FormatDocker,
+				Config: repository.Config{
+					Remote: &repository.RemoteConfig{
+						URL: upstream.URL,
+					},
+				},
+			}
+
+			if err := repos.CreateRepository(t.Context(), r); err != nil {
 				t.Fatal(err)
 			}
-		}
-	}
 
-	pull()
-	databasetest.AgeItems(t, db, 3*time.Hour)
-	busy.Store(true)
-	pull()
+			pull := func() {
+				t.Helper()
 
-	if n := requests.Load(); n != 3 {
-		t.Errorf("the busy registry got %d requests, want 3", n)
+				for tag := range 6 {
+					if _, err := s.Manifest(t.Context(), r, "acme/app", fmt.Sprintf("1.%d", tag)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			pull()
+			databasetest.AgeItems(t, db, 3*time.Hour)
+			busy.Store(true)
+			pull()
+
+			if n := requests.Load(); n != 3 {
+				t.Errorf("the busy registry got %d requests, want 3", n)
+			}
+		})
 	}
 }

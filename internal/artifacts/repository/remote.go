@@ -93,8 +93,8 @@ const (
 	// the host is left alone: fewer may be the files' own trouble.
 	troubledHostFiles = 3
 	// failureStreakPeriod is how far apart those failures may be. A host that
-	// hangs needs the request timeout for each.
-	failureStreakPeriod = 10 * time.Minute
+	// hangs needs twice the request timeout for each.
+	failureStreakPeriod = 30 * time.Minute
 )
 
 // troubledHost is a host that did not answer lately.

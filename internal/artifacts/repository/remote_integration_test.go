@@ -403,16 +403,23 @@ func TestHangingUpstreamIsLeftAloneAfterThreeFiles(t *testing.T) {
 
 	var hangs atomic.Bool
 
+	ended := make(chan struct{})
+
 	srv, hits := countingUpstream(t, func(w http.ResponseWriter, _ int32) {
 		if hangs.Load() {
-			time.Sleep(300 * time.Millisecond)
+			<-ended
+			return
 		}
 
 		_, _ = io.WriteString(w, "content")
 	})
+
+	t.Cleanup(func() {
+		close(ended)
+	})
+
 	r := remoteRepo("maven-remote", RemoteConfig{
-		URL:                 srv.URL,
-		TimeoutMilliseconds: 100,
+		URL: srv.URL,
 	})
 	createRepo(t, s, r)
 
@@ -441,6 +448,8 @@ func TestHangingUpstreamIsLeftAloneAfterThreeFiles(t *testing.T) {
 	}
 
 	hangs.Store(true)
+
+	r.Config.Remote.TimeoutMilliseconds = 100
 
 	asked := hits.Load()
 
