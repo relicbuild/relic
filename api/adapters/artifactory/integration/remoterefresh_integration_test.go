@@ -306,6 +306,8 @@ func TestChecksumsFollowTheOrderOfVirtualMembers(t *testing.T) {
 		folder = "/org/acme/lib/1.1-SNAPSHOT/"
 		both   = folder + "both-1.1-SNAPSHOT.jar"
 		second = folder + "second-1.1-SNAPSHOT.jar"
+		// silent has no checksum at the first upstream.
+		silent = folder + "silent-1.1-SNAPSHOT.jar"
 	)
 
 	var jars atomic.Int32
@@ -315,7 +317,7 @@ func TestChecksumsFollowTheOrderOfVirtualMembers(t *testing.T) {
 			path, sum := strings.CutSuffix(r.URL.Path, ".sha1")
 
 			switch {
-			case !slices.Contains(paths, path):
+			case !slices.Contains(paths, path), sum && path == silent && content == "first":
 				w.WriteHeader(http.StatusNotFound)
 			case sum:
 				_, _ = io.WriteString(w, sha1Hex(content))
@@ -335,11 +337,11 @@ func TestChecksumsFollowTheOrderOfVirtualMembers(t *testing.T) {
 	for _, c := range []call{
 		{
 			path: "first-remote",
-			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, serve("first", both)),
+			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, serve("first", both, silent)),
 		},
 		{
 			path: "second-remote",
-			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, serve("second", both, second)),
+			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, serve("second", both, second, silent)),
 		},
 		{
 			path: "maven",
@@ -355,6 +357,7 @@ func TestChecksumsFollowTheOrderOfVirtualMembers(t *testing.T) {
 	for _, path := range []string{
 		both,
 		second,
+		silent,
 	} {
 		if status, body := adminContent(t, srv, "second-remote"+path); status != http.StatusOK {
 			t.Fatalf("GET second-remote%s = %d %s", path, status, body)
@@ -376,7 +379,129 @@ func TestChecksumsFollowTheOrderOfVirtualMembers(t *testing.T) {
 		t.Errorf("asking for checksums downloaded %d files", n-stored)
 	}
 
-	if _, jar := adminContent(t, srv, "maven"+both); jar != "first" {
-		t.Errorf("the virtual repository serves %q, want the file its checksum describes", jar)
+	if _, sum := adminContent(t, srv, "maven"+silent+".sha1"); sum != sha1Hex("first") {
+		t.Errorf("checksum of a file whose first upstream publishes none = %q, want the one of that file", sum)
+	}
+
+	for path, want := range map[string]string{
+		both:   "first",
+		second: "second",
+		silent: "first",
+	} {
+		if _, jar := adminContent(t, srv, "maven"+path); jar != want {
+			t.Errorf("the virtual repository serves %q at %s, want %q", jar, path, want)
+		}
+	}
+}
+
+func TestChecksumOfALocalMemberWins(t *testing.T) {
+	t.Parallel()
+
+	const path = "/org/acme/lib/1.0/lib-1.0.jar"
+
+	var lookups atomic.Int32
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lookups.Add(1)
+
+		if strings.HasSuffix(r.URL.Path, ".sha1") {
+			_, _ = io.WriteString(w, sha1Hex("original"))
+			return
+		}
+
+		_, _ = io.WriteString(w, "original")
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := server(t)
+
+	for _, c := range []call{
+		{
+			path: "/artifactory/api/repositories/patched",
+			body: `{"rclass":"local","packageType":"maven"}`,
+		},
+		{
+			path: "/artifactory/api/repositories/central",
+			body: fmt.Sprintf(`{"rclass":"remote","packageType":"maven","url":%q}`, upstream.URL),
+		},
+		{
+			path: "/artifactory/api/repositories/maven",
+			body: `{"rclass":"virtual","packageType":"maven","repositories":["patched","central"]}`,
+		},
+		{
+			path: "/artifactory/patched" + path,
+			body: "patched",
+		},
+	} {
+		c.method = "PUT"
+		if resp, body := do(t, srv, c); resp.StatusCode >= 300 {
+			t.Fatalf("PUT %s = %d %s", c.path, resp.StatusCode, body)
+		}
+	}
+
+	for repo, want := range map[string]string{
+		"maven":   "patched",
+		"central": "original",
+	} {
+		_, jar := adminContent(t, srv, repo+path)
+		if _, sum := adminContent(t, srv, repo+path+".sha1"); jar != want || sum != sha1Hex(want) {
+			t.Errorf("%s serves %q with checksum %q, want %q and its checksum", repo, jar, sum, want)
+		}
+	}
+
+	asked := lookups.Load()
+
+	if status, sum := adminContent(
+		t,
+		srv,
+		"maven"+strings.Replace(path, "1.0.jar", "1.0.pom", 1)+".sha1",
+	); status != 200 ||
+		lookups.Load()-asked != 1 {
+		t.Errorf("a checksum that is not stored = %d %q after %d requests, want one", status, sum, lookups.Load()-asked)
+	}
+}
+
+func TestChecksumOfAFileTheUserMayNotReadIsRefused(t *testing.T) {
+	t.Parallel()
+
+	reader := restrictedUser{
+		name:     "reader",
+		password: "Reader-pass-1",
+		actions:  `["read"]`,
+	}
+	srv := guardedRepository(t)
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/security/users/" + reader.name,
+		body:   `{"email":"reader@example.com","password":"` + reader.password + `"}`,
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("create the user = %d %s", resp.StatusCode, body)
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "POST",
+		path:   "/artifactory/api/v2/security/permissions/reader",
+		body: `{"name":"reader","repo":{"repositories":["guarded-local"],"include-patterns":["**"],` +
+			`"exclude-patterns":["**/s.txt"],"actions":{"users":{"reader":` + reader.actions + `}}}}`,
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("grant the repository = %d %s", resp.StatusCode, body)
+	}
+
+	for path, want := range map[string]int{
+		"src/public.txt":          http.StatusOK,
+		"src/public.txt.sha1":     http.StatusOK,
+		"src/secret/s.txt":        http.StatusForbidden,
+		"src/secret/s.txt.sha1":   http.StatusForbidden,
+		"src/secret/s.txt.sha256": http.StatusForbidden,
+	} {
+		resp, body := do(t, srv, call{
+			method:  "GET",
+			path:    "/artifactory/guarded-local/" + path,
+			headers: basicAuthHeader(reader.name, reader.password),
+		})
+		if resp.StatusCode != want {
+			t.Errorf("GET %s = %d %s, want %d", path, resp.StatusCode, body, want)
+		}
 	}
 }

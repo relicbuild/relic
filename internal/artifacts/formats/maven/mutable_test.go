@@ -22,7 +22,18 @@ func TestIsMutable(t *testing.T) {
 		"org/acme/lib/1.1-20261220.101010-1-SNAPSHOT/lib-1.1-20261220.101010-1-SNAPSHOT.jar": true,
 		"org/acme/lib-SNAPSHOT/1.1-SNAPSHOT/lib-SNAPSHOT-1.1-20261220.101010-1.jar":          false,
 		"org/acme/lib/1.1-SNAPSHOT/lib-1.1-20261220.101010-1-sources.jar.asc":                false,
-		"lib-1.1-SNAPSHOT.jar":                                                               false,
+		"lib-1.1-SNAPSHOT.jar":                                                               true,
+		"com.acme/lib/1.0-SNAPSHOT/test-jars/lib.jar":                                        true,
+		"com.acme/lib/1.0-SNAPSHOT/maven-plugins/lib.jar":                                    true,
+		"com.acme/lib/jars/lib-1.0-SNAPSHOT.jar":                                             true,
+		"com.acme/lib/jars/lib-1.0-SNAPSHOT-sources.jar":                                     true,
+		"com.acme/lib/jars/lib-1.0.jar":                                                      false,
+		"com.acme/lib/ivys/ivy-1.0-SNAPSHOT.xml":                                             true,
+		"com.acme/jars/lib-1.0-SNAPSHOT.jar":                                                 true,
+		"org/acme/lib/SNAPSHOT/lib-SNAPSHOT.jar":                                             true,
+		"org/acme/lib/SNAPSHOT/lib-20261220.101010-1.jar":                                    false,
+		"org/acme/lib-1.1/1.1-SNAPSHOT/lib-1.1-1.1-20261220.101010-1.jar":                    false,
+		"org/acme/log4j-1.2-api/1-SNAPSHOT/log4j-1.2-api-1-20261220.101010-1.jar":            false,
 	} {
 		if got := IsMutable(p); got != want {
 			t.Errorf("IsMutable(%q) = %t, want %t", p, got, want)

@@ -100,12 +100,18 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 		return
 	}
 
-	if base, _, ok := checksumOf(t.Path); ok {
-		rp, err := h.repos.GetRepository(ctx, t.Repo)
+	var found checksum
 
-		source := ""
-		if err == nil {
-			source, err = h.checksumSource(ctx, rp, t, base)
+	if base, _, ok := checksumOf(t.Path); ok {
+		readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
+		if err != nil {
+			h.writeError(w, r, err)
+			return
+		}
+
+		rp, err := h.repos.GetRepository(ctx, t.Repo)
+		if err == nil && readable {
+			found, err = h.findChecksum(ctx, rp, t, base)
 		}
 
 		if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
@@ -113,20 +119,16 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 			return
 		}
 
-		if source != "" {
-			readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
-			if err != nil {
-				h.writeError(w, r, err)
-				return
-			}
-
-			if readable && h.checksumFile(w, r, t, source) {
-				return
-			}
+		if found.source != "" && h.checksumFile(w, r, t, found.source) {
+			return
 		}
 	}
 
-	item, err := h.repos.Resolve(ctx, t.Repo, t.Path)
+	item := found.file
+	if item.Name == "" {
+		item, err = h.repos.Resolve(ctx, t.Repo, t.Path)
+	}
+
 	if errors.Is(err, repository.ErrNotFound) {
 		if h.checksumFile(w, r, t, t.Repo) {
 			return

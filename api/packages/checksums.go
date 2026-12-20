@@ -42,45 +42,69 @@ func IsChecksumName(p string) bool {
 	return ok
 }
 
-// checksumSource returns the repository whose stored base the checksum file t
-// of r describes, or "" when the checksum file itself is served. An upstream
-// may replace a mutable file, and only the stored one's checksums match it; one
-// that is not stored yet is not downloaded for them. A virtual repository
-// serves base from its first member that has it, so that one decides.
-func (h *Handler) checksumSource(ctx context.Context, r repository.Repository, t Target, base string) (string, error) {
+// checksum is what answers a request for a checksum file.
+type checksum struct {
+	// file is the checksum file itself, when an upstream's is served.
+	file repository.Item
+	// source is the repository whose file at base the checksum describes,
+	// when Relic calculates it.
+	source string
+}
+
+// findChecksum finds the checksum file t of base in r. It belongs to the file
+// that r serves at base: in a virtual repository, the one of the first member
+// that has it. An upstream may replace a mutable file, so only the stored one's
+// checksums match it. A file that is not stored is downloaded only when its
+// upstream publishes no checksum.
+func (h *Handler) findChecksum(ctx context.Context, r repository.Repository, t Target, base string) (checksum, error) {
 	if r.Class == repository.ClassLocal {
-		return r.Name, nil
+		return checksum{
+			source: r.Name,
+		}, nil
 	}
 
-	if !maven.IsMavenType(r.Format) || !maven.IsMutable(base) {
-		return "", nil
-	}
+	mutable := maven.IsMavenType(r.Format) && maven.IsMutable(base)
+
+	var upstreamErr error
 
 	for _, member := range h.repos.Flatten(ctx, r, base) {
-		_, err := h.repos.Stat(ctx, member.Name, base)
-		if err == nil {
-			return member.Name, nil
+		remote := member.Class == repository.ClassRemote
+		if !remote || mutable {
+			_, err := h.repos.Stat(ctx, member.Name, base)
+			if err == nil {
+				return checksum{
+					source: member.Name,
+				}, nil
+			}
+
+			if !errors.Is(err, repository.ErrNotFound) {
+				return checksum{}, err
+			}
 		}
 
-		if !errors.Is(err, repository.ErrNotFound) {
-			return "", err
-		}
-
-		if member.Class != repository.ClassRemote {
+		if !remote {
 			continue
 		}
 
-		_, err = h.repos.Resolve(ctx, member.Name, t.Path)
-		if err == nil {
-			return "", nil
+		file, err := h.repos.Resolve(ctx, member.Name, t.Path)
+
+		switch {
+		case err == nil:
+			return checksum{
+				file: file,
+			}, nil
+		case errors.Is(err, repository.ErrNotFound):
+			return checksum{
+				source: r.Name,
+			}, nil
+		case !errors.Is(err, repository.ErrUpstream):
+			return checksum{}, err
 		}
 
-		if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrUpstream) {
-			return "", err
-		}
+		upstreamErr = err
 	}
 
-	return "", nil
+	return checksum{}, upstreamErr
 }
 
 // checksumFile answers t with the checksum of the file it belongs to, as
@@ -89,6 +113,14 @@ func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target,
 	base, get, ok := checksumOf(t.Path)
 	if !ok {
 		return false
+	}
+
+	if !h.RequireRepo(w, r, RepoCheck{
+		t.Repo,
+		base,
+		auth.ActionRead,
+	}) {
+		return true
 	}
 
 	item, err := h.repos.Resolve(r.Context(), source, base)

@@ -297,7 +297,7 @@ func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {
 			busy.Store(true)
 
 			if tt.stalls {
-				s.documentTimeout = 100 * time.Millisecond
+				s.documentTimeout = time.Second
 			}
 
 			pull()

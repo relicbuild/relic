@@ -622,11 +622,13 @@ func (s *Service) MergedMetadata(ctx context.Context, virtualKey, path string) (
 // repositories re-fetch after their retrieval cache period.
 func IsMetadata(name string) bool { return name == MetadataFile }
 
-const snapshotSuffix = "-SNAPSHOT"
+const snapshot = "SNAPSHOT"
 
 var (
-	snapshotTimestamp = regexp.MustCompile(`^-\d{8}\.\d{6}-\d+`)
-	ivyTypeFolder     = regexp.MustCompile(`^[a-z]+s$`)
+	// typeFolder is the folder of a file's type in an Ivy or Maven 1 layout,
+	// such as jars or test-jars.
+	typeFolder   = regexp.MustCompile(`^[a-z][a-z-]*s$`)
+	snapshotName = regexp.MustCompile(`-SNAPSHOT([.-]|$)`)
 )
 
 // IsMutable reports whether a repository may replace the file at p: metadata,
@@ -639,17 +641,20 @@ func IsMutable(p string) bool {
 	}
 
 	folder = strings.TrimSuffix(folder, "/")
-	// Ivy keeps files in a folder of their type, such as 1.0-SNAPSHOT/jars.
-	if parent, typ := path.Split(folder); ivyTypeFolder.MatchString(typ) {
-		folder = strings.TrimSuffix(parent, "/")
+
+	versioned := folder != ""
+	if parent, typ := path.Split(folder); typeFolder.MatchString(typ) {
+		folder, versioned = strings.TrimSuffix(parent, "/"), false
 	}
 
-	version, ok := strings.CutSuffix(path.Base(folder), snapshotSuffix)
-	if !ok {
-		return false
+	// The version is the folder, as in 1.0-SNAPSHOT or 1.0-SNAPSHOT/jars.
+	version := path.Base(folder)
+	if version == snapshot || strings.HasSuffix(version, "-"+snapshot) {
+		version = strings.TrimSuffix(version, snapshot)
+		timestamped := regexp.MustCompile("-" + regexp.QuoteMeta(version) + `\d{8}\.\d{6}-\d+`)
+
+		return !timestamped.MatchString(name)
 	}
 
-	_, rest, _ := strings.Cut(name, "-"+version)
-
-	return !snapshotTimestamp.MatchString(rest)
+	return !versioned && snapshotName.MatchString(name)
 }
