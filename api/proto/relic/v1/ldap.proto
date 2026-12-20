@@ -3,6 +3,7 @@ syntax = "proto3";
 package relic.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/field_mask.proto";
 import "relic/v1/options.proto";
 
 // LdapService manages the LDAP servers users sign in with, and how their
@@ -21,6 +22,10 @@ service LdapService {
     option (google.api.http) = {
       put: "/api/v1/ldap-servers/{ldap_server.name}"
       body: "ldap_server"
+      additional_bindings {
+        patch: "/api/v1/ldap-servers/{ldap_server.name}"
+        body: "ldap_server"
+      }
     };
   }
   rpc DeleteLdapServer(DeleteLdapServerRequest) returns (DeleteLdapServerResponse) {
@@ -40,6 +45,10 @@ service LdapService {
     option (google.api.http) = {
       put: "/api/v1/ldap-group-mappings/{ldap_group_mapping.name}"
       body: "ldap_group_mapping"
+      additional_bindings {
+        patch: "/api/v1/ldap-group-mappings/{ldap_group_mapping.name}"
+        body: "ldap_group_mapping"
+      }
     };
   }
   rpc DeleteLdapGroupMapping(DeleteLdapGroupMappingRequest) returns (DeleteLdapGroupMappingResponse) {
@@ -120,6 +129,14 @@ message ListLdapServersResponse {
 
 message PutLdapServerRequest {
   LdapServer ldap_server = 1;
+  // update_mask names the fields to change; the others stay as they are. PATCH
+  // fills it from the fields in the body. Without it every field is replaced.
+  google.protobuf.FieldMask update_mask = 2;
+  // expected is the item as the caller read it, as a binary message, and empty
+  // when there was none. The call fails with ABORTED when a field in
+  // update_mask has changed since, and with ALREADY_EXISTS when an item exists
+  // and none was expected.
+  optional bytes expected = 3;
 }
 
 message PutLdapServerResponse {}
@@ -138,6 +155,14 @@ message ListLdapGroupMappingsResponse {
 
 message PutLdapGroupMappingRequest {
   LdapGroupMapping ldap_group_mapping = 1;
+  // update_mask names the fields to change; the others stay as they are. PATCH
+  // fills it from the fields in the body. Without it every field is replaced.
+  google.protobuf.FieldMask update_mask = 2;
+  // expected is the item as the caller read it, as a binary message, and empty
+  // when there was none. The call fails with ABORTED when a field in
+  // update_mask has changed since, and with ALREADY_EXISTS when an item exists
+  // and none was expected.
+  optional bytes expected = 3;
 }
 
 message PutLdapGroupMappingResponse {}

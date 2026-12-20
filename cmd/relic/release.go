@@ -47,6 +47,7 @@ func releaseCmd(g *globals) *cobra.Command {
 		releaseImportCmd(g),
 		releasePublicKeyCmd(g),
 		releaseTrustKeyCmd(g),
+		promotionGateCmd(g),
 		releaseDeleteCmd(g),
 	)
 

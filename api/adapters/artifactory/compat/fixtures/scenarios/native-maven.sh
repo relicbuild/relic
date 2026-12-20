@@ -91,7 +91,7 @@ project "$WORK/app" app 0.1.0 "<dependency><groupId>relic.native</groupId><artif
 consumer=(-Dmaven.repo.local="$WORK/m2-consumer")
 (cd "$WORK/app" && "${MVNV[@]}" "${consumer[@]}" dependency:resolve -DoutputFile=deps.txt && grep -q "relic.native:lib:jar:1.1.0" deps.txt)
 "${MVNV[@]}" "${consumer[@]}" dependency:get -Dartifact=relic.native:lib:2.0.0-SNAPSHOT
-ls "$WORK/m2-consumer/relic/native/lib/2.0.0-SNAPSHOT/" | grep -q -- "-2.jar$"
+ls "$WORK/m2-consumer/relic/native/lib/2.0.0-SNAPSHOT/" | output_matches -- "-2.jar$"
 jf rt s "$CENTRAL/org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar" | expect_count 1
 
 step "Gradle configured by an init script: dynamic version, Central, publish"
@@ -131,7 +131,7 @@ publishing {
     }
 }
 GRADLE
-gradle -q --no-daemon dependencies --configuration compileClasspath | grep -q "relic.native:lib:1.+ -> 1.1.0"
+gradle -q --no-daemon dependencies --configuration compileClasspath | output_matches "relic.native:lib:1.+ -> 1.1.0"
 gradle -q --no-daemon build publish
 cd "$WORK"
 jf rt s "$REL/relic/native/gapp/3.0.0/*" | jq -e '[.[].path | split("/") | last] | (index("gapp-3.0.0.jar") and index("gapp-3.0.0.pom") and index("gapp-3.0.0.module")) != null' >/dev/null

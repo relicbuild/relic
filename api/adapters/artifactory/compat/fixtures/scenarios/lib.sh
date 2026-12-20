@@ -49,6 +49,14 @@ make_tree() {
   printf 'readme\n' >src/README.md
 }
 
+# output_matches reads all of its input before it matches: with pipefail, a grep -q that stops early fails
+# the command it cuts off.
+output_matches() {
+  local output
+  output=$(cat)
+  grep -q "$@" <<<"$output"
+}
+
 expect_count() {
   local want=$1 got
   got=$(jq 'length')

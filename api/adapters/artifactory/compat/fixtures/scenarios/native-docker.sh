@@ -54,7 +54,7 @@ grep -q "$LOCAL/native/app" search.txt
 
 step "Docker Hub through the remote, via the virtual"
 docker pull "$reg/$VIRTUAL/busybox:1.38"
-docker run --rm "$reg/$VIRTUAL/busybox:1.38" echo hello-through-relic | grep -q hello-through-relic
+docker run --rm "$reg/$VIRTUAL/busybox:1.38" echo hello-through-relic | output_matches hello-through-relic
 
 step "multi-arch index with docker manifest"
 for arch in amd64 arm64; do
@@ -72,7 +72,7 @@ step "crane: auth, catalog, tags, digest, copy, config, delete"
 export CRANE="crane ${REGISTRY_INSECURE[*]}"
 crane auth login "$reg" -u "$SCENARIO_USER" -p "$SCENARIO_PASSWORD"
 $CRANE catalog "$reg" | grep -x "$LOCAL/native/app" >/dev/null
-$CRANE ls "$reg/$LOCAL/native/busybox" | sort | tr '\n' ' ' | grep -q "amd64 arm64 multi"
+$CRANE ls "$reg/$LOCAL/native/busybox" | sort | tr '\n' ' ' | output_matches "amd64 arm64 multi"
 [[ "$($CRANE digest "$image:1.0")" == "${pushed#*@}" ]]
 $CRANE copy "$reg/$LOCAL/native/busybox:multi" "$reg/$COPY/mirrored/busybox:1"
 $CRANE manifest "$reg/$COPY/mirrored/busybox:1" | jq -e '.manifests | length == 2' >/dev/null

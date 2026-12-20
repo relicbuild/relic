@@ -83,7 +83,7 @@ for attempt in 1 2 3; do
   docker run -d --name "$box" --ulimit nofile=1024:1024 -p "$LDAP_PORT:389" -e LDAP_DOMAIN=example.org -e LDAP_ADMIN_PASSWORD=admin-pass \
     -e LDAP_TLS=false osixia/openldap:1.5.0 >/dev/null
   for _ in $(seq 120); do
-    docker logs "$box" 2>&1 | grep -q "First start is done" && { started=true; break; }
+    docker logs "$box" 2>&1 | output_matches "First start is done" && { started=true; break; }
     [[ $(docker inspect -f '{{.State.Running}}' "$box") == true ]] || break
     sleep 0.5
   done

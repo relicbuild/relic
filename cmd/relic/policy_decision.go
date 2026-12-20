@@ -105,16 +105,6 @@ func decisionsCmd(g *globals) *cobra.Command {
 	return cmd
 }
 
-func policyCmd(g *globals) *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "policy",
-		Short: "Preview policies before applying them",
-	}
-	cmd.AddCommand(policyPreviewCmd(g))
-
-	return cmd
-}
-
 func policyPreviewCmd(g *globals) *cobra.Command {
 	var (
 		files        []string
@@ -124,35 +114,32 @@ func policyPreviewCmd(g *globals) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "preview -f <file>...",
-		Short: "List the stored files the policies in YAML files would violate",
-		Long: "Evaluates each relic.build/v1 Policy in the files against the findings Relic Scan has stored,\n" +
-			"without applying it, and lists the files it would raise violations on.",
-		Example: "  relic security policy preview -f policies/critical.yaml\n" +
+		Use:   "preview [policy]...",
+		Short: "List the stored files policies would raise violations on",
+		Long: "Compares policies with the findings Relic Scan has stored and lists the files they would raise " +
+			"violations on, whatever watches apply them. Name stored policies, or give YAML files with -f to try " +
+			"policies that are not saved yet.",
+		Example: "  relic security policy preview baseline\n" +
+			"  relic security policy preview -f policies/critical.yaml\n" +
 			"  relic security policy preview -f policies.yaml -o json --repository libs-release",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args)+len(files) == 0 {
+				return errors.New("name a policy, or a YAML file with -f")
+			}
+
 			c, err := g.dial()
 			if err != nil {
 				return err
 			}
 
-			docs, err := readDocuments(files, cmd.InOrStdin())
+			policies, err := previewedPolicies(cmd, c, args, files)
 			if err != nil {
 				return err
 			}
 
 			out := &relicv1.PreviewPolicyResponse{}
-			previewed := 0
 
-			for _, d := range docs {
-				p, ok := d.msg.(*relicv1.Policy)
-				if !ok {
-					continue
-				}
-
-				previewed++
-
+			for _, p := range policies {
 				res, err := c.policyDecisions.PreviewPolicy(
 					cmd.Context(),
 					&relicv1.PreviewPolicyRequest{
@@ -162,15 +149,11 @@ func policyPreviewCmd(g *globals) *cobra.Command {
 					},
 				)
 				if err != nil {
-					return fmt.Errorf("preview %s: %w", d, err)
+					return fmt.Errorf("preview %s: %w", p.GetName(), err)
 				}
 
 				out.Hits = append(out.Hits, res.GetHits()...)
 				out.Truncated = out.Truncated || res.GetTruncated()
-			}
-
-			if previewed == 0 {
-				return errors.New("the files hold no Policy")
 			}
 
 			return printMessage(cmd.OutOrStdout(), output, out, func(w io.Writer) error {
@@ -182,10 +165,43 @@ func policyPreviewCmd(g *globals) *cobra.Command {
 		StringSliceVarP(&files, "filename", "f", nil, "YAML file with relic.build/v1 Policy resources; - reads standard input")
 	cmd.Flags().StringSliceVar(&repositories, "repository", nil, "preview only these repositories")
 	cmd.Flags().Int32Var(&limit, "limit", 1000, "the most violations to list per policy")
-	_ = cmd.MarkFlagRequired("filename")
 	outputFlag(cmd, &output)
 
 	return cmd
+}
+
+func previewedPolicies(cmd *cobra.Command, c *client, names, files []string) ([]*relicv1.Policy, error) {
+	policies := make([]*relicv1.Policy, 0, len(names))
+
+	for _, name := range names {
+		p, err := getResource[*relicv1.Policy](cmd.Context(), c, "policy", name)
+		if err != nil {
+			return nil, err
+		}
+
+		policies = append(policies, p)
+	}
+
+	if len(files) == 0 {
+		return policies, nil
+	}
+
+	docs, err := readDocuments(files, cmd.InOrStdin())
+	if err != nil {
+		return nil, err
+	}
+
+	for _, d := range docs {
+		if p, ok := d.msg.(*relicv1.Policy); ok {
+			policies = append(policies, p)
+		}
+	}
+
+	if len(policies) == len(names) {
+		return nil, errors.New("the files hold no Policy")
+	}
+
+	return policies, nil
 }
 
 func printPreview(w io.Writer, out *relicv1.PreviewPolicyResponse) error {

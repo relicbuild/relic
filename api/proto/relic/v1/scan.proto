@@ -3,6 +3,7 @@ syntax = "proto3";
 package relic.v1;
 
 import "google/api/annotations.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "relic/v1/options.proto";
 
@@ -146,6 +147,10 @@ service ScanService {
     option (google.api.http) = {
       put: "/api/v1/policies/{policy.name}"
       body: "policy"
+      additional_bindings {
+        patch: "/api/v1/policies/{policy.name}"
+        body: "policy"
+      }
     };
   }
   rpc DeletePolicy(DeletePolicyRequest) returns (DeletePolicyResponse) {
@@ -165,6 +170,10 @@ service ScanService {
     option (google.api.http) = {
       put: "/api/v1/watches/{watch.name}"
       body: "watch"
+      additional_bindings {
+        patch: "/api/v1/watches/{watch.name}"
+        body: "watch"
+      }
     };
   }
   rpc DeleteWatch(DeleteWatchRequest) returns (DeleteWatchResponse) {
@@ -584,6 +593,14 @@ message ListPoliciesResponse {
 
 message PutPolicyRequest {
   Policy policy = 1;
+  // update_mask names the fields to change; the others stay as they are. PATCH
+  // fills it from the fields in the body. Without it every field is replaced.
+  google.protobuf.FieldMask update_mask = 2;
+  // expected is the item as the caller read it, as a binary message, and empty
+  // when there was none. The call fails with ABORTED when a field in
+  // update_mask has changed since, and with ALREADY_EXISTS when an item exists
+  // and none was expected.
+  optional bytes expected = 3;
 }
 
 message PutPolicyResponse {}
@@ -627,6 +644,14 @@ message ListWatchesResponse {
 
 message PutWatchRequest {
   Watch watch = 1;
+  // update_mask names the fields to change; the others stay as they are. PATCH
+  // fills it from the fields in the body. Without it every field is replaced.
+  google.protobuf.FieldMask update_mask = 2;
+  // expected is the item as the caller read it, as a binary message, and empty
+  // when there was none. The call fails with ABORTED when a field in
+  // update_mask has changed since, and with ALREADY_EXISTS when an item exists
+  // and none was expected.
+  optional bytes expected = 3;
 }
 
 message PutWatchResponse {}

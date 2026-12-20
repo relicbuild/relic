@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -475,8 +476,16 @@ func (x *GetIdentityProviderResponse) GetIdentityProvider() *IdentityProvider {
 type PutIdentityProviderRequest struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	IdentityProvider *IdentityProvider      `protobuf:"bytes,1,opt,name=identity_provider,json=identityProvider,proto3" json:"identity_provider,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PutIdentityProviderRequest) Reset() {
@@ -512,6 +521,20 @@ func (*PutIdentityProviderRequest) Descriptor() ([]byte, []int) {
 func (x *PutIdentityProviderRequest) GetIdentityProvider() *IdentityProvider {
 	if x != nil {
 		return x.IdentityProvider
+	}
+	return nil
+}
+
+func (x *PutIdentityProviderRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutIdentityProviderRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -644,7 +667,7 @@ var File_relic_v1_identity_provider_proto protoreflect.FileDescriptor
 
 const file_relic_v1_identity_provider_proto_rawDesc = "" +
 	"\n" +
-	" relic/v1/identity_provider.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x16relic/v1/options.proto\"\x80\x01\n" +
+	" relic/v1/identity_provider.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x16relic/v1/options.proto\"\x80\x01\n" +
 	"\fOidcSettings\x12\x16\n" +
 	"\x06issuer\x18\x01 \x01(\tR\x06issuer\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12#\n" +
@@ -672,18 +695,22 @@ const file_relic_v1_identity_provider_proto_rawDesc = "" +
 	"\x1aGetIdentityProviderRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"f\n" +
 	"\x1bGetIdentityProviderResponse\x12G\n" +
-	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"e\n" +
+	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"\xd0\x01\n" +
 	"\x1aPutIdentityProviderRequest\x12G\n" +
-	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"f\n" +
+	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"f\n" +
 	"\x1bPutIdentityProviderResponse\x12G\n" +
 	"\x11identity_provider\x18\x01 \x01(\v2\x1a.relic.v1.IdentityProviderR\x10identityProvider\"3\n" +
 	"\x1dDeleteIdentityProviderRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\" \n" +
-	"\x1eDeleteIdentityProviderResponse2\x96\x05\n" +
+	"\x1eDeleteIdentityProviderResponse2\xe2\x05\n" +
 	"\x17IdentityProviderService\x12\x90\x01\n" +
 	"\x15ListIdentityProviders\x12&.relic.v1.ListIdentityProvidersRequest\x1a'.relic.v1.ListIdentityProvidersResponse\"&\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/v1/identity-providers\x12\x91\x01\n" +
-	"\x13GetIdentityProvider\x12$.relic.v1.GetIdentityProviderRequest\x1a%.relic.v1.GetIdentityProviderResponse\"-\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02#\x12!/api/v1/identity-providers/{name}\x12\xb6\x01\n" +
-	"\x13PutIdentityProvider\x12$.relic.v1.PutIdentityProviderRequest\x1a%.relic.v1.PutIdentityProviderResponse\"R\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02H:\x11identity_provider\x1a3/api/v1/identity-providers/{identity_provider.name}\x12\x9a\x01\n" +
+	"\x13GetIdentityProvider\x12$.relic.v1.GetIdentityProviderRequest\x1a%.relic.v1.GetIdentityProviderResponse\"-\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02#\x12!/api/v1/identity-providers/{name}\x12\x82\x02\n" +
+	"\x13PutIdentityProvider\x12$.relic.v1.PutIdentityProviderRequest\x1a%.relic.v1.PutIdentityProviderResponse\"\x9d\x01\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x92\x01:\x11identity_providerZH:\x11identity_provider23/api/v1/identity-providers/{identity_provider.name}\x1a3/api/v1/identity-providers/{identity_provider.name}\x12\x9a\x01\n" +
 	"\x16DeleteIdentityProvider\x12'.relic.v1.DeleteIdentityProviderRequest\x1a(.relic.v1.DeleteIdentityProviderResponse\"-\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02#*!/api/v1/identity-providers/{name}B\x86\x01\n" +
 	"\fcom.relic.v1B\x15IdentityProviderProtoP\x01Z\x1erelic/api/gen/relic/v1;relicv1\xa2\x02\x03RXX\xaa\x02\bRelic.V1\xca\x02\bRelic\\V1\xe2\x02\x14Relic\\V1\\GPBMetadata\xea\x02\tRelic::V1b\x06proto3"
 
@@ -712,6 +739,7 @@ var file_relic_v1_identity_provider_proto_goTypes = []any{
 	(*PutIdentityProviderResponse)(nil),    // 8: relic.v1.PutIdentityProviderResponse
 	(*DeleteIdentityProviderRequest)(nil),  // 9: relic.v1.DeleteIdentityProviderRequest
 	(*DeleteIdentityProviderResponse)(nil), // 10: relic.v1.DeleteIdentityProviderResponse
+	(*fieldmaskpb.FieldMask)(nil),          // 11: google.protobuf.FieldMask
 }
 var file_relic_v1_identity_provider_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.IdentityProvider.oidc:type_name -> relic.v1.OidcSettings
@@ -719,20 +747,21 @@ var file_relic_v1_identity_provider_proto_depIdxs = []int32{
 	2,  // 2: relic.v1.ListIdentityProvidersResponse.identity_providers:type_name -> relic.v1.IdentityProvider
 	2,  // 3: relic.v1.GetIdentityProviderResponse.identity_provider:type_name -> relic.v1.IdentityProvider
 	2,  // 4: relic.v1.PutIdentityProviderRequest.identity_provider:type_name -> relic.v1.IdentityProvider
-	2,  // 5: relic.v1.PutIdentityProviderResponse.identity_provider:type_name -> relic.v1.IdentityProvider
-	3,  // 6: relic.v1.IdentityProviderService.ListIdentityProviders:input_type -> relic.v1.ListIdentityProvidersRequest
-	5,  // 7: relic.v1.IdentityProviderService.GetIdentityProvider:input_type -> relic.v1.GetIdentityProviderRequest
-	7,  // 8: relic.v1.IdentityProviderService.PutIdentityProvider:input_type -> relic.v1.PutIdentityProviderRequest
-	9,  // 9: relic.v1.IdentityProviderService.DeleteIdentityProvider:input_type -> relic.v1.DeleteIdentityProviderRequest
-	4,  // 10: relic.v1.IdentityProviderService.ListIdentityProviders:output_type -> relic.v1.ListIdentityProvidersResponse
-	6,  // 11: relic.v1.IdentityProviderService.GetIdentityProvider:output_type -> relic.v1.GetIdentityProviderResponse
-	8,  // 12: relic.v1.IdentityProviderService.PutIdentityProvider:output_type -> relic.v1.PutIdentityProviderResponse
-	10, // 13: relic.v1.IdentityProviderService.DeleteIdentityProvider:output_type -> relic.v1.DeleteIdentityProviderResponse
-	10, // [10:14] is the sub-list for method output_type
-	6,  // [6:10] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	11, // 5: relic.v1.PutIdentityProviderRequest.update_mask:type_name -> google.protobuf.FieldMask
+	2,  // 6: relic.v1.PutIdentityProviderResponse.identity_provider:type_name -> relic.v1.IdentityProvider
+	3,  // 7: relic.v1.IdentityProviderService.ListIdentityProviders:input_type -> relic.v1.ListIdentityProvidersRequest
+	5,  // 8: relic.v1.IdentityProviderService.GetIdentityProvider:input_type -> relic.v1.GetIdentityProviderRequest
+	7,  // 9: relic.v1.IdentityProviderService.PutIdentityProvider:input_type -> relic.v1.PutIdentityProviderRequest
+	9,  // 10: relic.v1.IdentityProviderService.DeleteIdentityProvider:input_type -> relic.v1.DeleteIdentityProviderRequest
+	4,  // 11: relic.v1.IdentityProviderService.ListIdentityProviders:output_type -> relic.v1.ListIdentityProvidersResponse
+	6,  // 12: relic.v1.IdentityProviderService.GetIdentityProvider:output_type -> relic.v1.GetIdentityProviderResponse
+	8,  // 13: relic.v1.IdentityProviderService.PutIdentityProvider:output_type -> relic.v1.PutIdentityProviderResponse
+	10, // 14: relic.v1.IdentityProviderService.DeleteIdentityProvider:output_type -> relic.v1.DeleteIdentityProviderResponse
+	11, // [11:15] is the sub-list for method output_type
+	7,  // [7:11] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_identity_provider_proto_init() }
@@ -745,6 +774,7 @@ func file_relic_v1_identity_provider_proto_init() {
 		(*IdentityProvider_Oidc)(nil),
 		(*IdentityProvider_Saml)(nil),
 	}
+	file_relic_v1_identity_provider_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

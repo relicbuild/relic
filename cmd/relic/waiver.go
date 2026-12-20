@@ -70,14 +70,7 @@ func waiverRequestCmd(g *globals) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why the findings do not apply")
-	cmd.Flags().
-		StringSliceVar(&rule.Packages, "package", nil, "package URLs; one without a version matches every version")
-	cmd.Flags().StringSliceVar(&rule.Vulnerabilities, "vulnerability", nil, "vulnerability IDs")
-	cmd.Flags().StringSliceVar(&rule.Cves, "cve", nil, "CVE IDs")
-	cmd.Flags().StringSliceVar(&rule.Licenses, "license", nil, "license IDs")
-	cmd.Flags().StringSliceVar(&rule.ArtifactPaths, "artifact-path", nil, "<repository>/<path> prefixes")
-	cmd.Flags().StringSliceVar(&rule.Watches, "watch", nil, "watches the rule is limited to")
-	cmd.Flags().StringSliceVar(&rule.Policies, "policy", nil, "policies the rule is limited to")
+	findingFlags(cmd, &rule)
 	_ = cmd.MarkFlagRequired("reason")
 	outputFlag(cmd, &output)
 

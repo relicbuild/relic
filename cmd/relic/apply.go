@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -58,25 +59,14 @@ func applyCmd(g *globals) *cobra.Command {
 			for _, d := range docs {
 				g.progress.describe("Applying " + d.String())
 
-				result := "configured"
+				var result string
 
-				live, err := d.kind.get(ctx, c, d.name)
-				switch {
-				case isNotFound(err):
-					if err := d.kind.create(ctx, c, d.msg); err != nil {
-						return printCompleted(out, applied, fmt.Errorf("create %s: %w", d, err))
-					}
+				if err := retryChange(func() (err error) {
+					result, err = d.apply(ctx, c, force)
 
-					result = "created"
-				case err != nil:
-					return printCompleted(out, applied, fmt.Errorf("get %s: %w", d, err))
-				case !force &&
-					proto.Equal(restrict(live, d.owned, d.kind), restrict(d.msg, d.owned, d.kind)):
-					result = "unchanged"
-				default:
-					if err := d.kind.update(ctx, c, merged(live, d)); err != nil {
-						return printCompleted(out, applied, fmt.Errorf("update %s: %w", d, err))
-					}
+					return err
+				}); err != nil {
+					return printCompleted(out, applied, err)
 				}
 
 				applied.Rows = append(applied.Rows, []string{
@@ -93,6 +83,30 @@ func applyCmd(g *globals) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "update resources even when they look unchanged (to set a password)")
 
 	return cmd
+}
+
+// apply creates or updates the resource and answers what it did.
+func (d document) apply(ctx context.Context, c *client, force bool) (string, error) {
+	live, err := d.kind.get(ctx, c, d.name)
+
+	switch {
+	case isNotFound(err):
+		if err := d.kind.create(ctx, c, d.msg); err != nil {
+			return "", fmt.Errorf("create %s: %w", d, err)
+		}
+
+		return "created", nil
+	case err != nil:
+		return "", fmt.Errorf("get %s: %w", d, err)
+	case !force && proto.Equal(restrict(live, d.owned, d.kind), restrict(d.msg, d.owned, d.kind)):
+		return "unchanged", nil
+	}
+
+	if err := d.kind.update(ctx, c, live, merged(live, d)); err != nil {
+		return "", fmt.Errorf("update %s: %w", d, err)
+	}
+
+	return "configured", nil
 }
 
 func diffCmd(g *globals) *cobra.Command {

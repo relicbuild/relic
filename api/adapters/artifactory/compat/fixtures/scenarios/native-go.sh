@@ -49,8 +49,8 @@ step "the proxy serves the checksum database"
 [[ "$(curl -s --netrc -o /dev/null -w '%{http_code}' "$GOPROXY/sumdb/sum.golang.org/supported")" == 200 ]]
 
 step "go list -m -versions through Relic"
-go list -m -versions relic.test/nlib | grep -q "v1.0.0"
-go list -m -versions github.com/google/uuid | grep -q "v1.6.0"
+go list -m -versions relic.test/nlib | output_matches "v1.0.0"
+go list -m -versions github.com/google/uuid | output_matches "v1.6.0"
 
 step "go get, build and verify, with sum.golang.org through Relic"
 mkdir app && cd app
@@ -69,7 +69,7 @@ func main() { fmt.Println(nlib.Hello(), uuid.NewString() != "") }
 GO
 go get relic.test/nlib@v1.0.0 github.com/google/uuid@v1.6.0
 go build -o app .
-./app | grep -q "hello from relic true"
+./app | output_matches "hello from relic true"
 go mod verify
 grep -q "github.com/google/uuid v1.6.0 h1:" go.sum
 cd ..
@@ -78,4 +78,4 @@ jf rt s "$REMOTE/.sumdb/sum.golang.org/tile/*" | jq -e 'length >= 1' >/dev/null
 
 step "go install a tool through Relic"
 go install golang.org/x/example/hello@latest
-"$GOPATH/bin/hello" | grep -qi hello
+"$GOPATH/bin/hello" | output_matches -i hello

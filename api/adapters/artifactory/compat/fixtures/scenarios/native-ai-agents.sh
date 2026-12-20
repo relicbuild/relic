@@ -88,7 +88,7 @@ skill_url="$SCENARIO_URL/api/v1/files/$SKILLS/release-notes/1.0.0/release-notes.
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "${agent[@]}" "$skill_url")" == 4* ]]
 relic registry approve "$SKILLS/release-notes/1.0.0/release-notes.zip" >/dev/null
 curl -sf "${agent[@]}" -o fetched.zip "$skill_url"
-unzip -p fetched.zip SKILL.md | grep -q 'name: release-notes'
+unzip -p fetched.zip SKILL.md | output_matches 'name: release-notes'
 
 step "MCP Inspector lists and calls the tools over HTTP"
 token=$(relic auth token create --description "AI agents scenario" --expires-days 1 -o json | jq -r '.accessToken // .token')

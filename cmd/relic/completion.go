@@ -71,12 +71,26 @@ func buildNames(ctx context.Context, c *client) ([]string, error) {
 	return names, nil
 }
 
+func signingKeyNames(ctx context.Context, c *client) ([]string, error) {
+	r, err := c.signingKeys.ListKeyPairs(ctx, &relicv1.ListKeyPairsRequest{})
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, 0, len(r.GetKeyPairs()))
+	for _, key := range r.GetKeyPairs() {
+		names = append(names, key.GetName())
+	}
+
+	return names, nil
+}
+
 func argumentCompletions() []argumentCompletion {
 	repositories := resourceNames("repository")
 	webhooks := resourceNames("webhook")
 	cleanupPolicies := resourceNames("cleanuppolicy")
 
-	completions := make([]argumentCompletion, 0, 25)
+	completions := make([]argumentCompletion, 0, 44)
 	completions = append(completions, []argumentCompletion{
 		{
 			path:     "registry list",
@@ -130,15 +144,52 @@ func argumentCompletions() []argumentCompletion {
 		},
 	}...)
 
+	for _, k := range kinds {
+		for _, verb := range []string{
+			"get",
+			"update",
+			"delete",
+		} {
+			completions = append(completions, argumentCompletion{
+				path:     k.commandPath() + " " + verb,
+				position: 0,
+				names:    resourceNames(k.aliases[0]),
+			})
+		}
+	}
+
+	for path, alias := range map[string]string{
+		"user password":                 "user",
+		"group member-add":              "group",
+		"group member-remove":           "group",
+		"permission grant":              "permission",
+		"permission revoke":             "permission",
+		"project member-add":            "project",
+		"project member-remove":         "project",
+		"replication create":            "repository",
+		"security policy rule-add":      "policy",
+		"security policy rule-update":   "policy",
+		"security policy rule-remove":   "policy",
+		"security policy preview":       "policy",
+		"ldap test":                     "ldapserver",
+		"workload-identity rule-add":    "workloadidentity",
+		"workload-identity rule-remove": "workloadidentity",
+	} {
+		completions = append(completions, argumentCompletion{
+			path:     path,
+			position: 0,
+			names:    resourceNames(alias),
+		})
+	}
+
 	for _, verb := range []string{
 		"get",
-		"update",
 		"delete",
 	} {
 		completions = append(completions, argumentCompletion{
-			path:     "repository " + verb,
+			path:     "signing-key " + verb,
 			position: 0,
-			names:    repositories,
+			names:    signingKeyNames,
 		})
 	}
 
@@ -182,8 +233,48 @@ func flagCompletions() []flagCompletion {
 			names: resourceNames("repository"),
 		},
 		{
+			flag:  "repositories",
+			names: resourceNames("repository"),
+		},
+		{
+			flag:  "users",
+			names: resourceNames("user"),
+		},
+		{
+			flag:  "groups",
+			names: resourceNames("group"),
+		},
+		{
 			flag:  "watch",
 			names: resourceNames("watch"),
+		},
+		{
+			flag:  "policy",
+			names: resourceNames("policy"),
+		},
+		{
+			flag:  "policies",
+			names: resourceNames("policy"),
+		},
+		{
+			flag:  "builds",
+			names: buildNames,
+		},
+		{
+			flag:  "project",
+			names: resourceNames("project"),
+		},
+		{
+			flag:  "ldap-server",
+			names: resourceNames("ldapserver"),
+		},
+		{
+			flag:  "signing-key",
+			names: signingKeyNames,
+		},
+		{
+			flag:  "secondary-signing-key",
+			names: signingKeyNames,
 		},
 	}
 }

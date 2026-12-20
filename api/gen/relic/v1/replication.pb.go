@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -478,8 +479,16 @@ func (x *GetReplicationResponse) GetReplication() *Replication {
 }
 
 type PutReplicationRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Replication   *Replication           `protobuf:"bytes,1,opt,name=replication,proto3" json:"replication,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Replication *Replication           `protobuf:"bytes,1,opt,name=replication,proto3" json:"replication,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -517,6 +526,20 @@ func (*PutReplicationRequest) Descriptor() ([]byte, []int) {
 func (x *PutReplicationRequest) GetReplication() *Replication {
 	if x != nil {
 		return x.Replication
+	}
+	return nil
+}
+
+func (x *PutReplicationRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutReplicationRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -721,7 +744,7 @@ var File_relic_v1_replication_proto protoreflect.FileDescriptor
 
 const file_relic_v1_replication_proto_rawDesc = "" +
 	"\n" +
-	"\x1arelic/v1/replication.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xe2\x04\n" +
+	"\x1arelic/v1/replication.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xe2\x04\n" +
 	"\vReplication\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
@@ -754,9 +777,13 @@ const file_relic_v1_replication_proto_rawDesc = "" +
 	"repository\x18\x01 \x01(\tR\n" +
 	"repository\"Q\n" +
 	"\x16GetReplicationResponse\x127\n" +
-	"\vreplication\x18\x01 \x01(\v2\x15.relic.v1.ReplicationR\vreplication\"P\n" +
+	"\vreplication\x18\x01 \x01(\v2\x15.relic.v1.ReplicationR\vreplication\"\xbb\x01\n" +
 	"\x15PutReplicationRequest\x127\n" +
-	"\vreplication\x18\x01 \x01(\v2\x15.relic.v1.ReplicationR\vreplication\"\x18\n" +
+	"\vreplication\x18\x01 \x01(\v2\x15.relic.v1.ReplicationR\vreplication\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"\x18\n" +
 	"\x16PutReplicationResponse\":\n" +
 	"\x18DeleteReplicationRequest\x12\x1e\n" +
 	"\n" +
@@ -777,11 +804,11 @@ const file_relic_v1_replication_proto_rawDesc = "" +
 	"!REPLICATION_DIRECTION_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aREPLICATION_DIRECTION_PUSH\x10\x01\x12\x1e\n" +
 	"\x1aREPLICATION_DIRECTION_PULL\x10\x02\x12#\n" +
-	"\x1fREPLICATION_DIRECTION_FEDERATED\x10\x032\xfe\x05\n" +
+	"\x1fREPLICATION_DIRECTION_FEDERATED\x10\x032\xca\x06\n" +
 	"\x12ReplicationService\x12{\n" +
 	"\x10ListReplications\x12!.relic.v1.ListReplicationsRequest\x1a\".relic.v1.ListReplicationsResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/replications\x12\x8e\x01\n" +
-	"\x0eGetReplication\x12\x1f.relic.v1.GetReplicationRequest\x1a .relic.v1.GetReplicationResponse\"9\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02/\x12-/api/v1/repositories/{repository}/replication\x12\xa7\x01\n" +
-	"\x0ePutReplication\x12\x1f.relic.v1.PutReplicationRequest\x1a .relic.v1.PutReplicationResponse\"R\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02H:\vreplication\x1a9/api/v1/repositories/{replication.repository}/replication\x12\x97\x01\n" +
+	"\x0eGetReplication\x12\x1f.relic.v1.GetReplicationRequest\x1a .relic.v1.GetReplicationResponse\"9\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02/\x12-/api/v1/repositories/{repository}/replication\x12\xf3\x01\n" +
+	"\x0ePutReplication\x12\x1f.relic.v1.PutReplicationRequest\x1a .relic.v1.PutReplicationResponse\"\x9d\x01\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x92\x01:\vreplicationZH:\vreplication29/api/v1/repositories/{replication.repository}/replication\x1a9/api/v1/repositories/{replication.repository}/replication\x12\x97\x01\n" +
 	"\x11DeleteReplication\x12\".relic.v1.DeleteReplicationRequest\x1a#.relic.v1.DeleteReplicationResponse\"9\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02/*-/api/v1/repositories/{repository}/replication\x12\x95\x01\n" +
 	"\x0eRunReplication\x12\x1f.relic.v1.RunReplicationRequest\x1a .relic.v1.RunReplicationResponse\"@\x88\xb5\x18\x03\x82\xd3\xe4\x93\x026:\x01*\"1/api/v1/repositories/{repository}/replication:runB\x81\x01\n" +
 	"\fcom.relic.v1B\x10ReplicationProtoP\x01Z\x1erelic/api/gen/relic/v1;relicv1\xa2\x02\x03RXX\xaa\x02\bRelic.V1\xca\x02\bRelic\\V1\xe2\x02\x14Relic\\V1\\GPBMetadata\xea\x02\tRelic::V1b\x06proto3"
@@ -815,6 +842,7 @@ var file_relic_v1_replication_proto_goTypes = []any{
 	(*RunReplicationRequest)(nil),     // 11: relic.v1.RunReplicationRequest
 	(*RunReplicationResponse)(nil),    // 12: relic.v1.RunReplicationResponse
 	(*timestamppb.Timestamp)(nil),     // 13: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),     // 14: google.protobuf.FieldMask
 }
 var file_relic_v1_replication_proto_depIdxs = []int32{
 	13, // 0: relic.v1.Replication.last_run:type_name -> google.protobuf.Timestamp
@@ -823,21 +851,22 @@ var file_relic_v1_replication_proto_depIdxs = []int32{
 	2,  // 3: relic.v1.ListReplicationsResponse.replications:type_name -> relic.v1.Replication
 	2,  // 4: relic.v1.GetReplicationResponse.replication:type_name -> relic.v1.Replication
 	2,  // 5: relic.v1.PutReplicationRequest.replication:type_name -> relic.v1.Replication
-	3,  // 6: relic.v1.ReplicationService.ListReplications:input_type -> relic.v1.ListReplicationsRequest
-	5,  // 7: relic.v1.ReplicationService.GetReplication:input_type -> relic.v1.GetReplicationRequest
-	7,  // 8: relic.v1.ReplicationService.PutReplication:input_type -> relic.v1.PutReplicationRequest
-	9,  // 9: relic.v1.ReplicationService.DeleteReplication:input_type -> relic.v1.DeleteReplicationRequest
-	11, // 10: relic.v1.ReplicationService.RunReplication:input_type -> relic.v1.RunReplicationRequest
-	4,  // 11: relic.v1.ReplicationService.ListReplications:output_type -> relic.v1.ListReplicationsResponse
-	6,  // 12: relic.v1.ReplicationService.GetReplication:output_type -> relic.v1.GetReplicationResponse
-	8,  // 13: relic.v1.ReplicationService.PutReplication:output_type -> relic.v1.PutReplicationResponse
-	10, // 14: relic.v1.ReplicationService.DeleteReplication:output_type -> relic.v1.DeleteReplicationResponse
-	12, // 15: relic.v1.ReplicationService.RunReplication:output_type -> relic.v1.RunReplicationResponse
-	11, // [11:16] is the sub-list for method output_type
-	6,  // [6:11] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	14, // 6: relic.v1.PutReplicationRequest.update_mask:type_name -> google.protobuf.FieldMask
+	3,  // 7: relic.v1.ReplicationService.ListReplications:input_type -> relic.v1.ListReplicationsRequest
+	5,  // 8: relic.v1.ReplicationService.GetReplication:input_type -> relic.v1.GetReplicationRequest
+	7,  // 9: relic.v1.ReplicationService.PutReplication:input_type -> relic.v1.PutReplicationRequest
+	9,  // 10: relic.v1.ReplicationService.DeleteReplication:input_type -> relic.v1.DeleteReplicationRequest
+	11, // 11: relic.v1.ReplicationService.RunReplication:input_type -> relic.v1.RunReplicationRequest
+	4,  // 12: relic.v1.ReplicationService.ListReplications:output_type -> relic.v1.ListReplicationsResponse
+	6,  // 13: relic.v1.ReplicationService.GetReplication:output_type -> relic.v1.GetReplicationResponse
+	8,  // 14: relic.v1.ReplicationService.PutReplication:output_type -> relic.v1.PutReplicationResponse
+	10, // 15: relic.v1.ReplicationService.DeleteReplication:output_type -> relic.v1.DeleteReplicationResponse
+	12, // 16: relic.v1.ReplicationService.RunReplication:output_type -> relic.v1.RunReplicationResponse
+	12, // [12:17] is the sub-list for method output_type
+	7,  // [7:12] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_replication_proto_init() }
@@ -846,6 +875,7 @@ func file_relic_v1_replication_proto_init() {
 		return
 	}
 	file_relic_v1_options_proto_init()
+	file_relic_v1_replication_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

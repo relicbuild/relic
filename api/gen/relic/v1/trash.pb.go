@@ -225,8 +225,11 @@ type ListTrashResponse struct {
 	// user with entries in the trash can.
 	OriginalRepositories []string `protobuf:"bytes,3,rep,name=original_repositories,json=originalRepositories,proto3" json:"original_repositories,omitempty"`
 	DeletedByUsers       []string `protobuf:"bytes,4,rep,name=deleted_by_users,json=deletedByUsers,proto3" json:"deleted_by_users,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// repository is where the entries are: ArtifactService.StatItem and
+	// ListChildren show what is in a deleted folder.
+	Repository    string `protobuf:"bytes,5,opt,name=repository,proto3" json:"repository,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListTrashResponse) Reset() {
@@ -285,6 +288,13 @@ func (x *ListTrashResponse) GetDeletedByUsers() []string {
 		return x.DeletedByUsers
 	}
 	return nil
+}
+
+func (x *ListTrashResponse) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
 }
 
 type RestoreTrashRequest struct {
@@ -560,12 +570,15 @@ const file_relic_v1_trash_proto_rawDesc = "" +
 	"\x13original_repository\x18\x04 \x01(\tR\x12originalRepository\x12\x1d\n" +
 	"\n" +
 	"deleted_by\x18\x05 \x01(\tR\tdeletedBy\x12\x12\n" +
-	"\x04kind\x18\x06 \x01(\tR\x04kind\"\xb8\x01\n" +
+	"\x04kind\x18\x06 \x01(\tR\x04kind\"\xd8\x01\n" +
 	"\x11ListTrashResponse\x12.\n" +
 	"\aentries\x18\x01 \x03(\v2\x14.relic.v1.TrashEntryR\aentries\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x123\n" +
 	"\x15original_repositories\x18\x03 \x03(\tR\x14originalRepositories\x12(\n" +
-	"\x10deleted_by_users\x18\x04 \x03(\tR\x0edeletedByUsers\"g\n" +
+	"\x10deleted_by_users\x18\x04 \x03(\tR\x0edeletedByUsers\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x05 \x01(\tR\n" +
+	"repository\"g\n" +
 	"\x13RestoreTrashRequest\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12#\n" +
 	"\rto_repository\x18\x02 \x01(\tR\ftoRepository\x12\x17\n" +

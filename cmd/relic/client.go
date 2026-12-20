@@ -39,6 +39,7 @@ type client struct {
 	security           relicv1connect.SecurityServiceClient
 	sessions           relicv1connect.SessionServiceClient
 	signingKeys        relicv1connect.SigningKeyServiceClient
+	trash              relicv1connect.TrashServiceClient
 	system             relicv1connect.SystemServiceClient
 }
 
@@ -106,6 +107,7 @@ func newClient(url, certificateAuthority string, creds credentials) *client {
 		security:           relicv1connect.NewSecurityServiceClient(rpc),
 		sessions:           relicv1connect.NewSessionServiceClient(rpc),
 		signingKeys:        relicv1connect.NewSigningKeyServiceClient(rpc),
+		trash:              relicv1connect.NewTrashServiceClient(rpc),
 		system:             relicv1connect.NewSystemServiceClient(rpc),
 	}
 }

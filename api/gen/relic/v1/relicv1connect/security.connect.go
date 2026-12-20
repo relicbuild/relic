@@ -176,7 +176,8 @@ type SecurityServiceClient interface {
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	GetUser(context.Context, *v1.GetUserRequest) (*v1.GetUserResponse, error)
 	// PutUser creates or replaces a user. A new user needs a password; a
-	// replaced one keeps it when none is given.
+	// replaced one keeps it when none is given. Without an update mask it also
+	// keeps its groups when none are given.
 	PutUser(context.Context, *v1.PutUserRequest) (*v1.PutUserResponse, error)
 	DeleteUser(context.Context, *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error)
 	ListGroups(context.Context, *v1.ListGroupsRequest) (*v1.ListGroupsResponse, error)
@@ -211,7 +212,8 @@ type SecurityServiceHandler interface {
 	ListUsers(context.Context, *v1.ListUsersRequest) (*v1.ListUsersResponse, error)
 	GetUser(context.Context, *v1.GetUserRequest) (*v1.GetUserResponse, error)
 	// PutUser creates or replaces a user. A new user needs a password; a
-	// replaced one keeps it when none is given.
+	// replaced one keeps it when none is given. Without an update mask it also
+	// keeps its groups when none are given.
 	PutUser(context.Context, *v1.PutUserRequest) (*v1.PutUserResponse, error)
 	DeleteUser(context.Context, *v1.DeleteUserRequest) (*v1.DeleteUserResponse, error)
 	ListGroups(context.Context, *v1.ListGroupsRequest) (*v1.ListGroupsResponse, error)

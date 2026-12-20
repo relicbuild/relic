@@ -15,10 +15,9 @@ func cleanupPreviewCmd(g *globals) *cobra.Command {
 	var output string
 
 	cmd := &cobra.Command{
-		Use:   "preview <policy>",
-		Short: "List what a cleanup policy would move to the trash now",
-		Long: "Lists the items a stored cleanup policy selects, without moving anything. " +
-			"Create policies with relic apply (kind CleanupPolicy).",
+		Use:     "preview <policy>",
+		Short:   "List what a cleanup policy would move to the trash now",
+		Long:    "Lists the items a stored cleanup policy selects, without moving anything.",
 		Example: "  relic cleanup preview old-snapshots\n  relic cleanup preview old-snapshots -o json",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

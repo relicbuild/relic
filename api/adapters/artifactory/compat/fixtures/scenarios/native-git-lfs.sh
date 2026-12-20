@@ -39,7 +39,7 @@ git add .gitattributes .lfsconfig model.bin notes.bin
 git commit -q -m objects
 git remote add origin ../origin.git
 git push -q origin main
-git lfs ls-files | grep -q model.bin
+git lfs ls-files | output_matches model.bin
 cd ..
 for f in model.bin notes.bin; do
   oid=$(sha256sum "work/$f" | cut -d' ' -f1)

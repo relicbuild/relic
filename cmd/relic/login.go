@@ -365,27 +365,9 @@ func readPasswordChange(cmd *cobra.Command, fromStdin bool) (current, next strin
 		return lines[0], lines[1], nil
 	}
 
-	f, ok := cmd.InOrStdin().(*os.File)
-	if !ok || !term.IsTerminal(int(f.Fd())) {
-		return "", "", errors.New("standard input is not a terminal: use --password-stdin")
-	}
-
-	var answers [3]string
-
-	for i, prompt := range []string{
-		"Current password: ",
-		"New password: ",
-		"New password again: ",
-	} {
-		_, _ = fmt.Fprint(cmd.ErrOrStderr(), prompt)
-		b, err := term.ReadPassword(int(f.Fd()))
-		_, _ = fmt.Fprintln(cmd.ErrOrStderr())
-
-		if err != nil {
-			return "", "", fmt.Errorf("read the password: %w", err)
-		}
-
-		answers[i] = string(b)
+	answers, err := askPasswords(cmd, "Current password: ", "New password: ", "New password again: ")
+	if err != nil {
+		return "", "", err
 	}
 
 	if answers[1] != answers[2] {
@@ -393,6 +375,30 @@ func readPasswordChange(cmd *cobra.Command, fromStdin bool) (current, next strin
 	}
 
 	return answers[0], answers[1], nil
+}
+
+// askPasswords reads one password for each prompt from the terminal, without showing it.
+func askPasswords(cmd *cobra.Command, prompts ...string) ([]string, error) {
+	f, ok := cmd.InOrStdin().(*os.File)
+	if !ok || !term.IsTerminal(int(f.Fd())) {
+		return nil, errors.New("standard input is not a terminal: use --password-stdin")
+	}
+
+	answers := make([]string, 0, len(prompts))
+
+	for _, prompt := range prompts {
+		_, _ = fmt.Fprint(cmd.ErrOrStderr(), prompt)
+		b, err := term.ReadPassword(int(f.Fd()))
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr())
+
+		if err != nil {
+			return nil, fmt.Errorf("read the password: %w", err)
+		}
+
+		answers = append(answers, string(b))
+	}
+
+	return answers, nil
 }
 
 func readPassword(cmd *cobra.Command, fromStdin bool) (string, error) {
@@ -410,18 +416,10 @@ func readPassword(cmd *cobra.Command, fromStdin bool) (string, error) {
 		return "", errors.New("no password on standard input")
 	}
 
-	f, ok := in.(*os.File)
-	if !ok || !term.IsTerminal(int(f.Fd())) {
-		return "", errors.New("standard input is not a terminal: use --password-stdin")
-	}
-
-	_, _ = fmt.Fprint(cmd.ErrOrStderr(), "Password: ")
-	b, err := term.ReadPassword(int(f.Fd()))
-	_, _ = fmt.Fprintln(cmd.ErrOrStderr())
-
+	answers, err := askPasswords(cmd, "Password: ")
 	if err != nil {
-		return "", fmt.Errorf("read the password: %w", err)
+		return "", err
 	}
 
-	return string(b), nil
+	return answers[0], nil
 }

@@ -28,8 +28,9 @@ var jfrogAllowed = []string{
 }
 
 var (
-	jfrogWords   = regexp.MustCompile(`(?i)\bjf\b|jfrog|artifactory|xray`)
-	adapterPaths = regexp.MustCompile(`(relic/)?api/adapters/artifactory(/[\w./-]*)?`)
+	jfrogWords     = regexp.MustCompile(`(?i)\bjf\b|jfrog|artifactory|xray`)
+	adapterPaths   = regexp.MustCompile(`(relic/)?api/adapters/artifactory(/[\w./-]*)?`)
+	adapterCommand = regexp.MustCompile(`\brelic import artifactory( |$)`)
 )
 
 func TestJFrogStaysInTheAdapter(t *testing.T) {
@@ -73,7 +74,9 @@ func jfrogWord(line string) string {
 		return ""
 	}
 
-	return jfrogWords.FindString(adapterPaths.ReplaceAllString(line, ""))
+	line = adapterPaths.ReplaceAllString(line, "")
+
+	return jfrogWords.FindString(adapterCommand.ReplaceAllString(line, ""))
 }
 
 // mayNameJFrog reports whether jfrogWords can match text, which is in lower
@@ -104,6 +107,16 @@ func TestJFrogWord(t *testing.T) {
 			name: "word glued to the adapter path",
 			line: "api/adapters/artifactory-jfrog-client",
 			want: "jfrog",
+		},
+		{
+			name: "the adapter's command",
+			line: "flag relic import artifactory --dry-run bool",
+			want: "",
+		},
+		{
+			name: "another word after the adapter's command",
+			line: "flag relic import artifactory --xray bool",
+			want: "xray",
 		},
 		{
 			name: "short name in capitals",

@@ -315,7 +315,7 @@ func settingArgument(arg string, valueStdin bool, in io.Reader) (string, string,
 	if key == "RELIC_ADMIN_PASSWORD" {
 		return "", "", errors.New(
 			"RELIC_ADMIN_PASSWORD only sets the password of the first administrator, when the server has no " +
-				"users yet; change the admin password on the Users page of the web UI, or with relic apply --force on the User",
+				"users yet; change the admin password on the Users page of the web UI, or with relic user password",
 		)
 	}
 

@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -586,8 +587,16 @@ func (x *GetUserResponse) GetUser() *User {
 }
 
 type PutUserRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	User          *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	User  *User                  `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -625,6 +634,20 @@ func (*PutUserRequest) Descriptor() ([]byte, []int) {
 func (x *PutUserRequest) GetUser() *User {
 	if x != nil {
 		return x.User
+	}
+	return nil
+}
+
+func (x *PutUserRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutUserRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -1018,8 +1041,16 @@ func (x *GetGroupResponse) GetGroup() *Group {
 }
 
 type PutGroupRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Group         *Group                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Group *Group                 `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1057,6 +1088,20 @@ func (*PutGroupRequest) Descriptor() ([]byte, []int) {
 func (x *PutGroupRequest) GetGroup() *Group {
 	if x != nil {
 		return x.Group
+	}
+	return nil
+}
+
+func (x *PutGroupRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutGroupRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -1642,8 +1687,16 @@ func (x *GetPermissionResponse) GetPermission() *Permission {
 }
 
 type PutPermissionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Permission    *Permission            `protobuf:"bytes,1,opt,name=permission,proto3" json:"permission,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Permission *Permission            `protobuf:"bytes,1,opt,name=permission,proto3" json:"permission,omitempty"`
+	// update_mask names the fields to change; the others stay as they are. PATCH
+	// fills it from the fields in the body. Without it every field is replaced.
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// expected is the item as the caller read it, as a binary message, and empty
+	// when there was none. The call fails with ABORTED when a field in
+	// update_mask has changed since, and with ALREADY_EXISTS when an item exists
+	// and none was expected.
+	Expected      []byte `protobuf:"bytes,3,opt,name=expected,proto3,oneof" json:"expected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1681,6 +1734,20 @@ func (*PutPermissionRequest) Descriptor() ([]byte, []int) {
 func (x *PutPermissionRequest) GetPermission() *Permission {
 	if x != nil {
 		return x.Permission
+	}
+	return nil
+}
+
+func (x *PutPermissionRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+	if x != nil {
+		return x.UpdateMask
+	}
+	return nil
+}
+
+func (x *PutPermissionRequest) GetExpected() []byte {
+	if x != nil {
+		return x.Expected
 	}
 	return nil
 }
@@ -2322,7 +2389,7 @@ var File_relic_v1_security_proto protoreflect.FileDescriptor
 
 const file_relic_v1_security_proto_rawDesc = "" +
 	"\n" +
-	"\x17relic/v1/security.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xd5\x01\n" +
+	"\x17relic/v1/security.proto\x12\brelic.v1\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16relic/v1/options.proto\"\xd5\x01\n" +
 	"\x04User\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x14\n" +
@@ -2338,9 +2405,13 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x0eGetUserRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"5\n" +
 	"\x0fGetUserResponse\x12\"\n" +
-	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\"4\n" +
+	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\"\x9f\x01\n" +
 	"\x0ePutUserRequest\x12\"\n" +
-	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\"O\n" +
+	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"O\n" +
 	"\x0fPutUserResponse\x12\"\n" +
 	"\x04user\x18\x01 \x01(\v2\x0e.relic.v1.UserR\x04user\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"'\n" +
@@ -2360,9 +2431,13 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x0fGetGroupRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"9\n" +
 	"\x10GetGroupResponse\x12%\n" +
-	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\"8\n" +
+	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\"\xa3\x01\n" +
 	"\x0fPutGroupRequest\x12%\n" +
-	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\"S\n" +
+	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"S\n" +
 	"\x10PutGroupResponse\x12%\n" +
 	"\x05group\x18\x01 \x01(\v2\x0f.relic.v1.GroupR\x05group\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"(\n" +
@@ -2395,11 +2470,15 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x15GetPermissionResponse\x124\n" +
 	"\n" +
 	"permission\x18\x01 \x01(\v2\x14.relic.v1.PermissionR\n" +
-	"permission\"L\n" +
+	"permission\"\xb7\x01\n" +
 	"\x14PutPermissionRequest\x124\n" +
 	"\n" +
 	"permission\x18\x01 \x01(\v2\x14.relic.v1.PermissionR\n" +
-	"permission\"M\n" +
+	"permission\x12;\n" +
+	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskR\n" +
+	"updateMask\x12\x1f\n" +
+	"\bexpected\x18\x03 \x01(\fH\x00R\bexpected\x88\x01\x01B\v\n" +
+	"\t_expected\"M\n" +
 	"\x15PutPermissionResponse\x124\n" +
 	"\n" +
 	"permission\x18\x01 \x01(\v2\x14.relic.v1.PermissionR\n" +
@@ -2470,22 +2549,23 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x1cTOKEN_SCOPE_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15TOKEN_SCOPE_KIND_USER\x10\x01\x12\x1b\n" +
 	"\x17TOKEN_SCOPE_KIND_GROUPS\x10\x02\x12\x1a\n" +
-	"\x16TOKEN_SCOPE_KIND_ADMIN\x10\x032\x9f\r\n" +
+	"\x16TOKEN_SCOPE_KIND_ADMIN\x10\x032\x9f\x0e\n" +
 	"\x0fSecurityService\x12_\n" +
 	"\tListUsers\x12\x1a.relic.v1.ListUsersRequest\x1a\x1b.relic.v1.ListUsersResponse\"\x19\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x0f\x12\r/api/v1/users\x12`\n" +
-	"\aGetUser\x12\x18.relic.v1.GetUserRequest\x1a\x19.relic.v1.GetUserResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/users/{name}\x12k\n" +
-	"\aPutUser\x12\x18.relic.v1.PutUserRequest\x1a\x19.relic.v1.PutUserResponse\"+\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02!:\x04user\x1a\x19/api/v1/users/{user.name}\x12i\n" +
+	"\aGetUser\x12\x18.relic.v1.GetUserRequest\x1a\x19.relic.v1.GetUserResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/users/{name}\x12\x8e\x01\n" +
+	"\aPutUser\x12\x18.relic.v1.PutUserRequest\x1a\x19.relic.v1.PutUserResponse\"N\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02D:\x04userZ!:\x04user2\x19/api/v1/users/{user.name}\x1a\x19/api/v1/users/{user.name}\x12i\n" +
 	"\n" +
 	"DeleteUser\x12\x1b.relic.v1.DeleteUserRequest\x1a\x1c.relic.v1.DeleteUserResponse\" \x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x16*\x14/api/v1/users/{name}\x12c\n" +
 	"\n" +
 	"ListGroups\x12\x1b.relic.v1.ListGroupsRequest\x1a\x1c.relic.v1.ListGroupsResponse\"\x1a\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x10\x12\x0e/api/v1/groups\x12d\n" +
-	"\bGetGroup\x12\x19.relic.v1.GetGroupRequest\x1a\x1a.relic.v1.GetGroupResponse\"!\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x17\x12\x15/api/v1/groups/{name}\x12q\n" +
-	"\bPutGroup\x12\x19.relic.v1.PutGroupRequest\x1a\x1a.relic.v1.PutGroupResponse\".\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02$:\x05group\x1a\x1b/api/v1/groups/{group.name}\x12m\n" +
+	"\bGetGroup\x12\x19.relic.v1.GetGroupRequest\x1a\x1a.relic.v1.GetGroupResponse\"!\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x17\x12\x15/api/v1/groups/{name}\x12\x97\x01\n" +
+	"\bPutGroup\x12\x19.relic.v1.PutGroupRequest\x1a\x1a.relic.v1.PutGroupResponse\"T\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02J:\x05groupZ$:\x05group2\x1b/api/v1/groups/{group.name}\x1a\x1b/api/v1/groups/{group.name}\x12m\n" +
 	"\vDeleteGroup\x12\x1c.relic.v1.DeleteGroupRequest\x1a\x1d.relic.v1.DeleteGroupResponse\"!\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x17*\x15/api/v1/groups/{name}\x12w\n" +
 	"\x0fListPermissions\x12 .relic.v1.ListPermissionsRequest\x1a!.relic.v1.ListPermissionsResponse\"\x1f\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x15\x12\x13/api/v1/permissions\x12x\n" +
-	"\rGetPermission\x12\x1e.relic.v1.GetPermissionRequest\x1a\x1f.relic.v1.GetPermissionResponse\"&\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/v1/permissions/{name}\x12\x8f\x01\n" +
-	"\rPutPermission\x12\x1e.relic.v1.PutPermissionRequest\x1a\x1f.relic.v1.PutPermissionResponse\"=\x88\xb5\x18\x03\x82\xd3\xe4\x93\x023:\n" +
-	"permission\x1a%/api/v1/permissions/{permission.name}\x12\x81\x01\n" +
+	"\rGetPermission\x12\x1e.relic.v1.GetPermissionRequest\x1a\x1f.relic.v1.GetPermissionResponse\"&\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/v1/permissions/{name}\x12\xc4\x01\n" +
+	"\rPutPermission\x12\x1e.relic.v1.PutPermissionRequest\x1a\x1f.relic.v1.PutPermissionResponse\"r\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02h:\n" +
+	"permissionZ3:\n" +
+	"permission2%/api/v1/permissions/{permission.name}\x1a%/api/v1/permissions/{permission.name}\x12\x81\x01\n" +
 	"\x10DeletePermission\x12!.relic.v1.DeletePermissionRequest\x1a\".relic.v1.DeletePermissionResponse\"&\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1c*\x1a/api/v1/permissions/{name}\x12i\n" +
 	"\vCreateToken\x12\x1c.relic.v1.CreateTokenRequest\x1a\x1d.relic.v1.CreateTokenResponse\"\x1d\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/api/v1/tokens\x12c\n" +
 	"\n" +
@@ -2551,70 +2631,74 @@ var file_relic_v1_security_proto_goTypes = []any{
 	(*ListTokensResponse)(nil),       // 40: relic.v1.ListTokensResponse
 	(*RevokeTokenRequest)(nil),       // 41: relic.v1.RevokeTokenRequest
 	(*RevokeTokenResponse)(nil),      // 42: relic.v1.RevokeTokenResponse
-	(*timestamppb.Timestamp)(nil),    // 43: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),    // 43: google.protobuf.FieldMask
+	(*timestamppb.Timestamp)(nil),    // 44: google.protobuf.Timestamp
 }
 var file_relic_v1_security_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.User.realm:type_name -> relic.v1.Realm
 	5,  // 1: relic.v1.ListUsersResponse.users:type_name -> relic.v1.User
 	5,  // 2: relic.v1.GetUserResponse.user:type_name -> relic.v1.User
 	5,  // 3: relic.v1.PutUserRequest.user:type_name -> relic.v1.User
-	5,  // 4: relic.v1.PutUserResponse.user:type_name -> relic.v1.User
-	14, // 5: relic.v1.ListGroupsResponse.groups:type_name -> relic.v1.Group
-	14, // 6: relic.v1.GetGroupResponse.group:type_name -> relic.v1.Group
-	14, // 7: relic.v1.PutGroupRequest.group:type_name -> relic.v1.Group
-	14, // 8: relic.v1.PutGroupResponse.group:type_name -> relic.v1.Group
-	3,  // 9: relic.v1.RepositorySelector.sets:type_name -> relic.v1.RepositorySet
-	1,  // 10: relic.v1.PermissionGrant.actions:type_name -> relic.v1.Action
-	2,  // 11: relic.v1.PermissionRule.resource:type_name -> relic.v1.ResourceKind
-	23, // 12: relic.v1.PermissionRule.selector:type_name -> relic.v1.RepositorySelector
-	24, // 13: relic.v1.PermissionRule.grants:type_name -> relic.v1.PermissionGrant
-	25, // 14: relic.v1.Permission.rules:type_name -> relic.v1.PermissionRule
-	26, // 15: relic.v1.ListPermissionsResponse.permissions:type_name -> relic.v1.Permission
-	26, // 16: relic.v1.GetPermissionResponse.permission:type_name -> relic.v1.Permission
-	26, // 17: relic.v1.PutPermissionRequest.permission:type_name -> relic.v1.Permission
-	26, // 18: relic.v1.PutPermissionResponse.permission:type_name -> relic.v1.Permission
-	4,  // 19: relic.v1.TokenScope.kind:type_name -> relic.v1.TokenScopeKind
-	35, // 20: relic.v1.CreateTokenRequest.scope:type_name -> relic.v1.TokenScope
-	35, // 21: relic.v1.CreateTokenResponse.scope:type_name -> relic.v1.TokenScope
-	35, // 22: relic.v1.AccessToken.scope:type_name -> relic.v1.TokenScope
-	43, // 23: relic.v1.AccessToken.created:type_name -> google.protobuf.Timestamp
-	43, // 24: relic.v1.AccessToken.expires:type_name -> google.protobuf.Timestamp
-	38, // 25: relic.v1.ListTokensResponse.tokens:type_name -> relic.v1.AccessToken
-	6,  // 26: relic.v1.SecurityService.ListUsers:input_type -> relic.v1.ListUsersRequest
-	8,  // 27: relic.v1.SecurityService.GetUser:input_type -> relic.v1.GetUserRequest
-	10, // 28: relic.v1.SecurityService.PutUser:input_type -> relic.v1.PutUserRequest
-	12, // 29: relic.v1.SecurityService.DeleteUser:input_type -> relic.v1.DeleteUserRequest
-	15, // 30: relic.v1.SecurityService.ListGroups:input_type -> relic.v1.ListGroupsRequest
-	17, // 31: relic.v1.SecurityService.GetGroup:input_type -> relic.v1.GetGroupRequest
-	19, // 32: relic.v1.SecurityService.PutGroup:input_type -> relic.v1.PutGroupRequest
-	21, // 33: relic.v1.SecurityService.DeleteGroup:input_type -> relic.v1.DeleteGroupRequest
-	27, // 34: relic.v1.SecurityService.ListPermissions:input_type -> relic.v1.ListPermissionsRequest
-	29, // 35: relic.v1.SecurityService.GetPermission:input_type -> relic.v1.GetPermissionRequest
-	31, // 36: relic.v1.SecurityService.PutPermission:input_type -> relic.v1.PutPermissionRequest
-	33, // 37: relic.v1.SecurityService.DeletePermission:input_type -> relic.v1.DeletePermissionRequest
-	36, // 38: relic.v1.SecurityService.CreateToken:input_type -> relic.v1.CreateTokenRequest
-	39, // 39: relic.v1.SecurityService.ListTokens:input_type -> relic.v1.ListTokensRequest
-	41, // 40: relic.v1.SecurityService.RevokeToken:input_type -> relic.v1.RevokeTokenRequest
-	7,  // 41: relic.v1.SecurityService.ListUsers:output_type -> relic.v1.ListUsersResponse
-	9,  // 42: relic.v1.SecurityService.GetUser:output_type -> relic.v1.GetUserResponse
-	11, // 43: relic.v1.SecurityService.PutUser:output_type -> relic.v1.PutUserResponse
-	13, // 44: relic.v1.SecurityService.DeleteUser:output_type -> relic.v1.DeleteUserResponse
-	16, // 45: relic.v1.SecurityService.ListGroups:output_type -> relic.v1.ListGroupsResponse
-	18, // 46: relic.v1.SecurityService.GetGroup:output_type -> relic.v1.GetGroupResponse
-	20, // 47: relic.v1.SecurityService.PutGroup:output_type -> relic.v1.PutGroupResponse
-	22, // 48: relic.v1.SecurityService.DeleteGroup:output_type -> relic.v1.DeleteGroupResponse
-	28, // 49: relic.v1.SecurityService.ListPermissions:output_type -> relic.v1.ListPermissionsResponse
-	30, // 50: relic.v1.SecurityService.GetPermission:output_type -> relic.v1.GetPermissionResponse
-	32, // 51: relic.v1.SecurityService.PutPermission:output_type -> relic.v1.PutPermissionResponse
-	34, // 52: relic.v1.SecurityService.DeletePermission:output_type -> relic.v1.DeletePermissionResponse
-	37, // 53: relic.v1.SecurityService.CreateToken:output_type -> relic.v1.CreateTokenResponse
-	40, // 54: relic.v1.SecurityService.ListTokens:output_type -> relic.v1.ListTokensResponse
-	42, // 55: relic.v1.SecurityService.RevokeToken:output_type -> relic.v1.RevokeTokenResponse
-	41, // [41:56] is the sub-list for method output_type
-	26, // [26:41] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	43, // 4: relic.v1.PutUserRequest.update_mask:type_name -> google.protobuf.FieldMask
+	5,  // 5: relic.v1.PutUserResponse.user:type_name -> relic.v1.User
+	14, // 6: relic.v1.ListGroupsResponse.groups:type_name -> relic.v1.Group
+	14, // 7: relic.v1.GetGroupResponse.group:type_name -> relic.v1.Group
+	14, // 8: relic.v1.PutGroupRequest.group:type_name -> relic.v1.Group
+	43, // 9: relic.v1.PutGroupRequest.update_mask:type_name -> google.protobuf.FieldMask
+	14, // 10: relic.v1.PutGroupResponse.group:type_name -> relic.v1.Group
+	3,  // 11: relic.v1.RepositorySelector.sets:type_name -> relic.v1.RepositorySet
+	1,  // 12: relic.v1.PermissionGrant.actions:type_name -> relic.v1.Action
+	2,  // 13: relic.v1.PermissionRule.resource:type_name -> relic.v1.ResourceKind
+	23, // 14: relic.v1.PermissionRule.selector:type_name -> relic.v1.RepositorySelector
+	24, // 15: relic.v1.PermissionRule.grants:type_name -> relic.v1.PermissionGrant
+	25, // 16: relic.v1.Permission.rules:type_name -> relic.v1.PermissionRule
+	26, // 17: relic.v1.ListPermissionsResponse.permissions:type_name -> relic.v1.Permission
+	26, // 18: relic.v1.GetPermissionResponse.permission:type_name -> relic.v1.Permission
+	26, // 19: relic.v1.PutPermissionRequest.permission:type_name -> relic.v1.Permission
+	43, // 20: relic.v1.PutPermissionRequest.update_mask:type_name -> google.protobuf.FieldMask
+	26, // 21: relic.v1.PutPermissionResponse.permission:type_name -> relic.v1.Permission
+	4,  // 22: relic.v1.TokenScope.kind:type_name -> relic.v1.TokenScopeKind
+	35, // 23: relic.v1.CreateTokenRequest.scope:type_name -> relic.v1.TokenScope
+	35, // 24: relic.v1.CreateTokenResponse.scope:type_name -> relic.v1.TokenScope
+	35, // 25: relic.v1.AccessToken.scope:type_name -> relic.v1.TokenScope
+	44, // 26: relic.v1.AccessToken.created:type_name -> google.protobuf.Timestamp
+	44, // 27: relic.v1.AccessToken.expires:type_name -> google.protobuf.Timestamp
+	38, // 28: relic.v1.ListTokensResponse.tokens:type_name -> relic.v1.AccessToken
+	6,  // 29: relic.v1.SecurityService.ListUsers:input_type -> relic.v1.ListUsersRequest
+	8,  // 30: relic.v1.SecurityService.GetUser:input_type -> relic.v1.GetUserRequest
+	10, // 31: relic.v1.SecurityService.PutUser:input_type -> relic.v1.PutUserRequest
+	12, // 32: relic.v1.SecurityService.DeleteUser:input_type -> relic.v1.DeleteUserRequest
+	15, // 33: relic.v1.SecurityService.ListGroups:input_type -> relic.v1.ListGroupsRequest
+	17, // 34: relic.v1.SecurityService.GetGroup:input_type -> relic.v1.GetGroupRequest
+	19, // 35: relic.v1.SecurityService.PutGroup:input_type -> relic.v1.PutGroupRequest
+	21, // 36: relic.v1.SecurityService.DeleteGroup:input_type -> relic.v1.DeleteGroupRequest
+	27, // 37: relic.v1.SecurityService.ListPermissions:input_type -> relic.v1.ListPermissionsRequest
+	29, // 38: relic.v1.SecurityService.GetPermission:input_type -> relic.v1.GetPermissionRequest
+	31, // 39: relic.v1.SecurityService.PutPermission:input_type -> relic.v1.PutPermissionRequest
+	33, // 40: relic.v1.SecurityService.DeletePermission:input_type -> relic.v1.DeletePermissionRequest
+	36, // 41: relic.v1.SecurityService.CreateToken:input_type -> relic.v1.CreateTokenRequest
+	39, // 42: relic.v1.SecurityService.ListTokens:input_type -> relic.v1.ListTokensRequest
+	41, // 43: relic.v1.SecurityService.RevokeToken:input_type -> relic.v1.RevokeTokenRequest
+	7,  // 44: relic.v1.SecurityService.ListUsers:output_type -> relic.v1.ListUsersResponse
+	9,  // 45: relic.v1.SecurityService.GetUser:output_type -> relic.v1.GetUserResponse
+	11, // 46: relic.v1.SecurityService.PutUser:output_type -> relic.v1.PutUserResponse
+	13, // 47: relic.v1.SecurityService.DeleteUser:output_type -> relic.v1.DeleteUserResponse
+	16, // 48: relic.v1.SecurityService.ListGroups:output_type -> relic.v1.ListGroupsResponse
+	18, // 49: relic.v1.SecurityService.GetGroup:output_type -> relic.v1.GetGroupResponse
+	20, // 50: relic.v1.SecurityService.PutGroup:output_type -> relic.v1.PutGroupResponse
+	22, // 51: relic.v1.SecurityService.DeleteGroup:output_type -> relic.v1.DeleteGroupResponse
+	28, // 52: relic.v1.SecurityService.ListPermissions:output_type -> relic.v1.ListPermissionsResponse
+	30, // 53: relic.v1.SecurityService.GetPermission:output_type -> relic.v1.GetPermissionResponse
+	32, // 54: relic.v1.SecurityService.PutPermission:output_type -> relic.v1.PutPermissionResponse
+	34, // 55: relic.v1.SecurityService.DeletePermission:output_type -> relic.v1.DeletePermissionResponse
+	37, // 56: relic.v1.SecurityService.CreateToken:output_type -> relic.v1.CreateTokenResponse
+	40, // 57: relic.v1.SecurityService.ListTokens:output_type -> relic.v1.ListTokensResponse
+	42, // 58: relic.v1.SecurityService.RevokeToken:output_type -> relic.v1.RevokeTokenResponse
+	44, // [44:59] is the sub-list for method output_type
+	29, // [29:44] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_security_proto_init() }
@@ -2623,10 +2707,13 @@ func file_relic_v1_security_proto_init() {
 		return
 	}
 	file_relic_v1_options_proto_init()
+	file_relic_v1_security_proto_msgTypes[5].OneofWrappers = []any{}
+	file_relic_v1_security_proto_msgTypes[14].OneofWrappers = []any{}
 	file_relic_v1_security_proto_msgTypes[19].OneofWrappers = []any{
 		(*PermissionGrant_User)(nil),
 		(*PermissionGrant_Group)(nil),
 	}
+	file_relic_v1_security_proto_msgTypes[26].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

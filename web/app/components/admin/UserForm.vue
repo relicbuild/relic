@@ -38,7 +38,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     if (!props.user && await exists(() => security.getUser({ name: event.data.name }))) {
       throw new Error(`user ${event.data.name} already exists`)
     }
-    await security.putUser({ user: event.data })
+    const { name, password, ...settings } = event.data
+    await security.putUser({
+      user: { ...settings, name, password },
+      updateMask: props.user
+        ? { paths: [...Object.keys(settings), ...(password ? ['password'] : [])] }
+        : undefined
+    })
     toast.add({ title: `User ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {

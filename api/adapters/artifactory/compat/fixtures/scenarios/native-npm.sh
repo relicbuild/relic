@@ -72,7 +72,7 @@ jq -e '.packages["node_modules/chalk"].resolved | startswith("'"$registry"'")' p
 jq -e '.packages["node_modules/relic-native-lib"].version == "1.1.0"' package-lock.json >/dev/null
 rm -rf node_modules "$npm_config_cache"
 npm ci
-node -e 'console.log(require("relic-native-lib"), require("chalk").green("ok"))' | grep -q "relic-native-lib@1.1.0"
+node -e 'console.log(require("relic-native-lib"), require("chalk").green("ok"))' | output_matches "relic-native-lib@1.1.0"
 # npm audit goes to registry.npmjs.org's advisory database through the remote.
 npm audit --json >audit.json || true
 jq -e '.vulnerabilities.minimist.severity == "critical"' audit.json >/dev/null

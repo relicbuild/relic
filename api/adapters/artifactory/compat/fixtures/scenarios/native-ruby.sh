@@ -63,7 +63,7 @@ jf rt s "$LOCAL/gems/relic_native-*.gem" | expect_count 2
 step "gem install and search through the virtual, then gem yank"
 gem install relic_native -v 1.1.0 --clear-sources --source "$authed" --no-document
 ruby -e 'require "relic_native"; abort unless RelicNative.v == "1.1.0"'
-gem search relic_native --remote --clear-sources --source "$authed" | grep -q "relic_native (1.1.0)"
+gem search relic_native --remote --clear-sources --source "$authed" | output_matches "relic_native (1.1.0)"
 gem yank relic_native -v 1.1.0 --host "${api%/}"
 jf rt s "$LOCAL/gems/relic_native-*.gem" | jq -e --arg kept "$LOCAL/gems/relic_native-1.0.0.gem" '[.[].path] == [$kept]' >/dev/null
 jf rt s "$REMOTE/gems/rainbow-*.gem" | jq -e 'length >= 1' >/dev/null
@@ -80,7 +80,7 @@ step "gem install and gem search find a public gem through the remote and the vi
 for repo in "$REMOTE" "$VIRTUAL"; do
   source="${authed%"$VIRTUAL/"}$repo/"
   gem install rack -v 3.1.8 --clear-sources --source "$source" --no-document
-  gem search '^rack$' --remote --clear-sources --source "$source" | grep -q '^rack ('
+  gem search '^rack$' --remote --clear-sources --source "$source" | output_matches '^rack ('
   gem uninstall -x rack -v 3.1.8 >/dev/null
 done
 jf rt s "$REMOTE/gems/rack-3.1.8.gem" | expect_count 1

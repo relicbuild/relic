@@ -3,10 +3,90 @@ package main
 import (
 	"fmt"
 
+	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 
 	relicv1 "relic/api/gen/relic/v1"
+	"relic/internal/platform/terminal"
 )
+
+func projectCmd(g *globals) *cobra.Command {
+	return group("project", "Create, list, show, change and delete projects, and manage their members", "",
+		projectCommands.createCmd(g),
+		resourceListCmd(g, "project", nil),
+		resourceGetCmd(g, "project", projectDetails),
+		projectCommands.updateCmd(g),
+		projectMemberAddCmd(g),
+		projectMemberRemoveCmd(g),
+		resourceDeleteCmd(g, "project", "Its members lose their roles. A project that still has repositories stays."),
+	)
+}
+
+var projectCommands = resourceCommands[*relicv1.Project]{
+	alias: "project",
+	create: commandText{
+		short: "Create a project",
+		long: "Creates a project: members with roles, who share its repositories. The key is 2 to 32 lower-case letters " +
+			"and digits, starting with a letter.",
+		example: "  relic project create acme --name Acme --max-storage 100GiB\n" +
+			"  relic project member-add acme alice --role admin\n" +
+			"  relic repository create acme-libs --format maven --local --project acme",
+	},
+	update: commandText{
+		short:   "Change a project",
+		long:    "Changes the settings you name and keeps the others, and the members.",
+		example: "  relic project update acme --max-storage 200GiB",
+	},
+	settings: func(s *settingFlags[*relicv1.Project]) {
+		s.text("name", "the project's display name", func(p *relicv1.Project) *string {
+			return &p.Name
+		})
+		s.text("description", "what the project is for", func(p *relicv1.Project) *string {
+			return &p.Description
+		})
+		s.size(
+			"max-storage",
+			"the most the files of its repositories may take, such as 100GiB; 0 for no limit",
+			func(p *relicv1.Project) *int64 {
+				return &p.StorageQuotaBytes
+			},
+		)
+	},
+	blank: func(name string) *relicv1.Project {
+		return &relicv1.Project{
+			Key:  name,
+			Name: name,
+		}
+	},
+}
+
+func projectDetails(m proto.Message) terminal.Table {
+	p, _ := m.(*relicv1.Project)
+	table := newSettingsTable()
+
+	table.text("key", p.GetKey())
+	table.text("name", p.GetName())
+	table.text("description", p.GetDescription())
+
+	members := make([]string, 0, len(p.GetMembers()))
+
+	for _, member := range p.GetMembers() {
+		name := member.GetName()
+		if member.GetGroup() {
+			name = "group " + name
+		}
+
+		members = append(members, name+" ("+enumText(member.GetRole().Descriptor(), member.GetRole().Number())+")")
+	}
+
+	table.list("members", members)
+	table.list("repositories", p.GetRepositories())
+	table.size("max storage", p.GetStorageQuotaBytes())
+	table.text("used", units.BytesSize(float64(p.GetUsedBytes())))
+
+	return table.Table
+}
 
 var projectRoleNames = map[string]relicv1.ProjectRole{
 	"admin":     relicv1.ProjectRole_PROJECT_ROLE_ADMIN,
