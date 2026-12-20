@@ -3,6 +3,7 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1" //nolint:gosec // wire checksum
 	"encoding/hex"
@@ -90,6 +91,10 @@ func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
 	t.Parallel()
 
 	s, _, _ := newTestService(t)
+	s.RegisterMetadata(func(name string) bool {
+		return name == "index.json"
+	})
+
 	srv, hits := countingUpstream(t, func(w http.ResponseWriter, n int32) {
 		_, _ = fmt.Fprintf(w, "answer %d", n)
 	})
@@ -106,6 +111,7 @@ func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		after   time.Duration
+		path    string
 		resolve func(context.Context, Repository, string, string) (Item, error)
 		want    int32
 	}{
@@ -131,10 +137,24 @@ func TestResolveMetadataURLAsksAgainAfterTheCachePeriod(t *testing.T) {
 			resolve: s.ResolveMetadataURL,
 			want:    2,
 		},
+		{
+			name:    "a file that is metadata by name",
+			path:    "lib/index.json",
+			resolve: s.ResolveURL,
+			want:    3,
+		},
+		{
+			name:    "the same file after the period, with a trailing slash",
+			after:   3 * time.Hour,
+			path:    "lib/index.json/",
+			resolve: s.ResolveURL,
+			want:    4,
+		},
 	} {
 		now = now.Add(tt.after)
 
-		if _, err := tt.resolve(t.Context(), r, srv.URL+"/lookup/lib@v1.0.0", "lookup/lib@v1.0.0"); err != nil {
+		path := cmp.Or(tt.path, "lookup/lib@v1.0.0")
+		if _, err := tt.resolve(t.Context(), r, srv.URL+"/"+path, path); err != nil {
 			t.Fatalf("%s: %v", tt.name, err)
 		}
 

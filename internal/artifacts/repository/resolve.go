@@ -100,9 +100,7 @@ func (s *Service) resolveRemote(ctx context.Context, r Repository, path string) 
 // is not <url>/<path>, such as a PyPI simple page on the registry host: it
 // is cached at path and, if metadata, re-validated after the cache period.
 func (s *Service) ResolveURL(ctx context.Context, r Repository, upstreamURL, path string) (Item, error) {
-	_, name := SplitPath(path)
-
-	return s.resolveURL(ctx, r, upstreamURL, path, s.isMetadata(name))
+	return s.resolveURL(ctx, r, upstreamURL, path, false)
 }
 
 // ResolveMetadataURL is ResolveURL for a file that is metadata whatever its name.
@@ -130,7 +128,9 @@ func (s *Service) resolveURL(
 		return Item{}, ErrNotFound
 	}
 
-	return s.resolveCached(ctx, r, cfg, upstreamURL, clean, metadata)
+	_, name := SplitPath(clean)
+
+	return s.resolveCached(ctx, r, cfg, upstreamURL, clean, metadata || s.isMetadata(name))
 }
 
 func (s *Service) cachedOnly(ctx context.Context, repoKey, path string) (Item, error) {
