@@ -100,40 +100,18 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 		return
 	}
 
-	var found checksum
+	item, err := repository.Item{}, repository.ErrNotFound
 
-	if base, _, ok := checksumOf(t.Path); ok {
-		readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
-		if err != nil {
-			h.writeError(w, r, err)
+	rp, repositoryErr := h.repos.GetRepository(ctx, t.Repo)
+	if repositoryErr == nil && IsChecksumName(t.Path) {
+		if h.serveChecksum(w, r, m, t, rp) {
 			return
 		}
-
-		rp, err := h.repos.GetRepository(ctx, t.Repo)
-		if err == nil && readable {
-			found, err = h.findChecksum(ctx, rp, t, base)
-		}
-
-		if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
-			h.writeError(w, r, err)
-			return
-		}
-
-		if found.source != "" && h.checksumFile(w, r, t, found.source) {
-			return
-		}
-	}
-
-	item := found.file
-	if item.Name == "" {
+	} else {
 		item, err = h.repos.Resolve(ctx, t.Repo, t.Path)
 	}
 
 	if errors.Is(err, repository.ErrNotFound) {
-		if h.checksumFile(w, r, t, t.Repo) {
-			return
-		}
-
 		if gen, body, ok := h.GeneratedFile(r, t.Repo, t.Path); ok {
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("X-Checksum-Sha256", gen.Checksums.SHA256)

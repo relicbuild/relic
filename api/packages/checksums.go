@@ -42,116 +42,215 @@ func IsChecksumName(p string) bool {
 	return ok
 }
 
-// checksum is what answers a request for a checksum file.
+// checksum answers a request for a checksum file. One of its items is set.
 type checksum struct {
-	// file is the checksum file itself, when an upstream's is served.
+	// file is a checksum file that a member has.
 	file repository.Item
-	// source is the repository whose file at base the checksum describes,
-	// when Relic calculates it.
-	source string
+	// subject is the file whose checksum Relic calculates.
+	subject repository.Item
+	// remote is whether an upstream published file.
+	remote bool
 }
 
 // findChecksum finds the checksum file t of base in r. It belongs to the file
-// that r serves at base: in a virtual repository, the one of the first member
-// that has it. An upstream may replace a mutable file, so only the stored one's
-// checksums match it. A file that is not stored is downloaded only when its
-// upstream publishes no checksum.
-func (h *Handler) findChecksum(ctx context.Context, r repository.Repository, t Target, base string) (checksum, error) {
-	if r.Class == repository.ClassLocal {
-		return checksum{
-			source: r.Name,
-		}, nil
-	}
-
-	mutable := maven.IsMavenType(r.Format) && maven.IsMutable(base)
-
+// that r serves at base, so the first member that has that file decides, and a
+// member that has only the checksum file comes in its turn. An upstream may
+// replace a mutable file, so only the stored one's checksums match it. A file
+// that is not stored is downloaded only when its upstream publishes no
+// checksum. When base is not readable, only a checksum file that a local
+// member has without its base is found.
+func (h *Handler) findChecksum(
+	ctx context.Context,
+	r repository.Repository,
+	t Target,
+	base string,
+	readable bool,
+) (checksum, error) {
 	var upstreamErr error
 
 	for _, member := range h.repos.Flatten(ctx, r, base) {
-		remote := member.Class == repository.ClassRemote
-		if !remote || mutable {
-			_, err := h.repos.Stat(ctx, member.Name, base)
-			if err == nil {
-				return checksum{
-					source: member.Name,
-				}, nil
-			}
+		var (
+			found checksum
+			err   error
+		)
 
-			if !errors.Is(err, repository.ErrNotFound) {
-				return checksum{}, err
+		switch {
+		case member.Class != repository.ClassRemote:
+			found, err = h.localChecksum(ctx, member, t, base)
+			if found.subject.Name != "" && !readable {
+				err = repository.ErrNotFound
 			}
-		}
-
-		if !remote {
+		case readable:
+			found, err = h.remoteChecksum(ctx, member, t, base)
+		default:
 			continue
 		}
 
-		file, err := h.repos.Resolve(ctx, member.Name, t.Path)
-
 		switch {
 		case err == nil:
-			return checksum{
-				file: file,
-			}, nil
-		case errors.Is(err, repository.ErrNotFound):
-			return checksum{
-				source: r.Name,
-			}, nil
-		case !errors.Is(err, repository.ErrUpstream):
+			return found, nil
+		case errors.Is(err, repository.ErrUpstream):
+			upstreamErr = err
+		case !errors.Is(err, repository.ErrNotFound):
 			return checksum{}, err
 		}
-
-		upstreamErr = err
 	}
 
-	return checksum{}, upstreamErr
+	if upstreamErr != nil {
+		return checksum{}, upstreamErr
+	}
+
+	return checksum{}, repository.ErrNotFound
 }
 
-// checksumFile answers t with the checksum of the file it belongs to, as
-// source has it.
-func (h *Handler) checksumFile(w http.ResponseWriter, r *http.Request, t Target, source string) bool {
-	base, get, ok := checksumOf(t.Path)
-	if !ok {
-		return false
+func (h *Handler) localChecksum(
+	ctx context.Context,
+	member repository.Repository,
+	t Target,
+	base string,
+) (checksum, error) {
+	subject, err := h.storedFile(ctx, member, base)
+	if err == nil {
+		return checksum{
+			subject: subject,
+		}, nil
 	}
 
-	if !h.RequireRepo(w, r, RepoCheck{
-		t.Repo,
-		base,
-		auth.ActionRead,
-	}) {
-		return true
+	if !errors.Is(err, repository.ErrNotFound) {
+		return checksum{}, err
 	}
 
-	item, err := h.repos.Resolve(r.Context(), source, base)
-	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+	file, err := h.storedFile(ctx, member, t.Path)
+
+	return checksum{
+		file: file,
+	}, err
+}
+
+func (h *Handler) remoteChecksum(
+	ctx context.Context,
+	member repository.Repository,
+	t Target,
+	base string,
+) (checksum, error) {
+	_, storedErr := h.storedFile(ctx, member, base)
+	if storedErr != nil && !errors.Is(storedErr, repository.ErrNotFound) {
+		return checksum{}, storedErr
+	}
+
+	stored := storedErr == nil
+
+	if !stored || !maven.IsMavenType(member.Format) || !maven.IsMutable(base) {
+		file, err := h.repos.Resolve(ctx, member.Name, t.Path)
+		if err == nil && !file.IsFolder() {
+			return checksum{
+				file:   file,
+				remote: true,
+			}, nil
+		}
+
+		failed := errors.Is(err, repository.ErrUpstream)
+		if err != nil && !errors.Is(err, repository.ErrNotFound) && !failed || failed && !stored {
+			return checksum{}, err
+		}
+	}
+
+	subject, err := h.repos.Resolve(ctx, member.Name, base)
+	if err == nil && subject.IsFolder() {
+		err = repository.ErrNotFound
+	}
+
+	return checksum{
+		subject: subject,
+	}, err
+}
+
+func (h *Handler) storedFile(ctx context.Context, r repository.Repository, p string) (repository.Item, error) {
+	item, err := h.repos.Stat(ctx, r.Name, p)
+	if err == nil && item.IsFolder() {
+		return repository.Item{}, repository.ErrNotFound
+	}
+
+	return item, err
+}
+
+// serveChecksum answers t, the checksum file of base in rp. It reports false
+// when there is none.
+func (h *Handler) serveChecksum(
+	w http.ResponseWriter,
+	r *http.Request,
+	m Mount,
+	t Target,
+	rp repository.Repository,
+) bool {
+	base, get, _ := checksumOf(t.Path)
+
+	readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
+	if err != nil {
 		h.writeError(w, r, err)
 		return true
 	}
 
-	if err != nil || item.IsFolder() {
-		return false
-	}
+	found, err := h.findChecksum(r.Context(), rp, t, base, readable)
 
-	if item.Repository != t.Repo && !h.RequireRepo(w, r, RepoCheck{
-		item.Repository,
-		item.Path(),
-		auth.ActionRead,
-	}) {
+	switch {
+	case errors.Is(err, repository.ErrNotFound) && readable:
+		return false
+	case errors.Is(err, repository.ErrNotFound):
+		h.refuse(w, r, RepoCheck{
+			t.Repo,
+			base,
+			auth.ActionRead,
+		})
+
+		return true
+	case err != nil:
+		h.writeError(w, r, err)
 		return true
 	}
 
-	sum := get(item.Checksums)
+	if found.file.Name != "" {
+		checks := []RepoCheck{
+			{
+				found.file.Repository,
+				found.file.Path(),
+				auth.ActionRead,
+			},
+		}
+		if found.remote {
+			checks = append(checks, RepoCheck{
+				found.file.Repository,
+				base,
+				auth.ActionRead,
+			})
+		}
 
+		if h.RequireRepo(w, r, checks...) {
+			h.serveItem(w, r, m, found.file)
+		}
+
+		return true
+	}
+
+	if h.RequireRepo(w, r, RepoCheck{
+		found.subject.Repository,
+		base,
+		auth.ActionRead,
+	}) {
+		writeChecksum(w, r, get(found.subject.Checksums))
+	}
+
+	return true
+}
+
+func writeChecksum(w http.ResponseWriter, r *http.Request, sum string) {
 	w.Header().Set("Content-Type", "application/x-checksum")
 	w.Header().Set("Content-Length", strconv.Itoa(len(sum)))
 	w.WriteHeader(http.StatusOK)
 
 	if r.Method != http.MethodHead {
-		_, _ = io.WriteString(w, sum)
+		_, _ = io.WriteString(w, sum) //nolint:gosec // a checksum, served as application/x-checksum
 	}
-
-	return true
 }
 
 // VerifyChecksumUpload handles a checksum file PUT for an existing

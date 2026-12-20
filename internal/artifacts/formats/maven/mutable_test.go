@@ -34,6 +34,12 @@ func TestIsMutable(t *testing.T) {
 		"org/acme/lib/SNAPSHOT/lib-20261220.101010-1.jar":                                    false,
 		"org/acme/lib-1.1/1.1-SNAPSHOT/lib-1.1-1.1-20261220.101010-1.jar":                    false,
 		"org/acme/log4j-1.2-api/1-SNAPSHOT/log4j-1.2-api-1-20261220.101010-1.jar":            false,
+		"com.acme/javadoc.jars/lib-1.0-SNAPSHOT-javadoc.jar":                                 true,
+		"com.acme/lib/1.0-SNAPSHOT/jar/lib.jar":                                              true,
+		"com.acme/lib/jar/lib-1.0-SNAPSHOT.jar":                                              true,
+		"org/acme/lib/1.0.SNAPSHOT/lib-1.0.SNAPSHOT.jar":                                     true,
+		"org/acme/lib/1.0.SNAPSHOT/lib-1.0.20261220.101010-1.jar":                            false,
+		"org/acme/lib/\xff-SNAPSHOT/lib.jar":                                                 true,
 	} {
 		if got := IsMutable(p); got != want {
 			t.Errorf("IsMutable(%q) = %t, want %t", p, got, want)
