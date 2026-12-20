@@ -64,6 +64,7 @@ test/                   e2e/ (every e2e suite, one Go package), compose/, helm/ 
                         install/ (install.sh), postgresql.sh and database-packages.sh
 tools/                  protogen (own module), dashgen, metricsdoc, sqlitebridge, thirdpartynotices
 .opencodereview/        the code reviewer's project rules
+.coderabbit.yaml        settings of the pull request reviewer, CodeRabbit
 ```
 
 ## Architecture

@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  high_level_summary: false
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  suggested_labels: false
+  suggested_reviewers: false
+  enable_prompt_for_ai_agents: false
+  auto_review:
+    enabled: true
+    auto_incremental_review: false
+    ignore_usernames:
+      - dependabot[bot]
+  path_filters:
+    - "!api/gen/**"
+    - "!api/apispec/**"
+    - "!web/app/gen/**"
+    - "!third_party/**"
+    - "!internal/platform/database/*.sql.go"
+    - "!internal/platform/database/models.go"
+    - "!internal/platform/database/querier.go"
+    - "!internal/platform/database/db.go"
+    - "!internal/platform/database/sqlite_queries.go"
+    - "!api/adapters/artifactory/compat/docs/**"
+    - "!**/testdata/**"
+    - "!deploy/observability/grafana/dashboards/**"
+    - "!helm/relic/files/observability/**"
+    - "!helm/relic/crds/**"
+    - "!web/pnpm-lock.yaml"
+  path_instructions:
+    - path: "**"
+      instructions: >-
+        AGENTS.md holds the architecture, the standards and the list of generated
+        code. Report defects with the input or state that triggers them. Leave out
+        style and formatting, which the linters check, and do not ask for more
+        comments.
+    - path: "web/layers/site/content/docs/**"
+      instructions: >-
+        Check that commands, flags, settings and defaults exist in the code. Do not
+        suggest rewording.
