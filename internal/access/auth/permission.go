@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -99,23 +98,15 @@ type Permissions struct {
 
 func (p Permissions) adminOnly(repo Repository) bool { return slices.Contains(p.AdminOnly, repo.Name) }
 
-// checksumFile matches a checksum file and captures the file it describes.
-var checksumFile = regexp.MustCompile(`^(.*[^/])\.(?:md5|sha1|sha256|sha512)/*$`)
-
-// CanInRepository reports whether s may perform a on path in repo. An upstream
-// publishes the checksum of a file next to it, so reading one in a remote
-// repository needs read access to that file too.
-func (p Permissions) CanInRepository(s Subject, repo Repository, itemPath string, a Action) bool {
-	if a == ActionRead && repo.Class == "remote" {
-		if m := checksumFile.FindStringSubmatch(itemPath); m != nil && !p.canInRepository(s, repo, m[1], a) {
-			return false
-		}
-	}
-
-	return p.canInRepository(s, repo, itemPath, a)
+var checksumSuffixes = []string{
+	".md5",
+	".sha1",
+	".sha256",
+	".sha512",
 }
 
-func (p Permissions) canInRepository(s Subject, repo Repository, itemPath string, a Action) bool {
+// CanInRepository reports whether s may perform a on path in repo.
+func (p Permissions) CanInRepository(s Subject, repo Repository, itemPath string, a Action) bool {
 	if s.Admin {
 		return true
 	}
@@ -267,9 +258,30 @@ func (sec *Section) coversPath(p string) bool {
 		return false
 	}
 
-	return !slices.ContainsFunc(sec.Exclude, func(pat string) bool {
+	return !sec.excludes(p)
+}
+
+// excludes reports whether the rule excludes p, or the file that p is a
+// checksum file of.
+func (sec *Section) excludes(p string) bool {
+	if slices.ContainsFunc(sec.Exclude, func(pat string) bool {
 		return pat != "" && MatchesAntPattern(pat, p)
-	})
+	}) {
+		return true
+	}
+
+	if len(sec.Exclude) == 0 {
+		return false
+	}
+
+	trimmed := strings.TrimRight(p, "/")
+	for _, suffix := range checksumSuffixes {
+		if base, ok := strings.CutSuffix(trimmed, suffix); ok && base != "" && !strings.HasSuffix(base, "/") {
+			return sec.excludes(base)
+		}
+	}
+
+	return false
 }
 
 // Write and delete do not imply read.

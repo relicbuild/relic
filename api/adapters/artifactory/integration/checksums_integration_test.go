@@ -301,6 +301,21 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 		},
 		{
 			method: "PUT",
+			path:   "/artifactory/own/open/alone.txt.sha1",
+			body:   "an uploaded checksum file",
+		},
+		{
+			method: "PUT",
+			path:   "/artifactory/own/open/own.txt.sha512",
+			body:   "an uploaded checksum file",
+		},
+		{
+			method: "PUT",
+			path:   "/artifactory/own/secret/own.txt.sha512",
+			body:   "an uploaded checksum file",
+		},
+		{
+			method: "PUT",
 			path:   "/artifactory/own/secret/alone.txt.sha1",
 			body:   "an uploaded checksum file",
 		},
@@ -338,12 +353,17 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 	}
 
 	for path, allowed := range map[string]bool{
+		"own/open/alone.txt.sha1":                  true,
+		"files/open/alone.txt.sha1":                true,
+		"own/open/own.txt.sha512":                  true,
+		"own/secret/own.txt.sha512":                false,
+		"files/secret/own.txt.sha512":              false,
 		"own/open/own.txt":                         true,
 		"own/open/own.txt.sha1":                    true,
 		"own/secret/own.txt":                       false,
 		"own/secret/own.txt.sha1":                  false,
 		"own/secret/absent.txt.sha1":               false,
-		"own/secret/alone.txt.sha1":                true,
+		"own/secret/alone.txt.sha1":                false,
 		"upstream/open/published.txt":              true,
 		"upstream/open/published.txt.sha1":         true,
 		"upstream/secret/published.txt":            false,
@@ -353,7 +373,7 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 		"files/secret/own.txt.sha1":                false,
 		"files/secret/published.txt":               false,
 		"files/secret/published.txt.sha1":          false,
-		"files/secret/alone.txt.sha1":              true,
+		"files/secret/alone.txt.sha1":              false,
 		"own/secret/own.txt.sha1/":                 false,
 		"upstream/open/published.txt.sha1/":        true,
 		"upstream/secret/published.txt.sha1/":      false,
@@ -368,6 +388,18 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 		})
 		if (resp.StatusCode == http.StatusOK) != allowed || resp.StatusCode >= 500 {
 			t.Errorf("GET %s = %d %s, want it allowed: %t", path, resp.StatusCode, body, allowed)
+		}
+
+		if allowed {
+			continue
+		}
+
+		if resp, body := do(t, srv, call{
+			method:  "GET",
+			path:    "/api/v1/files/" + path,
+			headers: basicAuthHeader("reader", "Reader-pass-1"),
+		}); resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s from the Relic API = %d %s, want it refused", path, resp.StatusCode, body)
 		}
 	}
 }

@@ -56,14 +56,12 @@ type checksum struct {
 // member that has only the checksum file comes in its turn. An upstream may
 // replace a mutable file, so only the stored one's checksums match it. A file
 // that is not stored is downloaded only when its upstream publishes no
-// checksum. When base is not readable, only a checksum file that a local
-// member has without its base is found.
+// checksum.
 func (h *Handler) findChecksum(
 	ctx context.Context,
 	r repository.Repository,
 	t Target,
 	base string,
-	readable bool,
 ) (checksum, error) {
 	var upstreamErr error
 
@@ -73,16 +71,10 @@ func (h *Handler) findChecksum(
 			err   error
 		)
 
-		switch {
-		case member.Class != repository.ClassRemote:
-			found, err = h.localChecksum(ctx, member, t, base)
-			if found.subject.Name != "" && !readable {
-				err = repository.ErrNotFound
-			}
-		case readable:
+		if member.Class == repository.ClassRemote {
 			found, err = h.remoteChecksum(ctx, member, t, base)
-		default:
-			continue
+		} else {
+			found, err = h.localChecksum(ctx, member, t, base)
 		}
 
 		switch {
@@ -192,26 +184,12 @@ func (h *Handler) serveChecksum(
 		return false
 	}
 
-	readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
-	if err != nil {
-		h.writeError(w, r, err)
-		return true
+	found, err := h.findChecksum(r.Context(), rp, t, base)
+	if errors.Is(err, repository.ErrNotFound) {
+		return false
 	}
 
-	found, err := h.findChecksum(r.Context(), rp, t, base, readable)
-
-	switch {
-	case errors.Is(err, repository.ErrNotFound) && readable:
-		return false
-	case errors.Is(err, repository.ErrNotFound):
-		h.refuse(w, r, RepoCheck{
-			t.Repo,
-			base,
-			auth.ActionRead,
-		})
-
-		return true
-	case err != nil:
+	if err != nil {
 		h.writeError(w, r, err)
 		return true
 	}
@@ -230,7 +208,7 @@ func (h *Handler) serveChecksum(
 
 	if h.RequireRepo(w, r, RepoCheck{
 		found.subject.Repository,
-		base,
+		t.Path,
 		auth.ActionRead,
 	}) {
 		writeChecksum(w, r, get(found.subject.Checksums))
@@ -312,14 +290,6 @@ func (h *Handler) mergedMetadataChecksum(
 	base string,
 	get func(repository.Checksums) string,
 ) {
-	if !h.RequireRepo(w, r, RepoCheck{
-		t.Repo,
-		base,
-		auth.ActionRead,
-	}) {
-		return
-	}
-
 	body, err := h.maven.MergedMetadata(r.Context(), t.Repo, base)
 	if err != nil {
 		h.writeError(w, r, err)

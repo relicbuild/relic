@@ -2,89 +2,99 @@ package auth
 
 import "testing"
 
-func TestReadingAPublishedChecksumNeedsItsFile(t *testing.T) {
+func TestExcludingAFileExcludesItsChecksumFiles(t *testing.T) {
 	t.Parallel()
 
-	permissions := Permissions{
-		All: []Permission{
-			{
-				Name: "reader",
-				Repository: &Section{
-					Selector: Selector{
-						Repositories: []string{
-							"own",
-							"upstream",
-						},
-					},
-					Include: []string{
-						"**",
-					},
-					Exclude: []string{
-						"secret/*.txt",
-					},
-					Users: map[string][]Action{
-						"reader": {
-							ActionRead,
-							ActionWrite,
-						},
-					},
-				},
-			},
-		},
+	repo := Repository{
+		Name:  "files",
+		Class: "local",
 	}
 	reader := Subject{
 		User: "reader",
 	}
 
 	for _, tt := range []struct {
-		class, path string
-		action      Action
-		want        bool
+		include, exclude, path string
+		want                   bool
 	}{
 		{
-			class:  "remote",
-			path:   "open/a.txt.sha1",
-			action: ActionRead,
-			want:   true,
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "open/a.jar.sha1",
+			want:    true,
 		},
 		{
-			class:  "remote",
-			path:   "secret/a.txt.sha1",
-			action: ActionRead,
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "secret/a.jar.sha1",
 		},
 		{
-			class:  "remote",
-			path:   "secret/a.txt.sha512/",
-			action: ActionRead,
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "secret/a.jar.sha512/",
 		},
 		{
-			class:  "remote",
-			path:   "secret/.sha1",
-			action: ActionRead,
-			want:   true,
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "secret/a.jar.sha256.md5",
 		},
 		{
-			class:  "remote",
-			path:   "secret/a.txt.sha1",
-			action: ActionWrite,
-			want:   true,
+			include: "**",
+			exclude: "secret/*.jar",
+			path:    "secret/.sha1",
+			want:    true,
 		},
 		{
-			class:  "local",
-			path:   "secret/a.txt.sha1",
-			action: ActionRead,
-			want:   true,
+			include: "releases/*.sha256",
+			path:    "releases/checksums.sha256",
+			want:    true,
+		},
+		{
+			include: "acme.sha256/**",
+			exclude: "secret/**",
+			path:    "acme.sha256",
+			want:    true,
 		},
 	} {
-		name := map[string]string{
-			"local":  "own",
-			"remote": "upstream",
-		}[tt.class]
-		if got := permissions.CanInRepository(reader, Repository{
-			Name:  name,
-			Class: tt.class,
-		}, tt.path, tt.action); got != tt.want {
-			t.Errorf("%s %s in a %s repository = %t, want %t", tt.action, tt.path, tt.class, got, tt.want)
+		permissions := Permissions{
+			All: []Permission{
+				{
+					Name: "readers",
+					Repository: &Section{
+						Selector: Selector{
+							Repositories: []string{
+								repo.Name,
+							},
+						},
+						Include: []string{
+							tt.include,
+						},
+						Exclude: []string{
+							tt.exclude,
+						},
+						Users: map[string][]Action{
+							reader.User: {
+								ActionRead,
+							},
+						},
+					},
+				},
+			},
+		}
+
+		if got := permissions.CanInRepository(reader, repo, tt.path, ActionRead); got != tt.want {
+			t.Errorf("include %q, exclude %q: read %s = %t, want %t", tt.include, tt.exclude, tt.path, got, tt.want)
+		}
+
+		if got := len(permissions.Effective(repo, tt.path)) > 0; got != tt.want {
+			t.Errorf(
+				"include %q, exclude %q: %s lists the reader: %t, want %t",
+				tt.include,
+				tt.exclude,
+				tt.path,
+				got,
+				tt.want,
+			)
 		}
 	}
 }
