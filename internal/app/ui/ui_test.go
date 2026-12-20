@@ -48,6 +48,16 @@ func TestHandler(t *testing.T) {
 			"spa",
 		},
 		{
+			"/install.sh",
+			http.StatusNotFound,
+			"not found",
+		},
+		{
+			"/browse/generic-local/install.sh",
+			http.StatusOK,
+			"spa",
+		},
+		{
 			"/../../etc/passwd",
 			http.StatusOK,
 			"spa",
