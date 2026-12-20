@@ -79,7 +79,10 @@ func (s *Service) RegisterMetadataPaths(format Format, isMetadata func(path stri
 	s.metadataPaths[format] = isMetadata
 }
 
-func (s *Service) isMetadata(format Format, path string) bool {
+// IsMetadata reports whether an upstream may replace the file at path in a
+// remote repository of format, which then asks for it again after the cache
+// period.
+func (s *Service) IsMetadata(format Format, path string) bool {
 	if f := s.metadataPaths[format]; f != nil && f(path) {
 		return true
 	}

@@ -49,6 +49,10 @@ func (h *Handler) ServeFile(w http.ResponseWriter, r *http.Request, m Mount, t T
 		return
 	}
 
+	if clean, err := repository.CleanPath(t.Path); err == nil && IsChecksumName(clean) {
+		t.Path = clean
+	}
+
 	if h.maven != nil && h.maven.ServesMergedMetadata(ctx, t.Repo, t.Path) {
 		h.mergedMetadata(w, r, t)
 		return

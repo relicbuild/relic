@@ -19,6 +19,8 @@ type checksumMember struct {
 	local bool
 	// file is whether it has the file, and sum whether it has a checksum file.
 	file, sum bool
+	// sumFails is whether its upstream fails for the checksum file only.
+	sumFails bool
 	// stored is whether a remote has cached the file before it goes down.
 	stored, down bool
 }
@@ -41,6 +43,11 @@ var checksumMembers = []checksumMember{
 	{
 		name: "remote-without-checksums",
 		file: true,
+	},
+	{
+		name:     "remote-failing-checksums",
+		file:     true,
+		sumFails: true,
 	},
 	{
 		name: "remote-empty",
@@ -97,7 +104,7 @@ func TestChecksumBelongsToTheServedFile(t *testing.T) {
 		_, sum := strings.CutSuffix(r.URL.Path, ".sha1")
 
 		switch {
-		case m.down && (!m.stored || down.Load()):
+		case m.down && (!m.stored || down.Load()), sum && m.sumFails:
 			w.WriteHeader(http.StatusInternalServerError)
 		case !sum && m.file:
 			downloads.Store(repo, true)
@@ -150,11 +157,13 @@ func TestChecksumBelongsToTheServedFile(t *testing.T) {
 					}
 
 					if m.local && m.file {
-						do(t, srv, call{
+						if resp, body := do(t, srv, call{
 							method: "PUT",
 							path:   "/artifactory/" + repo + path,
 							body:   repo,
-						})
+						}); resp.StatusCode >= 300 {
+							t.Fatalf("upload to %s = %d %s", repo, resp.StatusCode, body)
+						}
 					}
 
 					if m.stored {
@@ -318,23 +327,39 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 		}
 	}
 
+	// Every file is cached, so that -cache paths find it.
+	for _, path := range []string{
+		"upstream/open/published.txt.sha1",
+		"upstream/secret/published.txt.sha1",
+	} {
+		if status, body := adminContent(t, srv, path); status != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", path, status, body)
+		}
+	}
+
 	for path, allowed := range map[string]bool{
-		"own/open/own.txt":                   true,
-		"own/open/own.txt.sha1":              true,
-		"own/secret/own.txt":                 false,
-		"own/secret/own.txt.sha1":            false,
-		"own/secret/absent.txt.sha1":         false,
-		"own/secret/alone.txt.sha1":          true,
-		"upstream/open/published.txt":        true,
-		"upstream/open/published.txt.sha1":   true,
-		"upstream/secret/published.txt":      false,
-		"upstream/secret/published.txt.sha1": false,
-		"files/open/own.txt.sha1":            true,
-		"files/secret/own.txt":               false,
-		"files/secret/own.txt.sha1":          false,
-		"files/secret/published.txt":         false,
-		"files/secret/published.txt.sha1":    false,
-		"files/secret/alone.txt.sha1":        true,
+		"own/open/own.txt":                         true,
+		"own/open/own.txt.sha1":                    true,
+		"own/secret/own.txt":                       false,
+		"own/secret/own.txt.sha1":                  false,
+		"own/secret/absent.txt.sha1":               false,
+		"own/secret/alone.txt.sha1":                true,
+		"upstream/open/published.txt":              true,
+		"upstream/open/published.txt.sha1":         true,
+		"upstream/secret/published.txt":            false,
+		"upstream/secret/published.txt.sha1":       false,
+		"files/open/own.txt.sha1":                  true,
+		"files/secret/own.txt":                     false,
+		"files/secret/own.txt.sha1":                false,
+		"files/secret/published.txt":               false,
+		"files/secret/published.txt.sha1":          false,
+		"files/secret/alone.txt.sha1":              true,
+		"own/secret/own.txt.sha1/":                 false,
+		"upstream/open/published.txt.sha1/":        true,
+		"upstream/secret/published.txt.sha1/":      false,
+		"files/secret/published.txt.sha1/":         false,
+		"upstream-cache/open/published.txt.sha1":   true,
+		"upstream-cache/secret/published.txt.sha1": false,
 	} {
 		resp, body := do(t, srv, call{
 			method:  "GET",
@@ -343,6 +368,86 @@ func TestChecksumNeedsAccessToItsFile(t *testing.T) {
 		})
 		if (resp.StatusCode == http.StatusOK) != allowed || resp.StatusCode >= 500 {
 			t.Errorf("GET %s = %d %s, want it allowed: %t", path, resp.StatusCode, body, allowed)
+		}
+	}
+}
+
+func TestMergedMetadataChecksumNeedsAccessToTheMetadata(t *testing.T) {
+	t.Parallel()
+
+	const metadata = "/org/acme/lib/maven-metadata.xml"
+
+	srv := server(t)
+
+	createChecksumRepository(t, srv, "own", `{"rclass":"local","packageType":"maven"}`)
+	createChecksumRepository(t, srv, "maven", `{"rclass":"virtual","packageType":"maven","repositories":["own"]}`)
+
+	for _, c := range []call{
+		{
+			method: "PUT",
+			path:   "/artifactory/own/org/acme/lib/1.0/lib-1.0.pom",
+			body: "<project><modelVersion>4.0.0</modelVersion><groupId>org.acme</groupId>" +
+				"<artifactId>lib</artifactId><version>1.0</version></project>",
+		},
+		{
+			method: "PUT",
+			path:   "/artifactory/api/security/users/reader",
+			body:   `{"email":"reader@example.com","password":"Reader-pass-1"}`,
+		},
+		{
+			method: "POST",
+			path:   "/artifactory/api/v2/security/permissions/reader",
+			body: `{"name":"reader","repo":{"repositories":["own","maven"],"include-patterns":["**"],` +
+				`"exclude-patterns":["**/maven-metadata.xml"],"actions":{"users":{"reader":["read"]}}}}`,
+		},
+	} {
+		if resp, body := do(t, srv, c); resp.StatusCode >= 300 {
+			t.Fatalf("%s %s = %d %s", c.method, c.path, resp.StatusCode, body)
+		}
+	}
+
+	if status, body := adminContent(t, srv, "maven"+metadata+".sha1"); status != http.StatusOK {
+		t.Fatalf("an administrator gets %d %s", status, body)
+	}
+
+	for _, path := range []string{
+		metadata,
+		metadata + ".sha1",
+		metadata + ".sha1/",
+	} {
+		if resp, body := do(t, srv, call{
+			method:  "GET",
+			path:    "/artifactory/maven" + path,
+			headers: basicAuthHeader("reader", "Reader-pass-1"),
+		}); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("GET %s = %d %s, want 403", path, resp.StatusCode, body)
+		}
+	}
+}
+
+func TestFolderNamedLikeAChecksumFileIsListed(t *testing.T) {
+	t.Parallel()
+
+	srv := server(t)
+
+	createChecksumRepository(t, srv, "own", `{"rclass":"local","packageType":"generic"}`)
+	createChecksumRepository(t, srv, "files", `{"rclass":"virtual","packageType":"generic","repositories":["own"]}`)
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/own/dist/tool.sha256/a.txt",
+		body:   "content",
+	}); resp.StatusCode >= 300 {
+		t.Fatalf("upload = %d %s", resp.StatusCode, body)
+	}
+
+	for _, path := range []string{
+		"own/dist/tool.sha256",
+		"own/dist/tool.sha256/",
+		"files/dist/tool.sha256",
+	} {
+		if status, body := adminContent(t, srv, path); status != http.StatusOK || !strings.Contains(body, "a.txt") {
+			t.Errorf("GET %s = %d %s, want the folder's listing", path, status, body)
 		}
 	}
 }

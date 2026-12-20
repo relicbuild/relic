@@ -41,8 +41,8 @@ func TestIsMutable(t *testing.T) {
 		"org/acme/lib/1.0.SNAPSHOT/lib-1.0.20261220.101010-1.jar":                            false,
 		"org/acme/lib/\xff-SNAPSHOT/lib.jar":                                                 true,
 	} {
-		if got := IsMutable(p); got != want {
-			t.Errorf("IsMutable(%q) = %t, want %t", p, got, want)
+		if got := isMutable(p); got != want {
+			t.Errorf("isMutable(%q) = %t, want %t", p, got, want)
 		}
 	}
 }

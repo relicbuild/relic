@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -98,8 +99,23 @@ type Permissions struct {
 
 func (p Permissions) adminOnly(repo Repository) bool { return slices.Contains(p.AdminOnly, repo.Name) }
 
-// CanInRepository reports whether s may perform a on path in repo.
+// checksumFile matches a checksum file and captures the file it describes.
+var checksumFile = regexp.MustCompile(`^(.*[^/])\.(?:md5|sha1|sha256|sha512)/*$`)
+
+// CanInRepository reports whether s may perform a on path in repo. An upstream
+// publishes the checksum of a file next to it, so reading one in a remote
+// repository needs read access to that file too.
 func (p Permissions) CanInRepository(s Subject, repo Repository, itemPath string, a Action) bool {
+	if a == ActionRead && repo.Class == "remote" {
+		if m := checksumFile.FindStringSubmatch(itemPath); m != nil && !p.canInRepository(s, repo, m[1], a) {
+			return false
+		}
+	}
+
+	return p.canInRepository(s, repo, itemPath, a)
+}
+
+func (p Permissions) canInRepository(s Subject, repo Repository, itemPath string, a Action) bool {
 	if s.Admin {
 		return true
 	}

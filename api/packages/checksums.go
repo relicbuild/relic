@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"relic/internal/access/auth"
+	"relic/internal/artifacts/formats/helm"
 	"relic/internal/artifacts/formats/maven"
 	"relic/internal/artifacts/repository"
 	"relic/internal/platform/httperror"
@@ -48,8 +49,6 @@ type checksum struct {
 	file repository.Item
 	// subject is the file whose checksum Relic calculates.
 	subject repository.Item
-	// remote is whether an upstream published file.
-	remote bool
 }
 
 // findChecksum finds the checksum file t of base in r. It belongs to the file
@@ -120,7 +119,8 @@ func (h *Handler) localChecksum(
 		return checksum{}, err
 	}
 
-	file, err := h.storedFile(ctx, member, t.Path)
+	// A folder may be named like a checksum file.
+	file, err := h.repos.Stat(ctx, member.Name, t.Path)
 
 	return checksum{
 		file: file,
@@ -140,17 +140,20 @@ func (h *Handler) remoteChecksum(
 
 	stored := storedErr == nil
 
-	if !stored || !maven.IsMavenType(member.Format) || !maven.IsMutable(base) {
+	if !stored || !h.repos.IsMetadata(member.Format, base) {
 		file, err := h.repos.Resolve(ctx, member.Name, t.Path)
-		if err == nil && !file.IsFolder() {
+		if err == nil {
 			return checksum{
-				file:   file,
-				remote: true,
+				file: file,
 			}, nil
 		}
 
-		failed := errors.Is(err, repository.ErrUpstream)
-		if err != nil && !errors.Is(err, repository.ErrNotFound) && !failed || failed && !stored {
+		// An upstream that is in trouble would fail for base too.
+		if errors.Is(err, repository.ErrUnavailable) && !stored {
+			return checksum{}, err
+		}
+
+		if !errors.Is(err, repository.ErrNotFound) && !errors.Is(err, repository.ErrUpstream) {
 			return checksum{}, err
 		}
 	}
@@ -184,6 +187,10 @@ func (h *Handler) serveChecksum(
 	rp repository.Repository,
 ) bool {
 	base, get, _ := checksumOf(t.Path)
+	if base == helm.IndexFile && rp.Format == helm.Format {
+		// Relic rewrites the index, so no stored checksum matches it.
+		return false
+	}
 
 	readable, err := h.CanRepo(r, t.Repo, base, auth.ActionRead)
 	if err != nil {
@@ -210,22 +217,11 @@ func (h *Handler) serveChecksum(
 	}
 
 	if found.file.Name != "" {
-		checks := []RepoCheck{
-			{
-				found.file.Repository,
-				found.file.Path(),
-				auth.ActionRead,
-			},
-		}
-		if found.remote {
-			checks = append(checks, RepoCheck{
-				found.file.Repository,
-				base,
-				auth.ActionRead,
-			})
-		}
-
-		if h.RequireRepo(w, r, checks...) {
+		if h.RequireRepo(w, r, RepoCheck{
+			found.file.Repository,
+			found.file.Path(),
+			auth.ActionRead,
+		}) {
 			h.serveItem(w, r, m, found.file)
 		}
 
@@ -316,6 +312,14 @@ func (h *Handler) mergedMetadataChecksum(
 	base string,
 	get func(repository.Checksums) string,
 ) {
+	if !h.RequireRepo(w, r, RepoCheck{
+		t.Repo,
+		base,
+		auth.ActionRead,
+	}) {
+		return
+	}
+
 	body, err := h.maven.MergedMetadata(r.Context(), t.Repo, base)
 	if err != nil {
 		h.writeError(w, r, err)

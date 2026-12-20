@@ -97,7 +97,7 @@ func (s *Service) resolveRemote(ctx context.Context, r Repository, path string) 
 	return s.resolveCached(ctx, r, cfg, UpstreamFile{
 		URL:      strings.TrimSuffix(cfg.URL, "/") + "/" + escapeSegments(clean),
 		Path:     clean,
-		Metadata: s.isMetadata(r.Format, clean),
+		Metadata: s.IsMetadata(r.Format, clean),
 	})
 }
 
@@ -175,7 +175,7 @@ func (s *Service) ResolveUpstream(ctx context.Context, r Repository, file Upstre
 	}
 
 	file.Path = clean
-	file.Metadata = file.Metadata || s.isMetadata(r.Format, clean)
+	file.Metadata = file.Metadata || s.IsMetadata(r.Format, clean)
 
 	return s.resolveCached(ctx, r, cfg, file)
 }

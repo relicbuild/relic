@@ -55,7 +55,7 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 		repository.FormatIvy,
 		repository.FormatSbt,
 	} {
-		repos.RegisterMetadataPaths(f, IsMutable)
+		repos.RegisterMetadataPaths(f, isMutable)
 	}
 
 	for _, f := range []repository.Format{
@@ -571,11 +571,11 @@ func (s *Service) ServesMergedMetadata(ctx context.Context, repoKey, path string
 
 	r, err := s.repos.GetRepository(ctx, repoKey)
 
-	return err == nil && r.Class == "virtual" && IsMavenType(r.Format)
+	return err == nil && r.Class == "virtual" && isMavenType(r.Format)
 }
 
-// IsMavenType reports whether repositories of type t have the Maven layout.
-func IsMavenType(t repository.Format) bool {
+// isMavenType reports whether repositories of type t have the Maven layout.
+func isMavenType(t repository.Format) bool {
 	return t == Format || t == repository.FormatGradle || t == repository.FormatIvy || t == repository.FormatSbt
 }
 
@@ -632,10 +632,10 @@ var (
 	snapshotTimestamp = regexp.MustCompile(`^\d{8}\.\d{6}-\d+`)
 )
 
-// IsMutable reports whether a repository may replace the file at p: metadata,
+// isMutable reports whether a repository may replace the file at p: metadata,
 // the archetype catalog, a snapshot without a timestamp, and the checksums and
 // signatures of all three.
-func IsMutable(p string) bool {
+func isMutable(p string) bool {
 	folder, name := path.Split(p)
 	if strings.HasPrefix(name, MetadataFile) || strings.HasPrefix(name, "archetype-catalog.xml") {
 		return true
