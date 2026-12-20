@@ -464,16 +464,13 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 		}
 	}
 
-	if err := s.storeObject(ctx, key, tmpKey, b.Size); err != nil {
-		return Item{}, err
-	}
-
 	var (
 		item    database.Item
+		stored  bool
 		recheck bool
 	)
 
-	err = s.db.WithTx(ctx, func(q database.Querier) error {
+	record := func(q database.Querier) error {
 		if in.Authorize != nil {
 			existing, err := q.GetItemForUpdate(ctx, database.GetItemForUpdateParams{
 				RepoKey: in.Repository,
@@ -524,16 +521,35 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 		}
 
 		return checkProjectQuota(ctx, q, r.Project, projectQuota)
-	})
+	}
+
+	commit := func() error {
+		if err := s.storeObject(ctx, key, tmpKey, b.Size); err != nil {
+			return err
+		}
+
+		stored = true
+
+		return s.db.WithTx(ctx, record)
+	}
+
+	// No client retries a cached file, so a garbage collection must not
+	// delete its object before the item is committed.
+	if in.cache {
+		err = s.db.WithLock(ctx, blobLock(b.Sha256), commit)
+	} else {
+		err = commit()
+	}
+
 	if err != nil {
-		if tmpKey != "" {
+		if stored && tmpKey != "" {
 			s.discardObject(ctx, b.Sha256)
 		}
 
 		return Item{}, err
 	}
 
-	if recheck {
+	if recheck && !in.cache {
 		if err := s.restoreObject(ctx, b.Sha256, tmpKey, b.Size); err != nil {
 			return Item{}, err
 		}

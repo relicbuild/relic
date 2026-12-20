@@ -4,8 +4,10 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -188,4 +190,117 @@ func TestDeployTakesBackABlobBeingCollected(t *testing.T) {
 			}
 		})
 	}
+}
+
+// collectingStore calls collect once, right after a caller has seen that
+// the object key exists, and refuses to write that object.
+type collectingStore struct {
+	objectstore.Store
+
+	key     string
+	collect func()
+	once    sync.Once
+}
+
+func (s *collectingStore) Head(ctx context.Context, key string) (objectstore.Info, error) {
+	info, err := s.Store.Head(ctx, key)
+	if key == s.key {
+		s.once.Do(s.collect)
+	}
+
+	return info, err
+}
+
+func (s *collectingStore) Copy(ctx context.Context, srcKey, dstKey string) error {
+	if dstKey == s.key {
+		return errors.New("the store refuses writes")
+	}
+
+	return s.Store.Copy(ctx, srcKey, dstKey)
+}
+
+func TestRefreshedFileIsReadableWhenItsContentIsBeingCollected(t *testing.T) {
+	t.Parallel()
+
+	s, blobs, db := newTestService(t)
+	ctx := t.Context()
+
+	srv, _ := countingUpstream(t, func(w http.ResponseWriter, n int32) {
+		if n == 1 {
+			_, _ = io.WriteString(w, "first")
+			return
+		}
+
+		_, _ = io.WriteString(w, "recycled")
+	})
+	r := remoteRepo("central", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	if _, err := s.ResolveMetadataURL(ctx, r, srv.URL+"/index", "index"); err != nil {
+		t.Fatal(err)
+	}
+
+	deploy(t, s, "old.txt", "recycled")
+
+	if err := s.Delete(ctx, "generic-local", "old.txt"); err != nil {
+		t.Fatal(err)
+	}
+
+	marked, err := db.MarkCollectableBlobs(ctx, database.MarkCollectableBlobsParams{
+		Cutoff: time.Now().Add(time.Hour),
+		Max:    10,
+	})
+	if err != nil || len(marked) != 1 {
+		t.Fatalf("mark = %v, %v", marked, err)
+	}
+
+	collected := make(chan error, 1)
+	s.blobs = &collectingStore{
+		Store: blobs,
+		key:   objectstore.Key(marked[0]),
+		collect: func() {
+			finished := make(chan struct{})
+
+			go func() {
+				defer close(finished)
+
+				collected <- s.deleteObject(ctx, marked[0])
+			}()
+
+			select {
+			case <-finished:
+			case <-time.After(200 * time.Millisecond):
+			}
+		},
+	}
+	s.now = func() time.Time {
+		return time.Now().UTC().Add(3 * time.Hour)
+	}
+
+	item, err := s.ResolveMetadataURL(ctx, r, srv.URL+"/index", "index")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-collected; err != nil {
+		t.Fatal(err)
+	}
+
+	if item.Checksums.SHA256 != marked[0] {
+		t.Errorf("the refresh answered the old content")
+	}
+
+	item, err = s.Stat(ctx, "central", "index")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rc, err := s.Open(ctx, item, nil)
+	if err != nil {
+		t.Fatalf("the cached file is unreadable: %v", err)
+	}
+
+	_ = rc.Close()
 }
