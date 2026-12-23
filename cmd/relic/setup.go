@@ -81,6 +81,8 @@ type setupClient struct {
 	trust      func(e setupEnv) string
 	system     bool
 	readsNpmrc bool
+	// readsYarnrc is for the client whose setup may change .yarnrc.yml.
+	readsYarnrc bool
 }
 
 func withUserinfo(u, user, token string) (string, error) {
@@ -195,7 +197,8 @@ var setupClients = map[string]setupClient{
 		},
 		trust: nodeTrust("cafile in Yarn 1, caFilePath in Yarn 2 and 3 or httpsCaFilePath in Yarn 4 " +
 			"(yarn config get <setting>)"),
-		readsNpmrc: true,
+		readsNpmrc:  true,
+		readsYarnrc: true,
 	},
 	"maven": {
 		packageURL: "pkg:maven/org.apache.commons/commons-lang3@3.14.0",
@@ -1694,9 +1697,18 @@ func writeSetup(cmd *cobra.Command, e setupEnv, client setupClient, force bool) 
 		return nil
 	}
 
-	changed, err := removeObsoleteAuthorities(e)
+	changed, kept, err := removeObsoleteAuthorities(e, client)
 	for _, file := range changed {
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "removed the certificate setting of an earlier relic from %s\n", file)
+	}
+
+	for _, file := range kept {
+		_, _ = fmt.Fprintf(
+			cmd.OutOrStdout(),
+			"kept a certificate setting in %s that names a file of relic's: Yarn 2 and 3 "+
+				"refuse it in every project. relic package setup yarn <repository> --write removes it\n",
+			file,
+		)
 	}
 
 	return err

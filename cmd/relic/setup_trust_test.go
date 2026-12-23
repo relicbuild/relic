@@ -195,7 +195,7 @@ func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 			files: map[string]string{
 				"HOME/.config/relic/node-certificates/COPY": header + companyAuthority + added + otherAuthority + relicAuthority,
 			},
-			want: "names relic's copy of HOME/company.crt, which is missing or holds no certificates",
+			want: "names relic's copy of HOME/company.crt, which relic cannot read",
 			copy: header + companyAuthority + added + relicAuthority,
 		},
 		{
@@ -412,15 +412,18 @@ func TestSetupUpdatesEveryCopy(t *testing.T) {
 
 			first := newNodeCopy(e, filepath.Join(e.home, "first.crt"))
 			gone := newNodeCopy(e, filepath.Join(e.home, "gone.crt"))
-			first.certificates, gone.certificates = publicAuthority, publicAuthority
+			emptied := newNodeCopy(e, filepath.Join(e.home, "emptied.crt"))
+			first.certificates, gone.certificates, emptied.certificates = publicAuthority, publicAuthority, publicAuthority
 
 			writeTestFile(t, first.source, companyAuthority, 0o600)
+			writeTestFile(t, emptied.source, "", 0o600)
 
 			writeTestFile(t, serversFile(e), otherAuthority, 0o600)
 
 			for _, c := range []nodeCopy{
 				first,
 				gone,
+				emptied,
 			} {
 				writeTestFile(t, c.file, c.content(otherAuthority), 0o600)
 			}
@@ -430,12 +433,13 @@ func TestSetupUpdatesEveryCopy(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			first.certificates = companyAuthority
+			first.certificates, emptied.certificates = companyAuthority, ""
 
 			for file, want := range map[string]string{
 				serversFile(e): tt.trusted,
 				first.file:     first.content(tt.trusted),
 				gone.file:      gone.content(tt.trusted),
+				emptied.file:   emptied.content(tt.trusted),
 			} {
 				if got := fileContent(file); got != want {
 					t.Errorf("%s = %q, want it without the server no longer trusted, %q", file, got, want)
@@ -533,7 +537,42 @@ func TestConcurrentSetupsKeepEveryAuthority(t *testing.T) {
 	}
 }
 
-func TestNodeTrustOnWindowsSetsTheVariableWithSetx(t *testing.T) {
+func TestNodeExtraCertificatesCommandQuotesThePath(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		goos string
+		file string
+		want string
+	}{
+		{
+			name: "POSIX shell",
+			goos: "linux",
+			file: `/home/o'neil $team/relic.crt`,
+			want: `export NODE_EXTRA_CA_CERTS='/home/o'\''neil $team/relic.crt'`,
+		},
+		{
+			name: "PowerShell",
+			goos: "windows",
+			file: `C:\Users\o'neil $team\relic.crt`,
+			want: `setx NODE_EXTRA_CA_CERTS 'C:\Users\o''neil $team\relic.crt'`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			e := setupEnv{
+				goos: tt.goos,
+			}
+			if got := nodeExtraCertificatesCommand(e, tt.file); got != tt.want {
+				t.Errorf("command = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNodeTrustOnWindowsIsForPowerShell(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -546,19 +585,47 @@ func TestNodeTrustOnWindowsSetsTheVariableWithSetx(t *testing.T) {
 	company := filepath.Join(home, "company.crt")
 	writeTestFile(t, company, companyAuthority, 0o600)
 
-	for value, file := range map[string]string{
-		"":      serversFile(e),
-		company: newNodeCopy(e, company).file,
+	for _, tt := range []struct {
+		name     string
+		variable string
+		file     string
+	}{
+		{
+			name: "no variable",
+			file: serversFile(e),
+		},
+		{
+			name:     "a file of the user's own",
+			variable: company,
+			file:     newNodeCopy(e, company).file,
+		},
 	} {
-		e.getenv = func(string) string {
-			return value
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			e := e
+			e.getenv = func(string) string {
+				return tt.variable
+			}
 
-		note := trustNote(e, client)
-		if want := "\nsetx NODE_EXTRA_CA_CERTS \"" + file + "\"\n"; !strings.Contains(note, want) ||
-			strings.Contains(note, "export ") || strings.Contains(note, "profile") {
-			t.Errorf("trust note = %q, want %q and nothing for a POSIX shell", note, want)
-		}
+			note := trustNote(e, client)
+
+			for _, want := range []string{
+				"in PowerShell",
+				nodeExtraCertificatesCommand(e, tt.file),
+			} {
+				if !strings.Contains(note, want) {
+					t.Errorf("trust note = %q, want %q in it", note, want)
+				}
+			}
+
+			for _, posix := range []string{
+				"export ",
+				"shell's profile",
+			} {
+				if strings.Contains(note, posix) {
+					t.Errorf("trust note = %q, want no %q, which is for a POSIX shell", note, posix)
+				}
+			}
+		})
 	}
 }
 
@@ -679,7 +746,7 @@ func TestSetupRemovesTheCertificateSettingsOfEarlierReleases(t *testing.T) {
 			file := filepath.Join(e.home, tt.file)
 			writeTestFile(t, file, strings.ReplaceAll(tt.old, "FOLDER", authorityFolder(e)), 0o644)
 
-			changed, err := removeObsoleteAuthorities(e)
+			changed, _, err := removeObsoleteAuthorities(e, setupClients["yarn"])
 			if err != nil || (len(changed) == 1) != (tt.old != tt.want) {
 				t.Fatalf("changed %v, %v", changed, err)
 			}
@@ -692,6 +759,36 @@ func TestSetupRemovesTheCertificateSettingsOfEarlierReleases(t *testing.T) {
 				t.Error(err)
 			} else if len(changed) == 1 && runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 				t.Errorf("%s has mode %v, want it private, as it holds a token", tt.file, info.Mode().Perm())
+			}
+		})
+	}
+}
+
+func TestOnlyYarnSetupChangesYarnsCertificateSetting(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range nodeClients {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			client := setupClients[name]
+			e := withAuthority(privateServer(t, "relic.example.com"), client)
+			yarnrc := filepath.Join(e.home, ".yarnrc.yml")
+			old := "networkSettings:\n  \"relic.example.com\":\n    httpsCaFilePath: \"" + e.authorityFile + "\"\n"
+			writeTestFile(t, yarnrc, old, 0o600)
+
+			cmd, out := setupTestCommand(t)
+			if err := writeSetup(cmd, e, client, false); err != nil {
+				t.Fatal(err)
+			}
+
+			isYarn := name == "yarn"
+			if got := fileContent(yarnrc); strings.Contains(got, "httpsCaFilePath") == isYarn || !isYarn && got != old {
+				t.Errorf(".yarnrc.yml = %q, want the setting removed: %t", got, isYarn)
+			}
+
+			if warned := strings.Contains(out.String(), "kept a certificate setting in "+yarnrc); warned == isYarn {
+				t.Errorf("setup printed %q, want a warning about the setting: %t", out, !isYarn)
 			}
 		})
 	}

@@ -160,38 +160,46 @@ func nextIndentation(lines []string) int {
 }
 
 // removeObsoleteAuthorities removes the certificate settings v0.2.0-beta.6 and
-// beta.7 wrote, and returns the files it changed. The cafile hides the
+// beta.7 wrote from the files client reads, and returns the files it changed
+// and those of other clients that still have one. The cafile hides the
 // variable from npm, and Yarn 2 and 3 refuse theirs.
-func removeObsoleteAuthorities(e setupEnv) ([]string, error) {
-	var changed []string
-
+func removeObsoleteAuthorities(e setupEnv, client setupClient) (changed, kept []string, err error) {
 	for _, setting := range []struct {
 		file, key, suffix string
+		reads             bool
 	}{
 		{
 			file:   ".npmrc",
 			key:    "cafile=",
 			suffix: bundleSuffix,
+			reads:  client.readsNpmrc,
 		},
 		{
 			file:   ".yarnrc.yml",
 			key:    "httpsCaFilePath:",
 			suffix: ".crt",
+			reads:  client.readsYarnrc,
 		},
 	} {
 		file := filepath.Join(e.home, setting.file)
 
 		old := fileContent(file)
-		if content := withoutSetting(old, setting.key, authorityFolder(e), setting.suffix); content != old {
+		content := withoutSetting(old, setting.key, authorityFolder(e), setting.suffix)
+
+		switch {
+		case content == old:
+		case !setting.reads:
+			kept = append(kept, file)
+		default:
 			if err := writeFileAtomic(file, strings.NewReader(content), 0o600); err != nil {
-				return changed, err
+				return changed, kept, err
 			}
 
 			changed = append(changed, file)
 		}
 	}
 
-	return changed, nil
+	return changed, kept, nil
 }
 
 // nodeTrust is how a Node.js client comes to trust the server: with the
@@ -210,23 +218,25 @@ func nodeTrustCommand(e setupEnv) string {
 	servers := serversFile(e)
 	current := homeEnvironment(e)(nodeExtraCertificates)
 	certificates, found := variableCopy(e)
-	withoutOwnFile := "or, without a file of your own:\n" + nodeExtraCertificatesCommand(e, servers)
-
+	withoutOwnFile := "or, without a file of your own:\n"
 	profile := "Run this line, and add it to your shell's profile:\n"
 	replacing := "Set the variable to the copy in your shell's profile, in place of the line that sets it now, "
 
 	if e.goos == "windows" {
-		profile = "Run this command, then open a new terminal:\n"
-		replacing = "Set the variable to the copy, open a new terminal, "
+		withoutOwnFile = "or, without a file of your own, in PowerShell:\n"
+		profile = "Run this command in PowerShell, then open a new terminal:\n"
+		replacing = "Set the variable to the copy in PowerShell, open a new terminal, "
 	}
+
+	withoutOwnFile += nodeExtraCertificatesCommand(e, servers)
 
 	switch {
 	case strings.ContainsAny(current, "\r\n"):
 		return nodeExtraCertificates + " names a file whose path has a line break, which relic cannot copy. " +
 			"Move it and run setup again, " + withoutOwnFile
-	case found && sameFile(current, certificates.file) && certificates.sourceMissing:
-		return nodeExtraCertificates + " names relic's copy of " + certificates.source + ", which is missing or holds no " +
-			"certificates: the copy keeps those it had, with the authorities of the Relic servers set up. To use another " +
+	case found && sameFile(current, certificates.file) && certificates.sourceUnreadable:
+		return nodeExtraCertificates + " names relic's copy of " + certificates.source + ", which relic cannot read: " +
+			"the copy keeps the certificates it had, with the authorities of the Relic servers set up. To use another " +
 			"file, set the variable to it and run setup again, " + withoutOwnFile
 	case found && sameFile(current, certificates.file):
 		return nodeExtraCertificates + " names relic's copy of " + certificates.source + ", with the authorities of the " +
@@ -247,11 +257,11 @@ func nodeTrustCommand(e setupEnv) string {
 	}
 }
 
-// nodeExtraCertificatesCommand sets the variable: setx works in cmd.exe and
-// PowerShell, for the terminals opened after it.
+// nodeExtraCertificatesCommand sets the variable, on Windows from PowerShell
+// and for the terminals opened after it.
 func nodeExtraCertificatesCommand(e setupEnv, file string) string {
 	if e.goos == "windows" {
-		return "setx " + nodeExtraCertificates + " \"" + file + "\""
+		return "setx " + nodeExtraCertificates + " '" + strings.ReplaceAll(file, "'", "''") + "'"
 	}
 
 	return "export " + nodeExtraCertificates + "=" + shellWord(file)
@@ -267,9 +277,9 @@ const (
 // names, with the authorities of the Relic servers set up.
 type nodeCopy struct {
 	file, source string
-	// certificates are the source's, or those the copy had when the source is missing.
-	certificates  string
-	sourceMissing bool
+	// certificates are the source's, or those the copy had when the source cannot be read.
+	certificates     string
+	sourceUnreadable bool
 }
 
 func nodeCopiesFolder(e setupEnv) string {
@@ -323,9 +333,9 @@ func nodeCopies(e setupEnv) []nodeCopy {
 			source:       source,
 			certificates: mergedCertificates(fileContent(source)),
 		}
-		if c.certificates == "" {
+		if _, err := os.ReadFile(source); err != nil { //nolint:gosec // G304: a file the user's own configuration names
 			copied, _, _ := strings.Cut(rest, copyAuthorities)
-			c.certificates, c.sourceMissing = mergedCertificates(copied), true
+			c.certificates, c.sourceUnreadable = mergedCertificates(copied), true
 		}
 
 		copies = append(copies, c)
