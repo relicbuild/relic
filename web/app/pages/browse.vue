@@ -105,7 +105,7 @@ async function load(node: Node): Promise<Node[]> {
 }
 
 watch([expanded, roots], async () => {
-  const failures = await openExpandedFolders(roots.value ?? undefined, expanded, load)
+  const failures = await openExpandedFolders(() => roots.value ?? undefined, expanded, load)
   for (const f of failures) {
     toast.add({ title: 'Could not open folder', description: relicErrorMessage(f.error, f.key), color: 'error' })
   }

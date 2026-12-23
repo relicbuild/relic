@@ -32,12 +32,12 @@ describe('openExpandedFolders', () => {
     const expanded = ref(['org'])
     const load = vi.fn(async (node: FolderNode) => [{ path: `${node.path}/x`, folder: false }])
 
-    expect(await openExpandedFolders(roots, expanded, load)).toEqual([])
+    expect(await openExpandedFolders(() => roots, expanded, load)).toEqual([])
 
     expect(load).toHaveBeenCalledTimes(1)
     expect(expanded.value).toEqual(['org'])
     expect(findFolderNode(roots, 'org/x')).toBeDefined()
-    expect(await openExpandedFolders(roots, expanded, load)).toEqual([])
+    expect(await openExpandedFolders(() => roots, expanded, load)).toEqual([])
     expect(load).toHaveBeenCalledTimes(1)
   })
 
@@ -50,12 +50,24 @@ describe('openExpandedFolders', () => {
       throw refused
     })
 
-    const failures = await openExpandedFolders(roots, expanded, load)
+    const failures = await openExpandedFolders(() => roots, expanded, load)
 
     expect(load).toHaveBeenCalledTimes(1)
     expect(expanded.value).toEqual(['organic'])
     expect(failures).toEqual([{ key: 'org', error: refused }])
     expect(findFolderNode(roots, 'org')?.loaded).toBeFalsy()
+  })
+
+  it('keeps a folder open when it was replaced before its first load failed', async () => {
+    let roots = tree()
+    const expanded = ref(['org'])
+    const load = vi.fn(async () => {
+      roots = tree()
+      throw new Error('storage is down')
+    })
+
+    expect(await openExpandedFolders(() => roots, expanded, load)).toEqual([])
+    expect(expanded.value).toEqual(['org'])
   })
 
   it('asks once for a folder that does not load when a watcher opens the folders', async () => {
@@ -64,7 +76,7 @@ describe('openExpandedFolders', () => {
     const load = vi.fn(async () => {
       throw new Error('permission denied')
     })
-    const stop = watch([expanded, roots], () => openExpandedFolders(roots.value, expanded, load), { deep: true })
+    const stop = watch([expanded, roots], () => openExpandedFolders(() => roots.value, expanded, load), { deep: true })
 
     expanded.value = ['org']
     await vi.waitFor(() => expect(expanded.value).toEqual([]))

@@ -26,7 +26,7 @@ export interface FolderFailure {
 }
 
 export async function openExpandedFolders<T extends FolderNode>(
-  roots: T[] | undefined,
+  currentRoots: () => T[] | undefined,
   expanded: Ref<string[]>,
   load: (node: T) => Promise<T[]>
 ): Promise<FolderFailure[]> {
@@ -36,7 +36,7 @@ export async function openExpandedFolders<T extends FolderNode>(
     if (!expanded.value.includes(key)) {
       continue
     }
-    const node = findFolderNode(roots, key)
+    const node = findFolderNode(currentRoots(), key)
     if (!node?.folder || node.loaded) {
       continue
     }
@@ -44,6 +44,9 @@ export async function openExpandedFolders<T extends FolderNode>(
     try {
       node.children = await load(node)
     } catch (error) {
+      if (findFolderNode(currentRoots(), key) !== node) {
+        continue
+      }
       expanded.value = expanded.value.filter(k => k !== key && !k.startsWith(`${key}/`))
       node.loaded = false
       failures.push({ key, error })
