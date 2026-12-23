@@ -78,12 +78,9 @@ watch(selected, (path) => {
 }, { immediate: true })
 
 watch([expanded, roots], async () => {
-  const opened = await openExpandedFolders(roots.value ?? undefined, expanded.value, load)
-  for (const f of opened.failures) {
-    toast.add({ title: 'Could not open folder', description: relicErrorMessage(f.error, f.path), color: 'error' })
-  }
-  if (opened.failures.length > 0) {
-    expanded.value = opened.expanded
+  const failures = await openExpandedFolders(roots.value ?? undefined, expanded, node => load(node.path))
+  for (const f of failures) {
+    toast.add({ title: 'Could not open folder', description: relicErrorMessage(f.error, f.key), color: 'error' })
   }
 }, { deep: true, immediate: true })
 

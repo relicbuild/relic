@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { api, unique, upload } from './helpers'
+import { api, toast, unique, upload } from './helpers'
 
 test('browse walks every repository as a tree, with a chevron on each folder', async ({ page, request }) => {
   const local = unique('ui-browse')
@@ -37,6 +37,34 @@ test('browse walks every repository as a tree, with a chevron on each folder', a
   await expect(page.getByRole('treeitem', { name: 'Loading…' })).toHaveCount(0)
 
   await api(request, 'RepositoryService/DeleteRepository', { name: virtual })
+  await api(request, 'RepositoryService/DeleteRepository', { name: local })
+})
+
+test('a folder that does not load closes, and opens on the next click', async ({ page, request }) => {
+  const local = unique('ui-browse-failure')
+  await api(request, 'RepositoryService/CreateRepository', { repository: { name: local, class: 'REPOSITORY_CLASS_LOCAL', format: 'FORMAT_GENERIC' } })
+  await upload(request, local, 'app/hello.txt', 'hello')
+
+  await page.goto('/browse')
+  await page.getByPlaceholder('Filter repositories').fill(local)
+  const repo = page.getByRole('treeitem', { name: new RegExp(`^${local}`) })
+
+  const listChildren = '**/relic.v1.ArtifactService/ListChildren*'
+  let requests = 0
+  await page.route(listChildren, (route) => {
+    requests++
+    return route.fulfill({ status: 503, contentType: 'application/json', body: '{"code":"unavailable","message":"storage is down"}' })
+  })
+  await repo.click()
+  await toast(page, 'Could not open folder')
+  await expect(repo).toHaveAttribute('aria-expanded', 'false')
+  await page.waitForTimeout(1000)
+  expect(requests).toBe(1)
+
+  await page.unroute(listChildren)
+  await repo.click()
+  await expect(page.getByRole('treeitem', { name: 'app', exact: true })).toBeVisible()
+
   await api(request, 'RepositoryService/DeleteRepository', { name: local })
 })
 

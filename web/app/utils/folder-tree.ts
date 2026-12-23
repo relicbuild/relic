@@ -1,52 +1,54 @@
+import type { Ref } from 'vue'
+
 export interface FolderNode {
   path: string
+  key?: string
   folder: boolean
   loaded?: boolean
   children?: FolderNode[]
 }
 
-export function findFolderNode<T extends FolderNode>(nodes: T[] | undefined, path: string): T | undefined {
+export function findFolderNode<T extends FolderNode>(nodes: T[] | undefined, key: string): T | undefined {
   for (const n of nodes ?? []) {
-    if (n.path === path) {
+    const nodeKey = n.key ?? n.path
+    if (nodeKey === key) {
       return n
     }
-    if (path.startsWith(`${n.path}/`)) {
-      return findFolderNode(n.children as T[] | undefined, path)
+    if (key.startsWith(`${nodeKey}/`)) {
+      return findFolderNode(n.children as T[] | undefined, key)
     }
   }
 }
 
 export interface FolderFailure {
-  path: string
+  key: string
   error: unknown
 }
 
 export async function openExpandedFolders<T extends FolderNode>(
   roots: T[] | undefined,
-  expanded: string[],
-  load: (path: string) => Promise<T[]>
-): Promise<{ expanded: string[], failures: FolderFailure[] }> {
+  expanded: Ref<string[]>,
+  load: (node: T) => Promise<T[]>
+): Promise<FolderFailure[]> {
   const failures: FolderFailure[] = []
 
-  for (const path of expanded) {
-    if (failures.some(f => path.startsWith(`${f.path}/`))) {
+  for (const key of expanded.value) {
+    if (!expanded.value.includes(key)) {
       continue
     }
-    const node = findFolderNode(roots, path)
+    const node = findFolderNode(roots, key)
     if (!node?.folder || node.loaded) {
       continue
     }
     node.loaded = true
     try {
-      node.children = await load(node.path)
+      node.children = await load(node)
     } catch (error) {
+      expanded.value = expanded.value.filter(k => k !== key && !k.startsWith(`${key}/`))
       node.loaded = false
-      failures.push({ path, error })
+      failures.push({ key, error })
     }
   }
 
-  return {
-    expanded: expanded.filter(p => !failures.some(f => p === f.path || p.startsWith(`${f.path}/`))),
-    failures
-  }
+  return failures
 }

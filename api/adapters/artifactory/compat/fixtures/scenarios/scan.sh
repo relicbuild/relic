@@ -4,7 +4,7 @@
 source "$(dirname "$0")/lib.sh"
 
 step "jf scan finds jackson-databind 2.9.8's advisories"
-curl -sfLO https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.9.8/jackson-databind-2.9.8.jar
+curl -fsSLO --retry 5 --retry-all-errors https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.9.8/jackson-databind-2.9.8.jar
 jf scan jackson-databind-2.9.8.jar --format json >scan.json
 jq -e '[.. | objects | select(has("components")) | .components | keys[]] | index("gav://com.fasterxml.jackson.core:jackson-databind:2.9.8") != null' scan.json >/dev/null
 test -x "${JFROG_CLI_HOME_DIR:-$HOME/.jfrog}/dependencies/xray-indexer/3.131.18/indexer-app"

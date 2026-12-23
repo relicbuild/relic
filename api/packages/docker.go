@@ -884,7 +884,7 @@ func (h *Handler) dockerSearch(w http.ResponseWriter, r *http.Request) {
 
 	results := []result{}
 
-	start := min((page-1)*perPage, len(names))
+	start := min(min(page-1, len(names))*perPage, len(names))
 	for _, name := range names[start:min(start+perPage, len(names))] {
 		results = append(results, result{
 			Name: name,

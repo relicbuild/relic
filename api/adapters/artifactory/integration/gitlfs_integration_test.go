@@ -106,6 +106,10 @@ func TestGitLFSRepository(t *testing.T) {
 		t.Fatalf("upload = %d %s", status, body)
 	}
 
+	if status, body := transfer("GET", href, ""); status != 403 {
+		t.Errorf("download with an upload link = %d %s, want 403", status, body)
+	}
+
 	if status, answer := batch(endpoint, "upload", call{}); status != 200 || len(answer.Objects[0].Actions) != 0 {
 		t.Errorf("upload batch of a stored object = %d %+v, want no actions", status, answer)
 	}
@@ -129,6 +133,10 @@ func TestGitLFSRepository(t *testing.T) {
 		if status, body := transfer("GET", answer.Objects[0].Actions["download"].Href, ""); status != 200 ||
 			body != content {
 			t.Errorf("%s download = %d %q", ep, status, body)
+		}
+
+		if status, body := transfer("PUT", answer.Objects[0].Actions["download"].Href, content); status != 403 {
+			t.Errorf("%s upload with a download link = %d %s, want 403", ep, status, body)
 		}
 	}
 
