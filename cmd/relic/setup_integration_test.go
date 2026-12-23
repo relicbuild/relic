@@ -360,6 +360,21 @@ spec: {class: local, format: npm}
 		t.Fatal(err)
 	}
 
+	working, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	relative, err := filepath.Rel(working, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := relic(t, config, "", "package", "setup", "npm", "npm-local", "--home", relative); err != nil ||
+		!strings.Contains(out, "# "+filepath.Join(home, ".npmrc")) {
+		t.Errorf("setup with a relative home = %q %v, want it to name the file's absolute path", out, err)
+	}
+
 	written := authToken(string(npmrc))
 	if written == strings.TrimSpace(readToken(t, config)) {
 		t.Fatal("relic package setup gave npm the context's own token")
