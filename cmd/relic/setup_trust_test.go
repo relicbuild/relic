@@ -1,10 +1,14 @@
 package main
 
 import (
+	"cmp"
+	"encoding/pem"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -99,9 +103,10 @@ func TestNodeClientsKeepWhatTheyTrust(t *testing.T) {
 func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 	const (
 		servers  = "HOME/.config/relic/certificate-authorities.crt"
-		copied   = "HOME/.config/relic/node-certificates.crt"
+		copied   = "HOME/.config/relic/node-certificates/COPY"
 		header   = "# relic package setup copied HOME/company.crt and the authorities of Relic servers into this file.\n"
 		exported = "\nexport NODE_EXTRA_CA_CERTS='"
+		added    = copyAuthorities + "\n"
 	)
 
 	client := setupClients["npm"]
@@ -111,6 +116,7 @@ func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 		value   string
 		files   map[string]string
 		link    string
+		source  string
 		want    string
 		copy    string
 		noCopy  bool
@@ -128,7 +134,7 @@ func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 				"HOME/company.crt": companyAuthority,
 			},
 			want: exported + copied + "'",
-			copy: header + companyAuthority + relicAuthority,
+			copy: header + companyAuthority + added + relicAuthority,
 		},
 		{
 			name:  "a file that has the authority",
@@ -147,66 +153,68 @@ func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 				"HOME/.config/relic/tls/ca.crt": companyAuthority,
 			},
 			want: exported + copied + "'",
-			copy: strings.Replace(header, "company.crt", ".config/relic/tls/ca.crt", 1) + companyAuthority + relicAuthority,
+			copy: strings.Replace(header, "company.crt", ".config/relic/tls/ca.crt", 1) +
+				companyAuthority + added + relicAuthority,
+			source: "HOME/.config/relic/tls/ca.crt",
 		},
 		{
 			name:  "the copy, after the user stopped trusting a server",
-			value: "HOME/.config/relic//node-certificates.crt",
+			value: "HOME/.config/relic//node-certificates/COPY",
 			files: map[string]string{
-				"HOME/company.crt":                         companyAuthority,
-				"HOME/.config/relic/node-certificates.crt": header + companyAuthority + otherAuthority + relicAuthority,
+				"HOME/company.crt":                          companyAuthority,
+				"HOME/.config/relic/node-certificates/COPY": header + companyAuthority + added + otherAuthority + relicAuthority,
 			},
 			want:    "names relic's copy of HOME/company.crt, with the authorities of the Relic servers set up.",
-			copy:    header + companyAuthority + relicAuthority,
+			copy:    header + companyAuthority + added + relicAuthority,
 			missing: "export ",
 		},
 		{
 			name:  "the copy, with Windows line ends",
-			value: "HOME/.config/relic/node-certificates.crt",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
 				"HOME/company.crt": companyAuthority,
-				"HOME/.config/relic/node-certificates.crt": strings.Replace(header, "\n", "\r\n", 1) +
+				"HOME/.config/relic/node-certificates/COPY": strings.Replace(header, "\n", "\r\n", 1) +
 					companyAuthority,
 			},
 			want: "names relic's copy of HOME/company.crt",
-			copy: header + companyAuthority + relicAuthority,
+			copy: header + companyAuthority + added + relicAuthority,
 		},
 		{
 			name:  "the copy of a file that has the authority",
-			value: "HOME/.config/relic/node-certificates.crt",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
-				"HOME/company.crt":                         companyAuthority + relicAuthority,
-				"HOME/.config/relic/node-certificates.crt": header + companyAuthority,
+				"HOME/company.crt":                          companyAuthority + relicAuthority,
+				"HOME/.config/relic/node-certificates/COPY": header + companyAuthority,
 			},
 			want: "names relic's copy of HOME/company.crt",
-			copy: header + companyAuthority + relicAuthority,
+			copy: header + companyAuthority + relicAuthority + added,
 		},
 		{
-			name:  "the copy of a file that is gone",
-			value: "HOME/.config/relic/node-certificates.crt",
+			name:  "the copy of a file that is gone, after the user stopped trusting a server",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
-				"HOME/.config/relic/node-certificates.crt": header + companyAuthority + relicAuthority,
+				"HOME/.config/relic/node-certificates/COPY": header + companyAuthority + added + otherAuthority + relicAuthority,
 			},
-			want:   "which is a copy of HOME/company.crt, which holds no certificates relic can copy. Set the variable to your own file again",
-			noCopy: true,
+			want: "names relic's copy of HOME/company.crt, which is missing or holds no certificates",
+			copy: header + companyAuthority + added + relicAuthority,
 		},
 		{
 			name:  "a copy that names itself",
-			value: "HOME/.config/relic/node-certificates.crt",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
-				"HOME/.config/relic/node-certificates.crt": strings.Replace(header, "company.crt",
-					".config/relic/node-certificates.crt", 1) + otherAuthority,
+				"HOME/.config/relic/node-certificates/COPY": strings.Replace(header, "company.crt",
+					".config/relic/node-certificates/COPY", 1) + otherAuthority,
 			},
-			want:   "node-certificates.crt, which is missing or is not a copy relic made.",
+			want:   "COPY, which is missing or is not a copy relic made.",
 			noCopy: true,
 		},
 		{
 			name:  "a file without the copy's first line",
-			value: "HOME/.config/relic/node-certificates.crt",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
-				"HOME/.config/relic/node-certificates.crt": companyAuthority,
+				"HOME/.config/relic/node-certificates/COPY": companyAuthority,
 			},
-			want:   "node-certificates.crt, which is missing or is not a copy relic made.",
+			want:   "COPY, which is missing or is not a copy relic made.",
 			noCopy: true,
 		},
 		{
@@ -228,35 +236,35 @@ func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 		},
 		{
 			name:  "a copy whose first line lacks its end",
-			value: "HOME/.config/relic/node-certificates.crt",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
-				"HOME/company.crt":                         companyAuthority,
-				"HOME/.config/relic/node-certificates.crt": copyHeader + "HOME/company.crt\n" + companyAuthority,
+				"HOME/company.crt":                          companyAuthority,
+				"HOME/.config/relic/node-certificates/COPY": copyHeader + "HOME/company.crt\n" + companyAuthority,
 			},
-			want:   "node-certificates.crt, which is missing or is not a copy relic made. Set",
+			want:   "COPY, which is missing or is not a copy relic made. Set",
 			noCopy: true,
 		},
 		{
 			name:  "a copy whose first line lacks its start",
-			value: "HOME/.config/relic/node-certificates.crt",
+			value: "HOME/.config/relic/node-certificates/COPY",
 			files: map[string]string{
-				"HOME/company.crt":                         companyAuthority,
-				"HOME/.config/relic/node-certificates.crt": "HOME/company.crt" + copyFooter + companyAuthority,
+				"HOME/company.crt":                          companyAuthority,
+				"HOME/.config/relic/node-certificates/COPY": "HOME/company.crt" + copyFooter + companyAuthority,
 			},
-			want:   "node-certificates.crt, which is missing or is not a copy relic made. Set",
+			want:   "COPY, which is missing or is not a copy relic made. Set",
 			noCopy: true,
 		},
 		{
 			name:    "a copy that is gone, spelt another way",
-			value:   "HOME/.config/relic//node-certificates.crt",
-			want:    "node-certificates.crt, which is missing or is not a copy relic made. Set",
+			value:   "HOME/.config/relic//node-certificates/COPY",
+			want:    "COPY, which is missing or is not a copy relic made. Set",
 			noCopy:  true,
 			missing: "copy of",
 		},
 		{
 			name:    "a copy that is gone",
-			value:   "HOME/.config/relic/node-certificates.crt",
-			want:    "node-certificates.crt, which is missing or is not a copy relic made. Set",
+			value:   "HOME/.config/relic/node-certificates/COPY",
+			want:    "COPY, which is missing or is not a copy relic made. Set",
 			noCopy:  true,
 			missing: "copy of",
 		},
@@ -283,7 +291,17 @@ func TestNodeTrustKeepsTheVariableTheUserSet(t *testing.T) {
 			t.Setenv("HOME", home)
 			t.Setenv("USERPROFILE", home)
 
+			source := filepath.Join(
+				home,
+				filepath.FromSlash(strings.TrimPrefix(cmp.Or(tt.source, "HOME/company.crt"), "HOME/")),
+			)
+			copyName := filepath.Base(newNodeCopy(setupEnv{
+				home: home,
+			}, source).file)
+
 			inHome := func(text string) string {
+				text = strings.ReplaceAll(text, "COPY", copyName)
+
 				return filepath.FromSlash(strings.ReplaceAll(text, "HOME", filepath.ToSlash(home)))
 			}
 
@@ -361,13 +379,186 @@ func TestNodeCertificatesNamesTheFileWherever(t *testing.T) {
 		}[name]
 	}
 
-	if source, _ := nodeCertificates(
-		withAuthority(e, setupClients["npm"]),
-	); source != filepath.Join(
-		home,
-		"company.crt",
-	) {
-		t.Errorf("source = %q, want the absolute path, which a copy reread elsewhere finds", source)
+	c, _ := variableCopy(withAuthority(e, setupClients["npm"]))
+	if c.source != filepath.Join(home, "company.crt") {
+		t.Errorf("source = %q, want the absolute path, which a copy reread elsewhere finds", c.source)
+	}
+}
+
+func TestSetupUpdatesEveryCopy(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name      string
+		authority string
+		trusted   string
+	}{
+		{
+			name:      "for a server with a private authority",
+			authority: relicAuthority,
+			trusted:   relicAuthority,
+		},
+		{
+			name: "for a server without one",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			client := setupClients["npm"]
+			e := privateServer(t, "relic.example.com")
+			e.certificateAuthority = tt.authority
+			e = withAuthority(e, client)
+
+			first := newNodeCopy(e, filepath.Join(e.home, "first.crt"))
+			gone := newNodeCopy(e, filepath.Join(e.home, "gone.crt"))
+			first.certificates, gone.certificates = publicAuthority, publicAuthority
+
+			writeTestFile(t, first.source, companyAuthority, 0o600)
+
+			writeTestFile(t, serversFile(e), otherAuthority, 0o600)
+
+			for _, c := range []nodeCopy{
+				first,
+				gone,
+			} {
+				writeTestFile(t, c.file, c.content(otherAuthority), 0o600)
+			}
+
+			cmd, _ := setupTestCommand(t)
+			if err := writeSetup(cmd, e, client, false); err != nil {
+				t.Fatal(err)
+			}
+
+			first.certificates = companyAuthority
+
+			for file, want := range map[string]string{
+				serversFile(e): tt.trusted,
+				first.file:     first.content(tt.trusted),
+				gone.file:      gone.content(tt.trusted),
+			} {
+				if got := fileContent(file); got != want {
+					t.Errorf("%s = %q, want it without the server no longer trusted, %q", file, got, want)
+				}
+			}
+
+			if tt.authority != "" {
+				return
+			}
+
+			if steps := nodeTrustSteps(e); len(steps) != 0 {
+				t.Errorf("steps = %v, want none when nothing changed", steps)
+			}
+		})
+	}
+}
+
+func TestSetupsWithDifferentFilesKeepTheirOwnCopy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	client := setupClients["npm"]
+	want := map[string]string{
+		filepath.Join(home, "first.crt"):  companyAuthority,
+		filepath.Join(home, "second.crt"): publicAuthority,
+	}
+
+	e := privateServer(t, "relic.example.com")
+	e.home = home
+	e = withAuthority(e, client)
+
+	for source, certificates := range want {
+		writeTestFile(t, source, certificates, 0o600)
+
+		e.getenv = func(string) string {
+			return source
+		}
+
+		cmd, _ := setupTestCommand(t)
+		if err := writeSetup(cmd, e, client, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	copies := nodeCopies(e)
+	if len(copies) != len(want) {
+		t.Fatalf("copies = %v, want one for each file", copies)
+	}
+
+	for _, c := range copies {
+		if got := mergedCertificates(fileContent(c.file)); got != want[c.source]+relicAuthority {
+			t.Errorf("copy of %s = %q, want its certificates and the server's", c.source, got)
+		}
+	}
+}
+
+func TestConcurrentSetupsKeepEveryAuthority(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("setup locks on Unix only")
+	}
+
+	client := setupClients["npm"]
+	home := t.TempDir()
+
+	var setups sync.WaitGroup
+
+	const servers = 12
+	for i := range servers {
+		e := privateServer(t, fmt.Sprintf("relic%d.example.com", i))
+		e.home = home
+		e.certificateAuthority = string(pem.EncodeToMemory(&pem.Block{
+			Type:  "CERTIFICATE",
+			Bytes: []byte(e.host),
+		}))
+		e = withAuthority(e, client)
+		cmd, _ := setupTestCommand(t)
+
+		setups.Go(func() {
+			if err := writeSetup(cmd, e, client, false); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+
+	setups.Wait()
+
+	authorities := fileContent(serversFile(setupEnv{
+		home: home,
+	}))
+	if got := strings.Count(authorities, "BEGIN CERTIFICATE"); got != servers {
+		t.Errorf("%d authorities, want those of all %d servers", got, servers)
+	}
+}
+
+func TestNodeTrustOnWindowsSetsTheVariableWithSetx(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	client := setupClients["npm"]
+	e := privateServer(t, "relic.example.com")
+	e.home, e.goos = home, "windows"
+	e = withAuthority(e, client)
+
+	company := filepath.Join(home, "company.crt")
+	writeTestFile(t, company, companyAuthority, 0o600)
+
+	for value, file := range map[string]string{
+		"":      serversFile(e),
+		company: newNodeCopy(e, company).file,
+	} {
+		e.getenv = func(string) string {
+			return value
+		}
+
+		note := trustNote(e, client)
+		if want := "\nsetx NODE_EXTRA_CA_CERTS \"" + file + "\"\n"; !strings.Contains(note, want) ||
+			strings.Contains(note, "export ") || strings.Contains(note, "profile") {
+			t.Errorf("trust note = %q, want %q and nothing for a POSIX shell", note, want)
+		}
 	}
 }
 
@@ -436,6 +627,13 @@ func TestSetupRemovesTheCertificateSettingsOfEarlierReleases(t *testing.T) {
 			file: ".yarnrc.yml",
 			old:  mapping + obsolete + "    # set up by relic\n" + company,
 			want: mapping + "    # set up by relic\n" + company,
+		},
+		{
+			name: "a comment between the host and the setting",
+			file: ".yarnrc.yml",
+			old: mapping + "  \"relic.example.com\":\n    # its certificate\n" +
+				"    httpsCaFilePath: \"FOLDER/relic.example.com.crt\"\nnodeLinker: pnp\n",
+			want: "    # its certificate\nnodeLinker: pnp\n",
 		},
 		{
 			name: "Windows line ends",
@@ -534,13 +732,8 @@ func TestWrittenSetupReplacesAnEarlierReleases(t *testing.T) {
 			writeTestFile(t, filepath.Join(e.home, ".yarnrc.yml"), tt.yarnrc, 0o600)
 
 			for range 2 {
-				steps, err := clientSteps(e, client)
-				if err != nil {
-					t.Fatal(err)
-				}
-
 				cmd, _ := setupTestCommand(t)
-				if err := writeSetup(cmd, e, client, steps, false); (err != nil) != tt.refused {
+				if err := writeSetup(cmd, e, client, false); (err != nil) != tt.refused {
 					t.Fatalf("writeSetup = %v, want an error: %t", err, tt.refused)
 				}
 

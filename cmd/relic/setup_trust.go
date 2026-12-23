@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/pem"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+
+	"relic/internal/platform/localdisk"
 )
 
 const (
@@ -79,6 +83,16 @@ func serverAuthorities(e setupEnv) string {
 	return mergedCertificates(authorities...)
 }
 
+// lockSetup keeps another setup of the same home from preparing the files
+// they share before this one has written them.
+func lockSetup(e setupEnv) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(authorityFolder(e)), 0o700); err != nil {
+		return nil, err
+	}
+
+	return localdisk.Lock(authorityFolder(e) + ".lock")
+}
+
 // withoutSetting removes the lines that set key to a file in folder, and the
 // YAML mappings that leaves empty.
 func withoutSetting(content, key, folder, suffix string) string {
@@ -103,10 +117,11 @@ func withoutSetting(content, key, folder, suffix string) string {
 		lines = slices.Delete(lines, i, i+1)
 		i--
 
-		for i >= 0 && strings.HasSuffix(strings.TrimSpace(lines[i]), ":") && indentation(lines[i]) < child &&
-			nextIndentation(lines[i+1:]) <= indentation(lines[i]) {
-			child = indentation(lines[i])
-			lines = slices.Delete(lines, i, i+1)
+		for parent := lastSetting(lines[:i+1]); parent >= 0 &&
+			strings.HasSuffix(strings.TrimSpace(lines[parent]), ":") && indentation(lines[parent]) < child &&
+			nextIndentation(lines[parent+1:]) <= indentation(lines[parent]); parent = lastSetting(lines[:i+1]) {
+			child = indentation(lines[parent])
+			lines = slices.Delete(lines, parent, parent+1)
 			i--
 		}
 	}
@@ -118,10 +133,25 @@ func indentation(line string) int {
 	return len(line) - len(strings.TrimLeft(line, " "))
 }
 
-// nextIndentation is that of the first line that is neither empty nor a comment.
+func isSetting(line string) bool {
+	text := strings.TrimSpace(line)
+
+	return text != "" && !strings.HasPrefix(text, "#")
+}
+
+func lastSetting(lines []string) int {
+	for i, line := range slices.Backward(lines) {
+		if isSetting(line) {
+			return i
+		}
+	}
+
+	return -1
+}
+
 func nextIndentation(lines []string) int {
 	for _, line := range lines {
-		if text := strings.TrimSpace(line); text != "" && !strings.HasPrefix(text, "#") {
+		if isSetting(line) {
 			return indentation(line)
 		}
 	}
@@ -177,91 +207,194 @@ func nodeTrust(replacing string) func(setupEnv) string {
 func nodeTrustCommand(e setupEnv) string {
 	const required = "npm, pnpm and Yarn trust it only with " + nodeExtraCertificates + ". "
 
-	servers, copyFile := serversFile(e), nodeCertificatesCopy(e)
-	export := "export " + nodeExtraCertificates + "="
+	servers := serversFile(e)
 	current := homeEnvironment(e)(nodeExtraCertificates)
-	source, certificates := nodeCertificates(e)
+	certificates, found := variableCopy(e)
+	withoutOwnFile := "or, without a file of your own:\n" + nodeExtraCertificatesCommand(e, servers)
+
+	profile := "Run this line, and add it to your shell's profile:\n"
+	replacing := "Set the variable to the copy in your shell's profile, in place of the line that sets it now, "
+
+	if e.goos == "windows" {
+		profile = "Run this command, then open a new terminal:\n"
+		replacing = "Set the variable to the copy, open a new terminal, "
+	}
 
 	switch {
 	case strings.ContainsAny(current, "\r\n"):
 		return nodeExtraCertificates + " names a file whose path has a line break, which relic cannot copy. " +
-			"Move it and run setup again, or, without a file of your own:\n" + export + shellWord(servers)
-	case sameFile(current, copyFile) && certificates != "":
-		return nodeExtraCertificates + " names relic's copy of " + source + ", with the authorities of the Relic " +
-			"servers set up. Run setup again when " + source + " changes."
-	case sameFile(current, copyFile):
-		problem := "is missing or is not a copy relic made"
-		if copied := copiedFile(e); copied != "" && !sameFile(copied, copyFile) {
-			problem = "is a copy of " + copied + ", which holds no certificates relic can copy"
-		}
-
-		return nodeExtraCertificates + " names " + copyFile + ", which " + problem + ". Set the variable to " +
-			"your own file again and run setup again, or, without a file of your own:\n" + export + shellWord(servers)
-	case certificates != "":
-		return required + "It names " + source + " now: relic keeps a copy of it with the authorities. " +
-			"Set the variable to the copy in your shell's profile, in place of the line that sets it now, " +
-			"and run setup again when " + source + " changes:\n" + export + shellWord(copyFile)
-	case source != "":
-		return nodeExtraCertificates + " names " + source + ", which has it."
+			"Move it and run setup again, " + withoutOwnFile
+	case found && sameFile(current, certificates.file) && certificates.sourceMissing:
+		return nodeExtraCertificates + " names relic's copy of " + certificates.source + ", which is missing or holds no " +
+			"certificates: the copy keeps those it had, with the authorities of the Relic servers set up. To use another " +
+			"file, set the variable to it and run setup again, " + withoutOwnFile
+	case found && sameFile(current, certificates.file):
+		return nodeExtraCertificates + " names relic's copy of " + certificates.source + ", with the authorities of the " +
+			"Relic servers set up. Run setup again when " + certificates.source + " changes."
+	case current != "" && inNodeCopiesFolder(e, current):
+		return nodeExtraCertificates + " names " + current + ", which is missing or is not a copy relic made. " +
+			"Set the variable to your own file again and run setup again, " + withoutOwnFile
+	case found && certificates.holds(serverAuthorities(e)):
+		return nodeExtraCertificates + " names " + certificates.source + ", which has it."
+	case found:
+		return required + "It names " + certificates.source + " now: relic keeps a copy of it with the authorities. " +
+			replacing + "and run setup again when " + certificates.source + " changes:\n" +
+			nodeExtraCertificatesCommand(e, certificates.file)
 	case sameFile(current, servers):
 		return nodeExtraCertificates + " names " + servers + ", with the authorities of the Relic servers set up."
 	default:
-		return required + "Run this line, and add it to your shell's profile:\n" + export + shellWord(servers)
+		return required + profile + nodeExtraCertificatesCommand(e, servers)
 	}
 }
 
-const copyHeader, copyFooter = "# relic package setup copied ", " and the authorities of Relic servers into this file.\n"
-
-func nodeCertificatesCopy(e setupEnv) string {
-	return filepath.Join(filepath.Dir(authorityFolder(e)), "node-certificates.crt")
-}
-
-// copiedFile is the file the first line of relic's copy names, or empty.
-func copiedFile(e setupEnv) string {
-	first, _, _ := strings.Cut(fileContent(nodeCertificatesCopy(e)), "\n")
-
-	file, header := strings.CutPrefix(strings.TrimSuffix(first, "\r")+"\n", copyHeader)
-	file, footer := strings.CutSuffix(file, copyFooter)
-
-	if !header || !footer {
-		return ""
+// nodeExtraCertificatesCommand sets the variable: setx works in cmd.exe and
+// PowerShell, for the terminals opened after it.
+func nodeExtraCertificatesCommand(e setupEnv, file string) string {
+	if e.goos == "windows" {
+		return "setx " + nodeExtraCertificates + " \"" + file + "\""
 	}
 
-	return file
+	return "export " + nodeExtraCertificates + "=" + shellWord(file)
 }
 
-// nodeCertificates is the file of the user's own NODE_EXTRA_CA_CERTS names,
-// directly or through relic's copy, and the certificates relic copies from it:
-// empty when it holds the authorities already, and both empty when there is
-// none or relic cannot read it.
-func nodeCertificates(e setupEnv) (source, certificates string) {
-	servers, copyFile := serversFile(e), nodeCertificatesCopy(e)
+const (
+	copyHeader      = "# relic package setup copied "
+	copyFooter      = " and the authorities of Relic servers into this file.\n"
+	copyAuthorities = "# The authorities of Relic servers:"
+)
+
+// nodeCopy is relic's copy of a file of the user's own NODE_EXTRA_CA_CERTS
+// names, with the authorities of the Relic servers set up.
+type nodeCopy struct {
+	file, source string
+	// certificates are the source's, or those the copy had when the source is missing.
+	certificates  string
+	sourceMissing bool
+}
+
+func nodeCopiesFolder(e setupEnv) string {
+	return filepath.Join(filepath.Dir(authorityFolder(e)), "node-certificates")
+}
+
+func inNodeCopiesFolder(e setupEnv, file string) bool {
+	return sameFile(filepath.Dir(file), nodeCopiesFolder(e))
+}
+
+// newNodeCopy names the copy after its source, so setups with different files
+// in the variable do not replace each other's.
+func newNodeCopy(e setupEnv, source string) nodeCopy {
+	digest := sha256.Sum256([]byte(source))
+
+	return nodeCopy{
+		file:         filepath.Join(nodeCopiesFolder(e), hex.EncodeToString(digest[:8])+".crt"),
+		source:       source,
+		certificates: mergedCertificates(fileContent(source)),
+	}
+}
+
+func (c nodeCopy) content(authorities string) string {
+	added := strings.TrimPrefix(mergedCertificates(c.certificates, authorities), c.certificates)
+
+	return copyHeader + c.source + copyFooter + c.certificates + copyAuthorities + "\n" + added
+}
+
+func (c nodeCopy) holds(authorities string) bool {
+	return mergedCertificates(c.certificates, authorities) == c.certificates
+}
+
+// nodeCopies are the copies relic made, each with its source's certificates now.
+func nodeCopies(e setupEnv) []nodeCopy {
+	var copies []nodeCopy
+
+	files, _ := os.ReadDir(nodeCopiesFolder(e))
+	for _, entry := range files {
+		file := filepath.Join(nodeCopiesFolder(e), entry.Name())
+		first, rest, _ := strings.Cut(fileContent(file), "\n")
+
+		source, header := strings.CutPrefix(strings.TrimSuffix(first, "\r")+"\n", copyHeader)
+		source, footer := strings.CutSuffix(source, copyFooter)
+
+		if !header || !footer || source == "" || inNodeCopiesFolder(e, source) {
+			continue
+		}
+
+		c := nodeCopy{
+			file:         file,
+			source:       source,
+			certificates: mergedCertificates(fileContent(source)),
+		}
+		if c.certificates == "" {
+			copied, _, _ := strings.Cut(rest, copyAuthorities)
+			c.certificates, c.sourceMissing = mergedCertificates(copied), true
+		}
+
+		copies = append(copies, c)
+	}
+
+	return copies
+}
+
+// variableCopy is relic's copy of the file NODE_EXTRA_CA_CERTS names, whether
+// the variable names that file or the copy. There is none when the file is
+// one relic writes or holds no certificates.
+func variableCopy(e setupEnv) (nodeCopy, bool) {
 	current := homeEnvironment(e)(nodeExtraCertificates)
-
-	source = current
-	if sameFile(current, copyFile) {
-		source = copiedFile(e)
+	if current == "" {
+		return nodeCopy{}, false
 	}
 
-	if source == "" {
-		return "", ""
+	for _, c := range nodeCopies(e) {
+		if sameFile(current, c.file) {
+			return c, true
+		}
 	}
 
-	if absolute, err := filepath.Abs(source); err == nil {
-		source = absolute
+	source, err := filepath.Abs(current)
+	if err != nil || strings.ContainsAny(source, "\r\n") || inNodeCopiesFolder(e, source) ||
+		filepath.Dir(source) == authorityFolder(e) || sameFile(source, serversFile(e)) {
+		return nodeCopy{}, false
 	}
 
-	certificates = mergedCertificates(fileContent(source))
-	if certificates == "" || strings.ContainsAny(source, "\r\n") || filepath.Dir(source) == authorityFolder(e) ||
-		sameFile(source, servers) || sameFile(source, copyFile) {
-		return "", ""
+	c := newNodeCopy(e, source)
+
+	return c, c.certificates != ""
+}
+
+// nodeTrustSteps write the file of all authorities and relic's copies. Setup
+// for a server without an authority only updates those there are, so that they
+// drop the authorities of servers no longer trusted.
+func nodeTrustSteps(e setupEnv) []setupStep {
+	var steps []setupStep
+
+	write := func(file, content string) {
+		if e.authorityFile != "" || fileContent(file) != content {
+			steps = append(steps, setupStep{
+				file:    file,
+				mode:    0o644,
+				content: content,
+				owned:   true,
+			})
+		}
 	}
 
-	if !sameFile(current, copyFile) && mergedCertificates(certificates, serverAuthorities(e)) == certificates {
-		return source, ""
+	authorities, copies := serverAuthorities(e), nodeCopies(e)
+
+	if e.authorityFile != "" || fileContent(serversFile(e)) != "" {
+		write(serversFile(e), authorities)
 	}
 
-	return source, certificates
+	if c, found := variableCopy(e); found && e.authorityFile != "" && !c.holds(authorities) &&
+		!slices.ContainsFunc(copies, func(existing nodeCopy) bool {
+			return existing.file == c.file
+		}) {
+		copies = append(copies, c)
+	}
+
+	for _, c := range copies {
+		write(c.file, c.content(authorities))
+	}
+
+	return steps
 }
 
 func sameFile(a, b string) bool {

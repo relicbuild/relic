@@ -921,30 +921,17 @@ func withAuthority(e setupEnv, client setupClient) setupEnv {
 
 func clientSteps(e setupEnv, client setupClient) ([]setupStep, error) {
 	steps, err := client.steps(e)
-	if err != nil || e.authorityFile == "" {
-		return steps, err
+	if err != nil {
+		return nil, err
 	}
 
-	authority := []setupStep{
-		authorityStep(e, client),
+	var authority []setupStep
+	if e.authorityFile != "" {
+		authority = append(authority, authorityStep(e, client))
 	}
 
 	if client.readsNpmrc {
-		authority = append(authority, setupStep{
-			file:    serversFile(e),
-			mode:    0o644,
-			content: serverAuthorities(e),
-			owned:   true,
-		})
-
-		if source, certificates := nodeCertificates(e); certificates != "" {
-			authority = append(authority, setupStep{
-				file:    nodeCertificatesCopy(e),
-				mode:    0o644,
-				content: copyHeader + source + copyFooter + mergedCertificates(certificates, serverAuthorities(e)),
-				owned:   true,
-			})
-		}
+		authority = append(authority, nodeTrustSteps(e)...)
 	}
 
 	return append(authority, steps...), nil
@@ -1211,6 +1198,12 @@ func packageSetupCmd(g *globals) *cobra.Command {
 				return err
 			}
 
+			if home != "" && !filepath.IsAbs(home) {
+				if home, err = filepath.Abs(home); err != nil {
+					return err
+				}
+			}
+
 			e.home, e.root, e.goos, e.getenv = home, root, runtime.GOOS, g.getenv
 			e.flags = map[string]string{}
 
@@ -1232,18 +1225,18 @@ func packageSetupCmd(g *globals) *cobra.Command {
 
 			e = withAuthority(e, client)
 
-			steps, err := clientSteps(e, client)
-			if err != nil {
-				return err
-			}
-
 			out := cmd.OutOrStdout()
 
 			if write {
-				if err := writeSetup(cmd, e, client, steps, force); err != nil {
+				if err := writeSetup(cmd, e, client, force); err != nil {
 					return err
 				}
 			} else {
+				steps, err := clientSteps(e, client)
+				if err != nil {
+					return err
+				}
+
 				for _, s := range steps {
 					printSetupStep(out, e, client, s)
 				}
@@ -1677,7 +1670,20 @@ func setupCommandEnvironment(home string) []string {
 
 // writeSetup removes the settings of earlier releases last, as they keep the
 // client working until the new files are in place.
-func writeSetup(cmd *cobra.Command, e setupEnv, client setupClient, steps []setupStep, force bool) error {
+func writeSetup(cmd *cobra.Command, e setupEnv, client setupClient, force bool) error {
+	if client.readsNpmrc {
+		unlock, err := lockSetup(e)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+
+	steps, err := clientSteps(e, client)
+	if err != nil {
+		return err
+	}
+
 	for _, s := range steps {
 		if err := applySetupStep(cmd, e, client, s, force); err != nil {
 			return err
