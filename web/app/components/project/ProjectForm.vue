@@ -11,6 +11,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: [saved: boolean] }>()
 const { projects } = useRelic()
+const { me } = useSession()
 const toast = useToast()
 
 const roles = [
@@ -35,6 +36,7 @@ const schema = z.object({
   members: z.array(memberSchema)
 })
 type Schema = z.output<typeof schema>
+type Member = z.output<typeof memberSchema>
 
 const p = props.project
 const state = reactive<Schema>({
@@ -50,20 +52,40 @@ function addMember() {
   state.members.push({ name: '', group: false, role: ProjectRole.DEVELOPER })
 }
 
-const memberKey = (m: { name: string, group: boolean }) => `${m.group ? 'group' : 'user'}:${m.name}`
+const memberKey = (m: Pick<Member, 'name' | 'group'>) => `${m.group ? 'group' : 'user'}:${m.name}`
+const savedMembers = new Map<string, Member>(p?.members.map(m => [memberKey(m), { name: m.name, group: m.group, role: m.role }]))
 
-async function saveMemberChanges(key: string, members: Schema['members']) {
-  const before = new Map((props.project?.members ?? []).map(m => [memberKey(m), m.role]))
-  const after = new Set(members.map(memberKey))
-  for (const m of props.project?.members ?? []) {
-    if (!after.has(memberKey(m))) {
-      await projects.removeProjectMember({ key, name: m.name, group: m.group })
+function isOwnAdminRole(m?: Member): boolean {
+  const user = me.value
+  return !!user && m?.role === ProjectRole.ADMIN && (m.group ? user.groups.includes(m.name) : m.name === user.username)
+}
+
+async function putMember(key: string, member: Member) {
+  await projects.addProjectMember({ key, member })
+  savedMembers.set(memberKey(member), member)
+}
+
+async function removeMember(key: string, member: Member) {
+  try {
+    await projects.removeProjectMember({ key, name: member.name, group: member.group })
+  } catch (err) {
+    if (!isNotFound(err)) {
+      throw err
     }
   }
-  for (const m of members) {
-    if (before.get(memberKey(m)) !== m.role) {
-      await projects.addProjectMember({ key, member: m })
-    }
+  savedMembers.delete(memberKey(member))
+}
+
+async function saveMemberChanges(key: string, members: Member[]) {
+  const wanted = new Set(members.map(memberKey))
+  const changes = [
+    ...members.filter(m => savedMembers.get(memberKey(m))?.role !== m.role).map(member => ({ member, save: putMember })),
+    ...[...savedMembers.values()].filter(m => !wanted.has(memberKey(m))).map(member => ({ member, save: removeMember }))
+  ]
+  const endsOwnAdminRole = ({ member }: { member: Member }) => isOwnAdminRole(savedMembers.get(memberKey(member)))
+  const ordered = [...changes.filter(c => !endsOwnAdminRole(c)), ...changes.filter(endsOwnAdminRole)]
+  for (const { member, save } of ordered) {
+    await save(key, member)
   }
 }
 

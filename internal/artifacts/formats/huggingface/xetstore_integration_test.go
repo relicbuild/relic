@@ -4,6 +4,7 @@ package huggingface
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"math/rand/v2"
@@ -125,12 +126,33 @@ func TestStoreXorbRejectsAXorbNotMatchingItsHash(t *testing.T) {
 		t.Fatalf("StoreXorb error = %v, want ErrInvalid", err)
 	}
 
-	if service.XorbStored(t.Context(), "models", wrong) {
-		t.Fatal("the rejected xorb was stored")
+	if stored, err := service.XorbStored(t.Context(), "models", wrong); err != nil || stored {
+		t.Fatalf("XorbStored of the rejected xorb = %v, %v; want false, nil", stored, err)
 	}
 
 	if _, err := service.repos.Stat(t.Context(), "models", xorbPath(wrong)); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("Stat of the rejected xorb = %v, want ErrNotFound", err)
+	}
+}
+
+func TestXorbLookupsReportAFailedLookup(t *testing.T) {
+	t.Parallel()
+
+	service := newFrozenService(t)
+	upload := xettest.Build(t, randomBytes(100_000, 4))
+
+	storeXorb(t, service, upload)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := service.XorbSize(ctx, "models", upload.XorbHash); !errors.Is(err, context.Canceled) {
+		t.Errorf("XorbSize with a failing lookup = %v, want the lookup's error", err)
+	}
+
+	err := service.RegisterShard(ctx, "models", bytes.NewReader(upload.ShardBytes(t)), "admin")
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("RegisterShard with a failing lookup = %v, want the lookup's error", err)
 	}
 }
 

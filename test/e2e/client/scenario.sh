@@ -19,4 +19,4 @@ export SCENARIO_URL="$RELIC_URL" SCENARIO_USER="${RELIC_USER:-admin}" SCENARIO_P
 
 cd "$work"
 # timeout runs the scenario in its own process group and kills all of it.
-exec timeout --kill-after=10s "$timeout" "/scenarios/$name.sh" >"/results/logs/$name.log" 2>&1
+timeout --kill-after=10s "$timeout" "/scenarios/$name.sh" >"/results/logs/$name.log" 2>&1

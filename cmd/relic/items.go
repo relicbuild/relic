@@ -105,6 +105,8 @@ func transfers(args []string) ([]transfer, error) {
 
 	var out []transfer
 
+	sources := map[string]string{}
+
 	for _, s := range srcs {
 		repo, p, err := splitTarget(s)
 		if err != nil {
@@ -115,6 +117,18 @@ func transfers(args []string) ([]transfer, error) {
 		if into {
 			to = strings.TrimPrefix(path.Join(toDir, path.Base(p)), "/")
 		}
+
+		if other, taken := sources[to]; taken {
+			return nil, fmt.Errorf(
+				"%s and %s would both become %s/%s: give them separate destinations",
+				other,
+				s,
+				toRepo,
+				to,
+			)
+		}
+
+		sources[to] = s
 
 		out = append(out, transfer{
 			fromRepo: repo,

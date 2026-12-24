@@ -183,12 +183,11 @@ export function permissionView(p: Permission): PermissionView {
   const users: Record<string, PermissionAction[]> = {}
   const groups: Record<string, PermissionAction[]> = {}
   for (const g of r?.grants ?? []) {
-    const actions = g.actions.map(actionName)
-    if (g.principal.case === 'user') {
-      users[g.principal.value] = actions
-    } else if (g.principal.case === 'group') {
-      groups[g.principal.value] = actions
+    if (!g.principal.case) {
+      continue
     }
+    const grantees = g.principal.case === 'user' ? users : groups
+    grantees[g.principal.value] = [...new Set([...(grantees[g.principal.value] ?? []), ...g.actions.map(actionName)])]
   }
   return {
     name: p.name,

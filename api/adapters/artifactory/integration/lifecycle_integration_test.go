@@ -8,8 +8,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"connectrpc.com/connect/v2"
+
+	relicv1 "relic/api/gen/relic/v1"
+	"relic/api/gen/relic/v1/relicv1connect"
 )
 
 func sha256Hex(s string) string {
@@ -638,6 +644,8 @@ func TestReleasePermissions(t *testing.T) {
 	for _, u := range []string{
 		"rel",
 		"other",
+		"all-local",
+		"all-remote",
 	} {
 		do(
 			t,
@@ -725,6 +733,84 @@ func TestReleasePermissions(t *testing.T) {
 
 	if got := create("other", "web", "src-local/web/app.js"); got != 403 {
 		t.Errorf("create without a release rule = %d, want 403", got)
+	}
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("cached"))
+	}))
+	t.Cleanup(upstream.Close)
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/src-remote",
+		body:   `{"rclass":"remote","packageType":"generic","url":"` + upstream.URL + `"}`,
+	})
+
+	if resp, body := do(t, srv, call{
+		method: "GET",
+		path:   "/artifactory/src-remote/lib.bin",
+	}); resp.StatusCode != 200 || body != "cached" {
+		t.Fatalf("cache src-remote/lib.bin = %d %s", resp.StatusCode, body)
+	}
+
+	for _, tt := range []struct {
+		user, set    string
+		status       int
+		relicAPICode connect.Code
+	}{
+		{
+			user:         "all-local",
+			set:          "ANY LOCAL",
+			status:       403,
+			relicAPICode: connect.CodePermissionDenied,
+		},
+		{
+			user:   "all-remote",
+			set:    "ANY REMOTE",
+			status: 201,
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "POST",
+			path:   "/artifactory/api/v2/security/permissions/" + tt.user,
+			body: `{"name":"` + tt.user + `",
+			"repo":{"repositories":["` + tt.set + `"],"actions":{"users":{"` + tt.user + `":["read"]}}},
+			"releaseBundle":{"repositories":["ANY"],"actions":{"users":{"` + tt.user + `":["read","write"]}}}}`,
+		}); resp.StatusCode/100 != 2 {
+			t.Fatalf("permission of %s = %d %s", tt.user, resp.StatusCode, body)
+		}
+
+		if got := create(tt.user, tt.user, "src-remote/lib.bin"); got != tt.status {
+			t.Errorf("create from a remote repository as %s = %d, want %d", tt.user, got, tt.status)
+		}
+
+		releases := relicv1connect.NewReleaseServiceClient(
+			apiClient(relicHTTP(tt.user, "Rel-pass-12345"), srv.URL),
+		)
+
+		_, err := releases.CreateRelease(t.Context(), &relicv1.CreateReleaseRequest{
+			Spec: &relicv1.ReleaseSpec{
+				Name:    tt.user,
+				Version: "2",
+				Sources: []*relicv1.ReleaseSource{
+					{
+						Files: []*relicv1.ReleaseFileRef{
+							{
+								Path: "src-remote/lib.bin",
+							},
+						},
+					},
+				},
+			},
+		})
+		if code(err) != tt.relicAPICode {
+			t.Errorf(
+				"CreateRelease from a remote repository as %s = %v, want code %v",
+				tt.user,
+				err,
+				tt.relicAPICode,
+			)
+		}
 	}
 
 	if resp, _ := do(

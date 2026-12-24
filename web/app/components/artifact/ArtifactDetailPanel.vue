@@ -23,6 +23,7 @@ const { data: artifact, status, error, refresh } = await useAsyncData(
   { watch: [() => props.repo, () => props.path] }
 )
 const holder = computed(() => artifact.value?.item.repo || props.repo)
+const itemPath = computed(() => artifact.value?.item.path ?? props.path)
 
 const general = computed(() => {
   const it = artifact.value?.item
@@ -75,9 +76,9 @@ async function remove() {
     return
   }
   try {
-    await artifacts.deleteItem({ repository: holder.value, path: props.path })
+    await artifacts.deleteItem({ repository: it.repo, path: it.path })
     toast.add({ title: `${it.name} deleted`, color: 'success', icon: 'i-lucide-check' })
-    emit('deleted', props.path)
+    emit('deleted', it.path)
   } catch (err) {
     toast.add({ title: `Could not delete ${it.name}`, description: relicErrorMessage(err, ''), color: 'error' })
   }
@@ -85,8 +86,8 @@ async function remove() {
 
 async function copyTo(move: boolean) {
   const it = artifact.value?.item
-  if (it && await copyModal.open({ repo: holder.value, path: props.path, name: it.name, move }).result && move) {
-    emit('deleted', props.path)
+  if (it && await copyModal.open({ repo: it.repo, path: it.path, name: it.name, move }).result && move) {
+    emit('deleted', it.path)
   }
 }
 
@@ -171,12 +172,12 @@ const tab = computed({
 })
 
 const { data: sbom, status: sbomStatus, error: sbomError, execute: loadSbom, clear: clearSbom } = useAsyncData(
-  () => `sbom:${holder.value}/${props.path}`,
-  async () => sbomView(await scans.getItemSbom({ repository: holder.value, path: props.path })),
+  () => `sbom:${holder.value}/${itemPath.value}`,
+  async () => sbomView(await scans.getItemSbom({ repository: holder.value, path: itemPath.value })),
   { immediate: false }
 )
 const sbomFor = ref('')
-watch([tab, hasSbom, () => `${holder.value}/${props.path}`], ([t, has, item]) => {
+watch([tab, hasSbom, () => `${holder.value}/${itemPath.value}`], ([t, has, item]) => {
   if (item !== sbomFor.value || !has) {
     clearSbom()
     sbomFor.value = ''
@@ -202,7 +203,7 @@ watch([tab, hasSbom, () => `${holder.value}/${props.path}`], ([t, has, item]) =>
     <div v-else-if="artifact" class="relative flex min-h-0 flex-1 flex-col">
       <!-- The actions sit over the tab bar's end, outside its tablist, which
            may hold tabs only. -->
-      <div class="absolute end-0 top-0 flex h-10 items-center gap-1">
+      <div class="absolute end-0 top-0 z-10 flex h-10 items-center gap-1">
         <UButton
           v-if="downloadUrl"
           :to="downloadUrl"
@@ -257,7 +258,7 @@ watch([tab, hasSbom, () => `${holder.value}/${props.path}`], ([t, has, item]) =>
         <template #properties>
           <ArtifactPropertiesTab
             :repo="holder"
-            :path="path"
+            :path="itemPath"
             :folder="artifact.item.folder"
             :properties="artifact.properties"
             :can-edit="artifact.canAnnotate"
@@ -270,19 +271,19 @@ watch([tab, hasSbom, () => `${holder.value}/${props.path}`], ([t, has, item]) =>
         </template>
 
         <template #docker>
-          <ArtifactContainerImageTab :repo="holder" :path="path" />
+          <ArtifactContainerImageTab :repo="holder" :path="itemPath" />
         </template>
 
         <template #npm>
-          <ArtifactNpmPackageTab :repo="holder" :path="path" />
+          <ArtifactNpmPackageTab :repo="holder" :path="itemPath" />
         </template>
 
         <template #package>
-          <ArtifactPackageInfoTab :repo="holder" :path="path" />
+          <ArtifactPackageInfoTab :repo="holder" :path="itemPath" />
         </template>
 
         <template #archive>
-          <ArtifactArchiveTab :repo="holder" :path="path" />
+          <ArtifactArchiveTab :repo="holder" :path="itemPath" />
         </template>
 
         <template #view>
@@ -298,7 +299,7 @@ watch([tab, hasSbom, () => `${holder.value}/${props.path}`], ([t, has, item]) =>
         </template>
 
         <template #permissions>
-          <ArtifactPermissionsTab :repo="holder" :path="path" />
+          <ArtifactPermissionsTab :repo="holder" :path="itemPath" />
         </template>
 
         <template #sbom>
@@ -311,7 +312,7 @@ watch([tab, hasSbom, () => `${holder.value}/${props.path}`], ([t, has, item]) =>
           <ArtifactSbomTab
             :components="sbom?.components ?? []"
             :loading="sbomStatus === 'pending'"
-            :export-url="filePath('sbom', holder, path)"
+            :export-url="filePath('sbom', holder, itemPath)"
           />
         </template>
       </UTabs>

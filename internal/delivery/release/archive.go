@@ -253,12 +253,19 @@ func (s *Service) Import(ctx context.Context, archive io.ReaderAt, size int64, u
 		return Release{}, err
 	}
 
-	if err := s.insert(ctx, b); err != nil {
-		return Release{}, err
-	}
+	err = s.db.WithLock(ctx, releaseLock(b.Project, b.Name, b.Version), func() error {
+		if err := s.insert(ctx, b); err != nil {
+			return err
+		}
 
-	if err := s.importFiles(ctx, &b, idx.Artifacts, entries, user); err != nil {
-		s.discard(ctx, b)
+		if err := s.importFiles(ctx, &b, idx.Artifacts, entries, user); err != nil {
+			s.discard(ctx, b)
+			return err
+		}
+
+		return nil
+	})
+	if err != nil {
 		return Release{}, err
 	}
 
@@ -318,7 +325,11 @@ func (s *Service) importFiles(
 
 	b.Artifacts = arts
 
-	return s.recordContent(ctx, b)
+	if err := s.recordContent(ctx, b); err != nil || b.Tag == "" {
+		return err
+	}
+
+	return s.SetTag(ctx, b.Project, b.Name, b.Version, b.Tag)
 }
 
 func readZipJSON(f *zip.File, v any) error {

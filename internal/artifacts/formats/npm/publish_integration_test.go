@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
+	"sync"
 	"testing"
 
 	"relic/internal/artifacts/formats/npm"
@@ -87,6 +89,66 @@ func TestPublishAndPackument(t *testing.T) {
 	times, _ := doc["time"].(map[string]any)
 	if times["created"] != times["2.0.0"] || times["modified"] != times["2.0.0"] {
 		t.Errorf("time = %v; want created and modified from the one visible version", times)
+	}
+}
+
+func TestConcurrentPublishesOfOneVersionStoreItOnce(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	db := databasetest.NewDB(t)
+	repos := repository.NewService(db, objectstoretest.NewMemory(), slog.New(slog.DiscardHandler))
+	svc := npm.NewService(db, repos, slog.New(slog.DiscardHandler))
+
+	if err := repos.CreateRepository(ctx, repository.Repository{
+		Name:   "npm-local",
+		Class:  repository.ClassLocal,
+		Format: npm.Format,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const publishes = 8
+
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		stored  int
+		refused int
+	)
+
+	start := make(chan struct{})
+
+	for i := range publishes {
+		tarball := base64.StdEncoding.EncodeToString([]byte("tarball " + strconv.Itoa(i)))
+		doc := publishDocument(t, `{"name":"demo","versions":{
+		  "1.0.0":{"dist":{"tarball":"http://relic/npm/demo/-/demo-1.0.0.tgz"}}},
+		  "_attachments":{"demo-1.0.0.tgz":{"data":"`+tarball+`"}}}`)
+
+		wg.Go(func() {
+			<-start
+
+			err := svc.Publish(ctx, "npm-local", doc, "admin")
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			switch {
+			case err == nil:
+				stored++
+			case errors.Is(err, npm.ErrVersionExists):
+				refused++
+			default:
+				t.Errorf("publish %d: %v", i, err)
+			}
+		})
+	}
+
+	close(start)
+	wg.Wait()
+
+	if stored != 1 || refused != publishes-1 {
+		t.Errorf("concurrent publishes stored %d and refused %d, want 1 and %d", stored, refused, publishes-1)
 	}
 }
 

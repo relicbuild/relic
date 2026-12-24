@@ -145,11 +145,11 @@ const sqliteClearInternalGroupMembers = `-- name: ClearInternalGroupMembers :exe
 -- The members an administrator set; identity providers and LDAP keep theirs.
 DELETE FROM group_members WHERE group_name = @group_name AND source = 'internal';`
 
+const sqliteClearInternalUserGroups = `-- name: ClearInternalUserGroups :exec
+DELETE FROM group_members WHERE username = @username AND source = 'internal';`
+
 const sqliteClearSsoGroupMembers = `-- name: ClearSsoGroupMembers :exec
 DELETE FROM group_members WHERE group_name = @group_name AND source = 'sso';`
-
-const sqliteClearUserGroups = `-- name: ClearUserGroups :exec
-DELETE FROM group_members WHERE username = @username;`
 
 const sqliteCopyItemProperties = `-- name: CopyItemProperties :exec
 INSERT INTO item_properties (item_id, key, value)
@@ -167,18 +167,21 @@ WHERE (@actor = '' OR actor = @actor)
   AND time >= @since AND time < @until;`
 
 const sqliteCountCVEs = `-- name: CountCVEs :one
-SELECT count(*) FROM (
-    SELECT c.id, c.title, c.kev_added, c.epss,
-           (SELECT CAST(min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) AS INTEGER)
-            FROM scan_findings f
-            WHERE (f.vuln_id = c.id OR c.id IN (SELECT value FROM json_each(f.cves)))
-              AND EXISTS (SELECT 1 FROM items i WHERE i.sha256 = f.sha256 AND i.type = 'file')) AS severity_rank
-    FROM cves c
-) a
-WHERE a.severity_rank IS NOT NULL
-  AND (@query = '' OR instr(lower(a.id), lower(@query)) > 0 OR instr(lower(a.title), lower(@query)) > 0)
-  AND (NOT @kev_only OR a.kev_added IS NOT NULL)
-  AND (@min_epss <= 0 OR a.epss >= @min_epss)
+WITH affected AS (
+    SELECT v.id,
+           CAST(min(CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) AS INTEGER) AS severity_rank
+    FROM (
+        SELECT f.vuln_id AS id, f.sha256, f.severity FROM scan_findings f
+        UNION ALL
+        SELECT j.value AS id, f.sha256, f.severity FROM scan_findings f, json_each(f.cves) j
+    ) v
+    WHERE EXISTS (SELECT 1 FROM items i WHERE i.sha256 = v.sha256 AND i.type = 'file')
+    GROUP BY v.id
+)
+SELECT count(*) FROM cves c JOIN affected a ON a.id = c.id
+WHERE (@query = '' OR instr(lower(c.id), lower(@query)) > 0 OR instr(lower(c.title), lower(@query)) > 0)
+  AND (NOT @kev_only OR c.kev_added IS NOT NULL)
+  AND (@min_epss <= 0 OR c.epss >= @min_epss)
   AND (@severity_rank < 0 OR a.severity_rank = @severity_rank);`
 
 const sqliteCountEndOfLifeProducts = `-- name: CountEndOfLifeProducts :one
@@ -936,14 +939,17 @@ WHERE project = @project AND name = @name ORDER BY started DESC;`
 const sqliteListCVEPage = `-- name: ListCVEPage :many
 -- Sort keys: epss (default), cvss, published, affected, id.
 WITH affected AS (
-    SELECT c.id,
-           count(DISTINCT f.sha256)  AS artifacts,
-           count(DISTINCT f.purl)    AS packages,
-           CAST(min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) AS INTEGER) AS severity_rank
-    FROM cves c
-    JOIN scan_findings f ON f.vuln_id = c.id OR c.id IN (SELECT value FROM json_each(f.cves))
-    WHERE EXISTS (SELECT 1 FROM items i WHERE i.sha256 = f.sha256 AND i.type = 'file')
-    GROUP BY c.id
+    SELECT v.id,
+           count(DISTINCT v.sha256)  AS artifacts,
+           count(DISTINCT v.purl)    AS packages,
+           CAST(min(CASE v.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END) AS INTEGER) AS severity_rank
+    FROM (
+        SELECT f.vuln_id AS id, f.sha256, f.purl, f.severity FROM scan_findings f
+        UNION ALL
+        SELECT j.value AS id, f.sha256, f.purl, f.severity FROM scan_findings f, json_each(f.cves) j
+    ) v
+    WHERE EXISTS (SELECT 1 FROM items i WHERE i.sha256 = v.sha256 AND i.type = 'file')
+    GROUP BY v.id
 )
 SELECT c.id, c.title, c.published, c.cvss_score, c.cvss_version, c.epss, c.epss_percentile, c.kev_added, c.kev_ransomware,
        c.ssvc_exploitation, a.artifacts, a.packages, a.severity_rank
@@ -2209,14 +2215,14 @@ func (q *sqliteQueries) ClearInternalGroupMembers(ctx context.Context, arg strin
 	return err
 }
 
-func (q *sqliteQueries) ClearSsoGroupMembers(ctx context.Context, arg string) error {
-	_, err := q.db.ExecContext(ctx, sqliteClearSsoGroupMembers, sql.Named("group_name", arg))
+func (q *sqliteQueries) ClearInternalUserGroups(ctx context.Context, arg string) error {
+	_, err := q.db.ExecContext(ctx, sqliteClearInternalUserGroups, sql.Named("username", arg))
 
 	return err
 }
 
-func (q *sqliteQueries) ClearUserGroups(ctx context.Context, arg string) error {
-	_, err := q.db.ExecContext(ctx, sqliteClearUserGroups, sql.Named("username", arg))
+func (q *sqliteQueries) ClearSsoGroupMembers(ctx context.Context, arg string) error {
+	_, err := q.db.ExecContext(ctx, sqliteClearSsoGroupMembers, sql.Named("group_name", arg))
 
 	return err
 }

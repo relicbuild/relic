@@ -100,6 +100,40 @@ func TestSQLiteSubtreeQueriesReadOnlyTheSubtree(t *testing.T) {
 	}
 }
 
+func TestSQLiteDeletesAWithdrawnAdvisoryThroughAnIndex(t *testing.T) {
+	t.Parallel()
+
+	db := newSQLiteTestDB(t)
+	plan := queryPlan(t, db, sqliteDeleteMaliciousAdvisory, sql.Named("id", "MAL-1"))
+
+	if !slices.ContainsFunc(plan, func(step string) bool {
+		return strings.Contains(step, "malicious_packages_id (id=?)")
+	}) {
+		t.Errorf("deleting an advisory scans the table: %q", plan)
+	}
+}
+
+func TestSQLiteCountCVEsLooksUpEachCVEByID(t *testing.T) {
+	t.Parallel()
+
+	db := newSQLiteTestDB(t)
+	plan := queryPlan(
+		t,
+		db,
+		sqliteCountCVEs,
+		sql.Named("query", ""),
+		sql.Named("kev_only", false),
+		sql.Named("min_epss", 0.0),
+		sql.Named("severity_rank", -1),
+	)
+
+	if slices.ContainsFunc(plan, func(step string) bool {
+		return strings.HasPrefix(step, "SCAN c")
+	}) {
+		t.Errorf("CountCVEs compares every CVE with every finding: %q", plan)
+	}
+}
+
 func queryPlan(t *testing.T, db *DB, query string, args ...any) []string {
 	t.Helper()
 

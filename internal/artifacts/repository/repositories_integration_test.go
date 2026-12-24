@@ -144,19 +144,22 @@ func TestUpdateRepositoryKeepsTheRemotePasswordOnItsHost(t *testing.T) {
 			wantPassword: "stored-secret",
 		},
 		{
-			name:    "another host",
-			url:     "https://upstream-b.example.com/",
-			wantErr: ErrInvalidRepository,
+			name:         "another host",
+			url:          "https://upstream-b.example.com/",
+			wantErr:      ErrInvalidRepository,
+			wantPassword: "stored-secret",
 		},
 		{
-			name:    "another port",
-			url:     "https://upstream-a.example.com:8443/",
-			wantErr: ErrInvalidRepository,
+			name:         "another port",
+			url:          "https://upstream-a.example.com:8443/",
+			wantErr:      ErrInvalidRepository,
+			wantPassword: "stored-secret",
 		},
 		{
-			name:    "another scheme",
-			url:     "http://upstream-a.example.com/",
-			wantErr: ErrInvalidRepository,
+			name:         "another scheme",
+			url:          "http://upstream-a.example.com/",
+			wantErr:      ErrInvalidRepository,
+			wantPassword: "stored-secret",
 		},
 		{
 			name:         "another host with the password given again",
@@ -208,7 +211,7 @@ func TestUpdateRepositoryKeepsTheRemotePasswordOnItsHost(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if tt.wantErr == nil && stored != tt.wantPassword {
+			if stored != tt.wantPassword {
 				t.Errorf("stored password = %q, want %q", stored, tt.wantPassword)
 			}
 		})

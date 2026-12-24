@@ -176,9 +176,21 @@ func TestUpstreamClientTrustsTheUpstreamRoots(t *testing.T) {
 				_ = resp.Body.Close()
 			}
 
-			var unknown x509.UnknownAuthorityError
-			if refused := errors.As(err, &unknown); refused != tt.wantRefused {
-				t.Errorf("request = %v, want refused %v", err, tt.wantRefused)
+			if tt.wantRefused {
+				var unknown x509.UnknownAuthorityError
+				if !errors.As(err, &unknown) {
+					t.Errorf("request = %v, want an unknown authority", err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if resp.StatusCode != http.StatusNoContent {
+				t.Errorf("status = %d, want 204", resp.StatusCode)
 			}
 		})
 	}

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -61,12 +62,20 @@ func nugetPush(t *testing.T, srv *httptest.Server, path string, pkg []byte) int 
 func TestNuGetFeed(t *testing.T) {
 	t.Parallel()
 	remotePkg := nupkg(t, "Newtonsoft.Json", "13.0.3")
+	fourPartPkg := nupkg(t, "Four.Part", "1.0.0.0")
+
+	var fourPartFetches atomic.Int64
+
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/flatcontainer/newtonsoft.json/index.json":
 			_, _ = io.WriteString(w, `{"versions":["12.0.1","13.0.3"]}`)
 		case "/flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg":
 			_, _ = w.Write(remotePkg)
+		case "/flatcontainer/four.part/1.0.0/four.part.1.0.0.nupkg":
+			fourPartFetches.Add(1)
+
+			_, _ = w.Write(fourPartPkg)
 		default:
 			http.NotFound(w, r)
 		}
@@ -404,6 +413,41 @@ func TestNuGetFeed(t *testing.T) {
 		"FindPackagesById",
 	) {
 		t.Errorf("V2 metadata = %s", got)
+	}
+
+	for range 2 {
+		if resp, got := do(t, srv, call{
+			method: "GET",
+			path:   "/artifactory/api/nuget/v3/nuget/flatcontainer/four.part/1.0.0/four.part.1.0.0.nupkg",
+		}); resp.StatusCode != 200 || got != string(fourPartPkg) {
+			t.Errorf("remote package whose nuspec says 1.0.0.0 = %d", resp.StatusCode)
+		}
+	}
+
+	if fetches := fourPartFetches.Load(); fetches != 1 {
+		t.Errorf("two downloads of a package whose nuspec says 1.0.0.0 fetched it %d times, want 1", fetches)
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/nuget-local/Local.Four.1.0.0.0.nupkg",
+		body:   string(nupkg(t, "Local.Four", "1.0.0.0")),
+	}); resp.StatusCode != 201 {
+		t.Fatalf("plain PUT of a four-part version = %d %s", resp.StatusCode, body)
+	}
+
+	if _, got := do(t, srv, call{
+		method: "GET",
+		path:   "/artifactory/api/nuget/v3/nuget/flatcontainer/local.four/index.json",
+	}); !strings.Contains(got, `"1.0.0"`) {
+		t.Errorf("versions of a file named 1.0.0.0 = %s, want 1.0.0", got)
+	}
+
+	if resp, got := do(t, srv, call{
+		method: "GET",
+		path:   "/artifactory/api/nuget/v3/nuget/flatcontainer/local.four/1.0.0/local.four.1.0.0.nupkg",
+	}); resp.StatusCode != 200 || !strings.HasPrefix(got, "PK") {
+		t.Errorf("download of a file named 1.0.0.0 = %d, want 200", resp.StatusCode)
 	}
 }
 

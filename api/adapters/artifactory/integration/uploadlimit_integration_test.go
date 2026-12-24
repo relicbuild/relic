@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,14 +38,17 @@ func TestUploadsOverTheLimitAre413(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv := httptest.NewServer(app.NewHandler(db, objectstoretest.NewMemory(), tokens, nil, app.Options{
+	handler := app.NewHandler(db, objectstoretest.NewMemory(), tokens, nil, app.Options{
 		MaxUploadSize: 10,
-	}, log))
+	}, log)
+
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
 	for name, format := range map[string]string{
 		"generic-local": "generic",
 		"docker-local":  "docker",
+		"pypi-local":    "pypi",
 	} {
 		if resp, body := do(t, srv, call{
 			method: http.MethodPut,
@@ -95,6 +99,40 @@ func TestUploadsOverTheLimitAre413(t *testing.T) {
 		body:   big,
 	}); resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(body, "SIZE_INVALID") {
 		t.Errorf("PATCH of an 11-byte chunk = %d %s, want 413 SIZE_INVALID", resp.StatusCode, body)
+	}
+
+	var form bytes.Buffer
+
+	fields := multipart.NewWriter(&form)
+
+	wheel, err := fields.CreateFormFile("content", "my_pkg-1.0.0-py3-none-any.whl")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := io.WriteString(wheel, strings.Repeat("x", 1<<20)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := fields.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	unread := bytes.NewReader(form.Bytes())
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/pypi/pypi-local/", unread)
+	req.Header.Set("Content-Type", fields.FormDataContentType())
+	req.SetBasicAuth("admin", "password")
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge || unread.Len() == 0 {
+		t.Errorf(
+			"a 1 MiB PyPI upload over a 10-byte limit = %d %s, %d bytes unread; want 413 and most unread",
+			rec.Code,
+			rec.Body,
+			unread.Len(),
+		)
 	}
 }
 

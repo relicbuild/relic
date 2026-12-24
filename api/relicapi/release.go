@@ -63,27 +63,7 @@ func (s *releaseServer) access(ctx context.Context) (release.Access, error) {
 		return release.Access{}, err
 	}
 
-	local := func(key string) auth.Repository {
-		return auth.Repository{
-			Name:  key,
-			Class: "local",
-		}
-	}
-
-	return release.Access{
-		CanRead: func(r, path string) bool {
-			return perms.CanInRepository(p.Subject(), local(r), path, auth.ActionRead)
-		},
-		CanWrite: func(r, path string) bool {
-			return perms.CanInRepository(p.Subject(), local(r), path, auth.ActionWrite)
-		},
-		CanDelete: func(r, path string) bool {
-			return perms.CanInRepository(p.Subject(), local(r), path, auth.ActionDelete)
-		},
-		CanReadBuild: func(r, name string) bool {
-			return perms.CanBuild(p.Subject(), r, name, auth.ActionRead)
-		},
-	}, nil
+	return s.d.Releases.CallerAccess(ctx, p.Subject(), perms), nil
 }
 
 func (s *releaseServer) readable(ctx context.Context, all []release.Release) ([]release.Release, error) {

@@ -3,10 +3,14 @@
 package integration
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"relic/api/adapters/artifactory/transfer"
@@ -29,6 +33,33 @@ func (relicAPIOnly) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 
 	return asAdmin{}.RoundTrip(r)
+}
+
+type firstLookupFails struct {
+	repository string
+	failed     atomic.Bool
+}
+
+func (f *firstLookupFails) RoundTrip(r *http.Request) (*http.Response, error) {
+	if !strings.HasSuffix(r.URL.Path, ".RepositoryService/GetRepository") || r.Body == nil {
+		return relicAPIOnly{}.RoundTrip(r)
+	}
+
+	body, err := io.ReadAll(r.Body)
+	_ = r.Body.Close()
+
+	if err != nil {
+		return nil, err
+	}
+
+	if bytes.Contains(body, []byte(f.repository)) && f.failed.CompareAndSwap(false, true) {
+		return nil, errors.New("connection reset")
+	}
+
+	r = r.Clone(r.Context())
+	r.Body = io.NopCloser(bytes.NewReader(body))
+
+	return relicAPIOnly{}.RoundTrip(r)
 }
 
 type jarPropertiesUnavailable struct{}
@@ -288,6 +319,53 @@ func TestImportArtifactoryNestedVirtualRepositories(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a member lookup that fails leaves the virtual repository as it was", func(t *testing.T) {
+		t.Parallel()
+
+		dst := server(t)
+		if report, err := transfer.Import(t.Context(), source, transfer.Server{
+			URL: dst.URL,
+			Client: &http.Client{
+				Transport: relicAPIOnly{},
+			},
+		}, transfer.Options{}); err != nil || len(report.Errors) != 0 {
+			t.Fatalf("first import = %+v %v", report, err)
+		}
+
+		lookups := &firstLookupFails{
+			repository: "npm-group",
+		}
+
+		report, err := transfer.Import(t.Context(), source, transfer.Server{
+			URL: dst.URL,
+			Client: &http.Client{
+				Transport: lookups,
+			},
+		}, transfer.Options{
+			Repositories: []string{
+				"all-npm",
+			},
+			Update: true,
+		})
+		if err != nil || !lookups.failed.Load() {
+			t.Fatalf("import = %+v %v, lookup failed %v; want one failed lookup", report, err, lookups.failed.Load())
+		}
+
+		if report.Repositories.Updated != 0 || !slices.ContainsFunc(report.Errors, func(e string) bool {
+			return strings.Contains(e, "all-npm") && strings.Contains(e, "npm-group")
+		}) {
+			t.Errorf("report = %+v; want all-npm not updated and an error that names npm-group", report)
+		}
+
+		resp, body := do(t, dst, call{
+			method: "GET",
+			path:   "/artifactory/api/repositories/all-npm",
+		})
+		if resp.StatusCode != 200 || !strings.Contains(body, `"repositories":["npm-group"]`) {
+			t.Errorf("GET all-npm = %d %s; want it to keep npm-group", resp.StatusCode, body)
+		}
+	})
 }
 
 func TestImportArtifactoryLeavesOutProjectsRelicDoesNotHave(t *testing.T) {

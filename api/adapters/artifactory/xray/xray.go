@@ -347,7 +347,11 @@ func (h *Handler) queueID(r *http.Request, g graphRequest) (uuid.UUID, error) {
 		return uuid.UUID{}, err
 	}
 
-	return id, h.enqueue(r.Context(), id)
+	if err := h.enqueue(r.Context(), id); err != nil {
+		return uuid.UUID{}, errors.Join(err, h.scans.FailGraph(context.WithoutCancel(r.Context()), id, err))
+	}
+
+	return id, nil
 }
 
 func (h *Handler) getGraph(w http.ResponseWriter, r *http.Request) {

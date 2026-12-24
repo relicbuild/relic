@@ -548,6 +548,58 @@ func TestValidate(t *testing.T) {
 				},
 			},
 		},
+		{
+			Name: "x",
+			Kind: KindSecurity,
+			Rules: []Rule{
+				{
+					Name:      "banned licenses beside a condition",
+					Condition: "fixable",
+					BannedLicenses: []string{
+						"GPL-3.0-only",
+					},
+				},
+			},
+		},
+		{
+			Name: "x",
+			Kind: KindSecurity,
+			Rules: []Rule{
+				{
+					Name:        "allowed licenses beside a severity",
+					MinSeverity: scan.SeverityHigh,
+					AllowedLicenses: []string{
+						"GPL-3.0-only",
+					},
+				},
+			},
+		},
+		{
+			Name: "x",
+			Kind: KindLicense,
+			Rules: []Rule{
+				{
+					Name:        "a severity beside banned licenses",
+					MinSeverity: scan.SeverityHigh,
+					BannedLicenses: []string{
+						"GPL-3.0-only",
+					},
+				},
+			},
+		},
+		{
+			Name: "x",
+			Kind: KindLicense,
+			Rules: []Rule{
+				{
+					Name:      "malicious packages beside allowed licenses",
+					Malicious: true,
+					AllowedLicenses: []string{
+						"GPL-3.0-only",
+					},
+				},
+			},
+		},
 	}
 	for i, p := range bad {
 		if err := p.Validate(); !errors.Is(err, ErrInvalid) {

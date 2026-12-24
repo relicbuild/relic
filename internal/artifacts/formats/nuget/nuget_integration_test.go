@@ -5,6 +5,7 @@ package nuget_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -14,10 +15,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"relic/internal/artifacts/formats/nuget"
 	"relic/internal/artifacts/repository"
+	"relic/internal/platform/database"
 	"relic/internal/platform/database/databasetest"
 	"relic/internal/platform/objectstore/objectstoretest"
 )
@@ -120,6 +123,152 @@ func TestConcurrentPushesOfOneVersionStoreItOnce(t *testing.T) {
 	}
 }
 
+var errLookup = errors.New("injected lookup failure")
+
+type failingLookups struct {
+	database.Querier
+
+	failing atomic.Bool
+}
+
+func (q *failingLookups) GetItem(ctx context.Context, arg database.GetItemParams) (database.Item, error) {
+	if q.failing.Load() {
+		return database.Item{}, errLookup
+	}
+
+	return q.Querier.GetItem(ctx, arg)
+}
+
+func (q *failingLookups) FindFilesByProperty(
+	ctx context.Context,
+	arg database.FindFilesByPropertyParams,
+) ([]database.Item, error) {
+	if q.failing.Load() {
+		return nil, errLookup
+	}
+
+	return q.Querier.FindFilesByProperty(ctx, arg)
+}
+
+func snupkgOf(t *testing.T, id, version string, pdb []byte) []byte {
+	t.Helper()
+
+	var buf bytes.Buffer
+
+	zw := zip.NewWriter(&buf)
+
+	for name, content := range map[string][]byte{
+		id + ".nuspec": []byte(`<?xml version="1.0"?><package><metadata><id>` + id + `</id><version>` + version +
+			`</version><packageTypes><packageType name="SymbolsPackage" /></packageTypes></metadata></package>`),
+		"lib/net8.0/" + id + ".pdb": pdb,
+	} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := w.Write(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return buf.Bytes()
+}
+
+func pushPackage(t *testing.T, svc *nuget.Service, body []byte) error {
+	t.Helper()
+
+	name := filepath.Join(t.TempDir(), "push.nupkg")
+	if err := os.WriteFile(name, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() {
+		_ = f.Close()
+	}()
+
+	_, err = svc.Push(t.Context(), "nuget-local", f, "admin")
+
+	return err
+}
+
+func TestPushKeepsThePublishedPackageWhenTheLookupFails(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name          string
+		path          string
+		first, second []byte
+	}{
+		{
+			name:   "a package",
+			path:   nuget.Path("Demo", "1.0.0"),
+			first:  largeNupkg(t, "Demo", "1.0.0", 64),
+			second: largeNupkg(t, "Demo", "1.0.0", 64),
+		},
+		{
+			name:   "a symbol package",
+			path:   nuget.SymbolsPath("Demo", "1.0.0"),
+			first:  snupkgOf(t, "Demo", "1.0.0", nuget.PortablePDB(bytes.Repeat([]byte("a"), 20))),
+			second: snupkgOf(t, "Demo", "1.0.0", nuget.PortablePDB(bytes.Repeat([]byte("b"), 20))),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			log := slog.New(slog.DiscardHandler)
+			db := databasetest.NewDB(t)
+			lookups := &failingLookups{
+				Querier: db.Querier,
+			}
+			db.Querier = lookups
+
+			repos := repository.NewService(db, objectstoretest.NewMemory(), log)
+			if err := repos.CreateRepository(ctx, repository.Repository{
+				Name:   "nuget-local",
+				Class:  repository.ClassLocal,
+				Format: nuget.Format,
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			svc := nuget.NewService(repos, log)
+
+			if err := pushPackage(t, svc, tc.first); err != nil {
+				t.Fatal(err)
+			}
+
+			published, err := repos.Stat(ctx, "nuget-local", tc.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			lookups.failing.Store(true)
+
+			if err := pushPackage(t, svc, tc.second); !errors.Is(err, errLookup) {
+				t.Errorf("a push whose lookup fails = %v, want the lookup's error", err)
+			}
+
+			lookups.failing.Store(false)
+
+			kept, err := repos.Stat(ctx, "nuget-local", tc.path)
+			if err != nil || kept.Checksums != published.Checksums {
+				t.Errorf("after the failed push %s = %+v, %v; want the published content", tc.path, kept.Checksums, err)
+			}
+		})
+	}
+}
+
 func TestV2Entries(t *testing.T) {
 	t.Parallel()
 
@@ -146,6 +295,11 @@ func TestV2Entries(t *testing.T) {
 			_, _ = io.WriteString(w, `{"versions":["1.0.0"]}`)
 		case "/flatcontainer/broken/1.0.0/broken.nuspec":
 			_, _ = io.WriteString(w, "<package><metadata>")
+		case "/flatcontainer/mixed/index.json":
+			_, _ = io.WriteString(w, `{"versions":["1.0.0-Beta"]}`)
+		case "/flatcontainer/mixed/1.0.0-beta/mixed.nuspec":
+			_, _ = io.WriteString(w, `<package><metadata><id>Mixed</id><version>1.0.0-Beta</version>`+
+				`<dependencies><dependency id="Dep" version="1.0.0" /></dependencies></metadata></package>`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -173,6 +327,42 @@ func TestV2Entries(t *testing.T) {
 		t.Errorf(
 			"V2Entries of a remote package whose .nuspec is malformed = %+v, %v; want the version listed",
 			broken,
+			err,
+		)
+	}
+
+	virtual := repository.Repository{
+		Name:   "nuget",
+		Class:  repository.ClassVirtual,
+		Format: nuget.Format,
+		Config: repository.Config{
+			Virtual: &repository.VirtualConfig{
+				Members: []string{
+					remote.Name,
+					local.Name,
+				},
+			},
+		},
+	}
+	if err := repos.CreateRepository(ctx, virtual); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := repos.Deploy(ctx, repository.DeployInput{
+		Repository: local.Name,
+		Path:       nuget.Path("Mixed", "1.0.0-Beta"),
+		Body:       bytes.NewReader(nupkgOf(t, "Mixed", "1.0.0-Beta")),
+		User:       "admin",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	mixed, err := svc.V2Entries(ctx, virtual, "Mixed")
+	if err != nil || len(mixed) != 1 || mixed[0].Version != "1.0.0-beta" || mixed[0].Dependencies == "" {
+		t.Errorf(
+			"V2Entries of a version the upstream lists in mixed case and a local member holds = %+v, %v; "+
+				"want one entry with its dependencies",
+			mixed,
 			err,
 		)
 	}

@@ -79,7 +79,7 @@ var columns = map[Field]column{
 		kindText,
 	},
 	FieldDepth: {
-		"(CASE WHEN i.path = '.' THEN 1 ELSE array_length(string_to_array(i.path, '/'), 1) + 1 END)",
+		"(CASE WHEN i.path = '.' THEN 1 ELSE length(i.path) - length(replace(i.path, '/', '')) + 2 END)",
 		kindNumber,
 	},
 }

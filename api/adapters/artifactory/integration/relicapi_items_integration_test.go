@@ -1033,7 +1033,7 @@ func TestRelicAPIArchive(t *testing.T) {
 		{
 			"/api/v1/archive/libs/pkg.tgz?entry=package/package.json",
 			200,
-			"",
+			`{"name":"pkg","version":"1.0.0","description":"test package"}`,
 		},
 		{
 			"/api/v1/archive/libs/app.jar?entry=nope",

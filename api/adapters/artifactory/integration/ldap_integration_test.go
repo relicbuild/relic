@@ -495,6 +495,8 @@ func TestLDAPSettingsCreateTakesTheKey(t *testing.T) {
 	created := make(chan int, 1)
 
 	go func() {
+		defer close(created)
+
 		resp, _ := do(t, srv, settings)
 		created <- resp.StatusCode
 	}()

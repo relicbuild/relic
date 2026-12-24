@@ -959,12 +959,18 @@ func (h *Handler) v2PutPermissionResource(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	var in v2Resource
+	var in *v2Resource
 	if !decodeV2(w, r, &in) {
 		return
 	}
 
-	s, err := toSection(&in)
+	if in == nil {
+		accessError(w, http.StatusBadRequest, "the resource must be a JSON object")
+
+		return
+	}
+
+	s, err := toSection(in)
 	if err != nil {
 		accessError(w, http.StatusBadRequest, err.Error())
 
@@ -992,6 +998,12 @@ func (h *Handler) v2PatchPermissionResource(w http.ResponseWriter, r *http.Reque
 
 	var patch any
 	if !decodeV2(w, r, &patch) {
+		return
+	}
+
+	if _, isObject := patch.(map[string]any); !isObject {
+		accessError(w, http.StatusBadRequest, "the patch must be a JSON object")
+
 		return
 	}
 

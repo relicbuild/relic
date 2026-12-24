@@ -228,6 +228,21 @@ func TestWriteItems(t *testing.T) {
 			},
 		},
 		{
+			name: "depth",
+			src:  `items.find({"repo":"libs","depth":{"$gt":1}}).sort({"$desc":["depth"]})`,
+			wantNames: []string{
+				"two.jar",
+				"one.jar",
+			},
+		},
+		{
+			name: "depth at the repository root",
+			src:  `items.find({"repo":"libs","depth":1})`,
+			wantNames: []string{
+				"three.txt",
+			},
+		},
+		{
 			name: "include, offset and limit",
 			src:  `items.find({"repo":"libs"}).include("name","actual_sha1","sha256","property").sort({"$asc":["name"]}).offset(1).limit(1)`,
 			check: func(t *testing.T, r result) {

@@ -244,10 +244,12 @@ func (s *Service) PutProvider(ctx context.Context, p Provider) error {
 		return err
 	}
 
-	return s.db.WithLock(ctx, "identity-provider:"+p.Name, func() error {
+	return s.db.WithLock(ctx, providerLock(p.Name), func() error {
 		return s.putProvider(ctx, p)
 	})
 }
+
+func providerLock(name string) string { return "identity-provider:" + name }
 
 func (s *Service) putProvider(ctx context.Context, p Provider) error {
 	old, err := s.Provider(ctx, p.Name)
@@ -300,17 +302,25 @@ func (s *Service) putProvider(ctx context.Context, p Provider) error {
 // DeleteProvider removes an identity provider. Its users stay, and keep the
 // memberships it gave them until an administrator changes them.
 func (s *Service) DeleteProvider(ctx context.Context, name string) error {
-	n, err := s.db.DeleteIdentityProvider(ctx, name)
-	if err != nil {
-		return fmt.Errorf("delete identity provider %s: %w", name, err)
-	}
+	if err := s.db.WithLock(ctx, providerLock(name), func() error {
+		return s.db.WithTx(ctx, func(q database.Querier) error {
+			n, err := q.DeleteIdentityProvider(ctx, name)
+			if err != nil {
+				return fmt.Errorf("delete identity provider %s: %w", name, err)
+			}
 
-	if n == 0 {
-		return fmt.Errorf("%w: %s", ErrNotFound, name)
-	}
+			if n == 0 {
+				return fmt.Errorf("%w: %s", ErrNotFound, name)
+			}
 
-	if err := s.db.ReleaseSsoUsers(ctx, name); err != nil {
-		return fmt.Errorf("release the accounts of identity provider %s: %w", name, err)
+			if err := q.ReleaseSsoUsers(ctx, name); err != nil {
+				return fmt.Errorf("release the accounts of identity provider %s: %w", name, err)
+			}
+
+			return nil
+		})
+	}); err != nil {
+		return err
 	}
 
 	s.forget(name)

@@ -195,6 +195,66 @@ func TestAccessV2(t *testing.T) {
 		t.Errorf("the build resource after its PUT = %s", body)
 	}
 
+	for _, refused := range []struct {
+		method, resource, body string
+	}{
+		{
+			method:   "PATCH",
+			resource: "artifact",
+		},
+		{
+			method:   "PATCH",
+			resource: "artifact",
+			body:     "null",
+		},
+		{
+			method:   "PATCH",
+			resource: "artifact",
+			body:     "[]",
+		},
+		{
+			method:   "PUT",
+			resource: "build",
+		},
+		{
+			method:   "PUT",
+			resource: "build",
+			body:     "null",
+		},
+	} {
+		resource := call{
+			method: "GET",
+			path:   "/access/api/v2/permissions/devs-libs/" + refused.resource,
+		}
+		before := must(resource, 200)
+
+		if resp, body := do(t, srv, call{
+			method: refused.method,
+			path:   resource.path,
+			body:   refused.body,
+		}); resp.StatusCode != 400 {
+			t.Errorf(
+				"%s %s with the body %q = %d %s, want 400",
+				refused.method,
+				resource.path,
+				refused.body,
+				resp.StatusCode,
+				body,
+			)
+		}
+
+		if after := must(resource, 200); after != before {
+			t.Errorf(
+				"%s after a %s with the body %q = %s, want it unchanged: %s",
+				resource.path,
+				refused.method,
+				refused.body,
+				after,
+				before,
+			)
+		}
+	}
+
 	must(call{
 		method: "DELETE",
 		path:   "/access/api/v2/permissions/devs-libs/build",

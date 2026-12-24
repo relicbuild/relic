@@ -16,7 +16,7 @@ const schema = z.object({
   rule: z.string().min(1, 'Required'),
   matches: z.enum(['severity', 'malicious', 'secrets', 'liveSecrets', 'misconfigurations', 'endOfLife', 'unmaintained', 'condition']),
   condition: z.string().optional(),
-  minSeverity: z.enum(['low', 'medium', 'high', 'critical']),
+  minSeverity: z.enum(['any', 'low', 'medium', 'high', 'critical']),
   fixableOnly: z.boolean(),
   ignoreUnreachable: z.boolean(),
   licenseMode: z.enum(['banned', 'allowed']),
@@ -28,6 +28,8 @@ const schema = z.object({
 }).refine(d => d.kind !== 'license' || d.licenses.length > 0, { path: ['licenses'], message: 'Name at least one license' })
   .refine(d => d.kind !== 'security' || d.matches !== 'condition' || !!d.condition?.trim(), { path: ['condition'], message: 'Write the condition' })
 type Schema = z.output<typeof schema>
+
+const severityItems = (['low', 'medium', 'high', 'critical'] as const).map(s => ({ label: severityLabel(s), value: s }))
 
 const existing = props.policy?.rules[0]
 const state = reactive<Partial<Schema>>({
@@ -49,7 +51,7 @@ const state = reactive<Partial<Schema>>({
               ? 'unmaintained'
               : existing?.condition && !existing.minSeverity ? 'condition' : 'severity',
   condition: existing?.condition ?? '',
-  minSeverity: (existing?.minSeverity ? severityName(existing.minSeverity) : 'high') as Schema['minSeverity'],
+  minSeverity: (existing?.minSeverity ? severityName(existing.minSeverity) : existing?.misconfigurations || existing?.endOfLife ? 'any' : 'high') as Schema['minSeverity'],
   fixableOnly: existing?.fixVersionOnly ?? false,
   ignoreUnreachable: existing?.ignoreUnreachable ?? false,
   licenseMode: existing?.allowedLicenses.length ? 'allowed' : 'banned',
@@ -60,6 +62,12 @@ const state = reactive<Partial<Schema>>({
   blockUnscanned: existing?.blockUnscanned ?? false
 })
 const saving = ref(false)
+
+watch(() => state.matches, (matches) => {
+  if (matches === 'severity' && state.minSeverity === 'any') {
+    state.minSeverity = 'high'
+  }
+})
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   const d = event.data
@@ -85,9 +93,9 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             endOfLife: d.matches === 'endOfLife',
             unmaintained: d.matches === 'unmaintained',
             ...(['severity', 'misconfigurations', 'endOfLife'].includes(d.matches) ? { minSeverity: findingSeverityOf(d.minSeverity) } : {}),
-            ...(d.matches === 'severity' ? { fixVersionOnly: d.fixableOnly, ignoreUnreachable: d.ignoreUnreachable } : {}),
-            condition: d.condition?.trim() ?? ''
+            ...(d.matches === 'severity' ? { fixVersionOnly: d.fixableOnly, ignoreUnreachable: d.ignoreUnreachable } : {})
           }),
+      condition: d.condition?.trim() ?? '',
       failBuild: d.failBuild,
       blockDownload: d.blockDownload,
       blockUnscanned: d.blockDownload && d.blockUnscanned
@@ -174,21 +182,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             label="Minimum severity"
             required
           >
-            <USelect v-model="state.minSeverity" :items="(['low', 'medium', 'high', 'critical'] as const).map(s => ({ label: severityLabel(s), value: s }))" class="w-full" />
-          </UFormField>
-          <UFormField
-            name="condition"
-            label="Condition"
-            :required="state.matches === 'condition'"
-            description="A CEL expression over id, cves, severity, cvss, fixable, malicious, package_name, version, purl, analyzer, rule, file, eol, unmaintained, reachable, secret_live, repository, path and build. It narrows what the rule matches, or alone is what it matches."
-          >
-            <UTextarea
-              v-model="state.condition"
-              :rows="2"
-              autoresize
-              class="w-full font-mono"
-              placeholder="severity == &quot;critical&quot; && !purl.startsWith(&quot;pkg:maven/org.example/&quot;)"
-            />
+            <USelect v-model="state.minSeverity" :items="state.matches === 'severity' ? severityItems : [{ label: 'Any', value: 'any' }, ...severityItems]" class="w-full" />
           </UFormField>
           <template v-if="state.matches === 'severity'">
             <UFormField name="fixableOnly">
@@ -219,6 +213,20 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             <UCheckbox v-model="state.allowUnknown" label="Allow components without a known license" />
           </UFormField>
         </template>
+        <UFormField
+          name="condition"
+          label="Condition"
+          :required="state.kind === 'security' && state.matches === 'condition'"
+          :description="`A CEL expression over id, cves, severity, cvss, fixable, malicious, package_name, version, purl, analyzer, rule, file, eol, unmaintained, reachable, secret_live, repository, path and build. It narrows what the rule matches${state.kind === 'security' ? ', or alone is what it matches' : ''}.`"
+        >
+          <UTextarea
+            v-model="state.condition"
+            :rows="2"
+            autoresize
+            class="w-full font-mono"
+            :placeholder="`${state.kind === 'security' ? 'severity == &quot;critical&quot; && ' : ''}!purl.startsWith(&quot;pkg:maven/org.example/&quot;)`"
+          />
+        </UFormField>
         <UFormField name="failBuild" description="Build scans and dependency audits report the build as failed.">
           <USwitch v-model="state.failBuild" label="Fail builds" />
         </UFormField>

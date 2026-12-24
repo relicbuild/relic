@@ -142,15 +142,20 @@ func TestGetRepositoryReturnsACopyOfTheCachedSettings(t *testing.T) {
 	s, _, _ := newTestService(t)
 	createRepo(t, s, virtualRepo("generic-virtual", "", "generic-local"))
 
-	first, err := s.GetRepository(ctx, "generic-virtual")
-	if err != nil {
-		t.Fatal(err)
-	}
+	for _, source := range []string{
+		"the database",
+		"the cache",
+		"the cache again",
+	} {
+		r, err := s.GetRepository(ctx, "generic-virtual")
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	first.Config.Virtual.Members[0] = "changed"
+		if r.Members()[0] != "generic-local" {
+			t.Errorf("members read from %s = %v, want generic-local", source, r.Members())
+		}
 
-	second, err := s.GetRepository(ctx, "generic-virtual")
-	if err != nil || second.Members()[0] != "generic-local" {
-		t.Errorf("members after changing a returned copy = %v, %v", second.Members(), err)
+		r.Config.Virtual.Members[0] = "changed"
 	}
 }

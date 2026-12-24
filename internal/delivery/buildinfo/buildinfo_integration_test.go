@@ -488,13 +488,15 @@ func TestDiscardKeepsFilesOfAnotherRun(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name  string
-		path  string
-		props repository.Properties
+		name            string
+		discardedNumber string
+		path            string
+		props           repository.Properties
 	}{
 		{
-			name: "same build, another number, elsewhere",
-			path: "del/x2.bin",
+			name:            "same build, another number, elsewhere",
+			discardedNumber: "1",
+			path:            "del/x2.bin",
 			props: repository.Properties{
 				"build.name": {
 					"app",
@@ -505,8 +507,9 @@ func TestDiscardKeepsFilesOfAnotherRun(t *testing.T) {
 			},
 		},
 		{
-			name: "same build, another number, at the recorded path",
-			path: "del/x.bin",
+			name:            "same build, another number, at the recorded path",
+			discardedNumber: "1",
+			path:            "del/x.bin",
 			props: repository.Properties{
 				"build.name": {
 					"app",
@@ -517,14 +520,33 @@ func TestDiscardKeepsFilesOfAnotherRun(t *testing.T) {
 			},
 		},
 		{
-			name: "another build at the recorded path",
-			path: "del/x.bin",
+			name:            "another build at the recorded path",
+			discardedNumber: "1",
+			path:            "del/x.bin",
 			props: repository.Properties{
 				"build.name": {
 					"other",
 				},
 				"build.number": {
 					"1",
+				},
+			},
+		},
+		{
+			name:            "same build, another number, untagged at the recorded path",
+			discardedNumber: "1",
+			path:            "del/x.bin",
+		},
+		{
+			name:            "same build and number, another start time",
+			discardedNumber: "2",
+			path:            "del/x2.bin",
+			props: repository.Properties{
+				"build.name": {
+					"app",
+				},
+				"build.number": {
+					"2",
 				},
 			},
 		},
@@ -544,8 +566,23 @@ func TestDiscardKeepsFilesOfAnotherRun(t *testing.T) {
 
 			kept := deployTagged(t, repos, "z-src", tt.path, "shared content", tt.props)
 
+			own := deployTagged(t, repos, "z-src", "del/own.bin", "discarded content", repository.Properties{
+				"build.name": {
+					"app",
+				},
+				"build.number": {
+					tt.discardedNumber,
+				},
+			})
+
+			discarded := producing(tt.discardedNumber, now.Add(-time.Hour), "z-src/del/x.bin", gone)
+			discarded.Modules = append(
+				discarded.Modules,
+				producing(tt.discardedNumber, now, "z-src/del/own.bin", own).Modules...,
+			)
+
 			for _, doc := range []buildinfo.Document{
-				producing("1", now.Add(-time.Hour), "z-src/del/x.bin", gone),
+				discarded,
 				producing("2", now, "z-src/"+tt.path, kept),
 			} {
 				if err := builds.PublishDocument(ctx, "", doc, "admin"); err != nil {
@@ -563,6 +600,10 @@ func TestDiscardKeepsFilesOfAnotherRun(t *testing.T) {
 
 			if _, err := repos.Stat(ctx, "z-src", tt.path); err != nil {
 				t.Errorf("file of another run: %v, want it kept", err)
+			}
+
+			if _, err := repos.Stat(ctx, "z-src", "del/own.bin"); !errors.Is(err, repository.ErrNotFound) {
+				t.Errorf("file only the discarded run recorded: %v, want ErrNotFound", err)
 			}
 		})
 	}

@@ -423,7 +423,7 @@ func serverTLSConfig(ctx context.Context, cfg config.TLS, listenAddress string, 
 		hostnames = append(hostnames, host)
 	}
 
-	directory, err := servertls.OpenDirectory(ctx, cfg.Directory, append(hostnames, cfg.Hostnames...), time.Now)
+	directory, err := servertls.OpenDirectory(ctx, cfg.Directory, append(hostnames, cfg.Hostnames...), time.Now, log)
 	if err != nil {
 		return nil, err
 	}

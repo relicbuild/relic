@@ -35,8 +35,8 @@ type Querier interface {
 	ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]WebhookDelivery, error)
 	// The members an administrator set; identity providers and LDAP keep theirs.
 	ClearInternalGroupMembers(ctx context.Context, groupName string) error
+	ClearInternalUserGroups(ctx context.Context, username string) error
 	ClearSsoGroupMembers(ctx context.Context, groupName string) error
-	ClearUserGroups(ctx context.Context, username string) error
 	CopyItemProperties(ctx context.Context, arg CopyItemPropertiesParams) error
 	CountAdmins(ctx context.Context) (int64, error)
 	CountAuditEvents(ctx context.Context, arg CountAuditEventsParams) (int64, error)

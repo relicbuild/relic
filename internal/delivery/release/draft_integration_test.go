@@ -3,6 +3,7 @@
 package release_test
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"sync"
@@ -75,51 +76,123 @@ func TestConcurrentDraftUpdatesKeepEveryArtifact(t *testing.T) {
 	}
 }
 
-func TestCreateHoldsTheVersionsLock(t *testing.T) {
+func TestChangesHoldTheVersionsLock(t *testing.T) {
 	t.Parallel()
 
-	ctx := t.Context()
-	releases, repos, _ := newReleases(t)
-
-	held := make(chan struct{})
-	unlock := make(chan struct{})
-	lockErr := make(chan error, 1)
-
-	go func() {
-		lockErr <- repos.WithLock(ctx, "release:/app/3.0", func() error {
-			close(held)
-			<-unlock
-
-			return nil
-		})
-	}()
-
-	<-held
-
-	created := make(chan error, 1)
-
-	go func() {
-		_, err := releases.Create(ctx, "", release.Spec{
-			Name:    "app",
-			Version: "3.0",
-			Draft:   true,
-		}, "admin", release.Access{})
-		created <- err
-	}()
-
-	select {
-	case err := <-created:
-		t.Errorf("Create went ahead while a change to the same version held its lock (err %v)", err)
-		close(unlock)
-	case <-time.After(2 * time.Second):
-		close(unlock)
-
-		if err := <-created; err != nil {
-			t.Fatal(err)
-		}
+	spec := release.Spec{
+		Name:    "app",
+		Version: "3.0",
+		Sources: []release.Source{
+			{
+				Kind: release.SourceArtifacts,
+				Artifacts: []release.ArtifactRef{
+					{
+						Path: "libs/app.bin",
+					},
+				},
+			},
+		},
 	}
 
-	if err := <-lockErr; err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, releases *release.Service, repos *repository.Service) func() error
+	}{
+		{
+			name: "create",
+			prepare: func(t *testing.T, releases *release.Service, _ *repository.Service) func() error {
+				t.Helper()
+
+				return func() error {
+					_, err := releases.Create(t.Context(), "", spec, "admin", release.Access{})
+					return err
+				}
+			},
+		},
+		{
+			name: "delete under the default project's name",
+			prepare: func(t *testing.T, releases *release.Service, _ *repository.Service) func() error {
+				t.Helper()
+
+				if _, err := releases.Create(t.Context(), "", spec, "admin", release.Access{}); err != nil {
+					t.Fatal(err)
+				}
+
+				return func() error {
+					return releases.Delete(t.Context(), release.DefaultProject, "app", "3.0")
+				}
+			},
+		},
+		{
+			name: "import",
+			prepare: func(t *testing.T, releases *release.Service, repos *repository.Service) func() error {
+				t.Helper()
+
+				if _, err := releases.Create(t.Context(), "", spec, "admin", release.Access{}); err != nil {
+					t.Fatal(err)
+				}
+
+				exported, err := releases.Export(t.Context(), "", "app", "3.0", "admin")
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				archive := readItem(t, repos, exported)
+
+				if err := releases.Delete(t.Context(), "", "app", "3.0"); err != nil {
+					t.Fatal(err)
+				}
+
+				return func() error {
+					_, err := releases.Import(t.Context(), bytes.NewReader(archive), int64(len(archive)), "admin")
+					return err
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			releases, repos, _ := newReleases(t)
+			change := tt.prepare(t, releases, repos)
+
+			held := make(chan struct{})
+			unlock := make(chan struct{})
+			lockErr := make(chan error, 1)
+
+			go func() {
+				lockErr <- repos.WithLock(t.Context(), "release:/app/3.0", func() error {
+					close(held)
+					<-unlock
+
+					return nil
+				})
+			}()
+
+			<-held
+
+			changed := make(chan error, 1)
+
+			go func() {
+				changed <- change()
+			}()
+
+			select {
+			case err := <-changed:
+				t.Errorf("%s went ahead while another change to the version held its lock (err %v)", tt.name, err)
+				close(unlock)
+			case <-time.After(2 * time.Second):
+				close(unlock)
+
+				if err := <-changed; err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := <-lockErr; err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

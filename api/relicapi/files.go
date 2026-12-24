@@ -246,7 +246,11 @@ func uploadProperties(query url.Values) (repository.Properties, error) {
 
 func (d Dependencies) logged(r *http.Request, err error) *connect.Error {
 	ce := codeOf(err)
-	if ce.Code() == connect.CodeInternal {
+
+	switch {
+	case errors.Is(err, repository.ErrUpstream):
+		d.Log.WarnContext(r.Context(), "relic api files: remote upstream failed", "path", r.URL.Path, "error", err)
+	case ce.Code() == connect.CodeInternal:
 		d.Log.ErrorContext(r.Context(), "relic api files", "path", r.URL.Path, "error", err)
 	}
 

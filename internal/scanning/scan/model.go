@@ -121,7 +121,7 @@ func (Model) analyzeFile(ctx context.Context, path, name string) ([]Issue, error
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")):
 		return zipImports(ctx, path, name)
 	case bytes.HasPrefix(head, []byte("\x93NUMPY")):
-		return npyImports(f, name)
+		return npyImports(ctx, f, name), ctx.Err()
 	}
 
 	imports, err := pickleImports(bufio.NewReader(&pickleReader{
@@ -225,12 +225,16 @@ func zipImports(ctx context.Context, path, name string) ([]Issue, error) {
 	return issues, nil
 }
 
-func npyImports(r io.Reader, name string) ([]Issue, error) {
-	br := bufio.NewReader(r)
+func npyImports(ctx context.Context, r io.Reader, name string) []Issue {
+	br := bufio.NewReader(&pickleReader{
+		ctx:   ctx,
+		r:     r,
+		limit: -1,
+	})
 
 	magic := make([]byte, 8)
 	if _, err := io.ReadFull(br, magic); err != nil {
-		return nil, nil //nolint:nilerr // a truncated array holds no pickle
+		return nil
 	}
 
 	var headerLen int
@@ -239,14 +243,14 @@ func npyImports(r io.Reader, name string) ([]Issue, error) {
 	case 1:
 		var n uint16
 		if err := binary.Read(br, binary.LittleEndian, &n); err != nil {
-			return nil, nil //nolint:nilerr // a truncated header holds no pickle
+			return nil
 		}
 
 		headerLen = int(n)
 	default:
 		var n uint32
 		if err := binary.Read(br, binary.LittleEndian, &n); err != nil {
-			return nil, nil //nolint:nilerr // a truncated header holds no pickle
+			return nil
 		}
 
 		headerLen = int(n)
@@ -254,24 +258,26 @@ func npyImports(r io.Reader, name string) ([]Issue, error) {
 
 	header := make([]byte, min(headerLen, 1<<20))
 	if _, err := io.ReadFull(br, header); err != nil {
-		return nil, nil //nolint:nilerr // a truncated header holds no pickle
+		return nil
 	}
 
 	if _, err := br.Discard(headerLen - len(header)); err != nil {
-		return nil, nil //nolint:nilerr // a truncated header holds no pickle
+		return nil
 	}
 
 	if headerLen == len(header) && !bytes.Contains(header, []byte("'|O'")) &&
 		!bytes.Contains(header, []byte("'O'")) {
-		return nil, nil
+		return nil
 	}
 
 	imports, err := pickleImports(br, false)
-	if err != nil {
-		return nil, nil //nolint:nilerr // object data that is not a pickle runs nothing
+	issues := importIssues(imports, name)
+
+	if err != nil && (len(imports) > 0 || errors.Is(err, errPickleMemo)) {
+		issues = append(issues, unreadablePickle(name, err))
 	}
 
-	return importIssues(imports, name), nil
+	return issues
 }
 
 // pickleImport is a global a pickle stream loads; dynamic marks one whose

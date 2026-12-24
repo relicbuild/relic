@@ -171,27 +171,7 @@ func (h *Handler) access(r *http.Request) (rb.Access, error) {
 		return rb.Access{}, err
 	}
 
-	class := func(key string) auth.Repository {
-		return auth.Repository{
-			Name:  key,
-			Class: "local",
-		}
-	}
-
-	return rb.Access{
-		CanRead: func(repository, path string) bool {
-			return perms.CanInRepository(p.Subject(), class(repository), path, auth.ActionRead)
-		},
-		CanWrite: func(repository, path string) bool {
-			return perms.CanInRepository(p.Subject(), class(repository), path, auth.ActionWrite)
-		},
-		CanDelete: func(repository, path string) bool {
-			return perms.CanInRepository(p.Subject(), class(repository), path, auth.ActionDelete)
-		},
-		CanReadBuild: func(repository, name string) bool {
-			return perms.CanBuild(p.Subject(), repository, name, auth.ActionRead)
-		},
-	}, nil
+	return h.bundles.CallerAccess(r.Context(), p.Subject(), perms), nil
 }
 
 func project(r *http.Request) string { return r.URL.Query().Get("project") }

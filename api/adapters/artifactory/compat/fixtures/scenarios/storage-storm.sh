@@ -20,6 +20,10 @@ for r in "$REPO" "$REPO2"; do delete_repo "$r"; create_generic_repo "$r"; done
 for p in 0 1 2 3; do head -c 262144 /dev/urandom >"payload-$p"; done
 sha256sum payload-* | cut -d' ' -f1 >checksums
 
+collect_garbage() {
+  curl -sf -o /dev/null "${auth[@]}" -X POST -H 'Content-Type: application/json' -d '{}' "$SCENARIO_URL/api/v1/garbage-collections"
+}
+
 deploy() {
   local code
   code="$(curl -s -o /dev/null -w '%{http_code}' "${auth[@]}" -T "payload-$(($2 % 4))" "$art/$REPO/round-$1/file-$2.bin")"
@@ -38,14 +42,14 @@ for round in $(seq 1 "$rounds"); do
     ) &
     pids+=($!)
   fi
-  curl -s -o /dev/null "${auth[@]}" -X POST "$SCENARIO_URL/api/v1/garbage-collections" &
+  collect_garbage & pids+=($!)
   failed=0
   for p in "${pids[@]}"; do wait "$p" || failed=1; done
-  wait
-  [[ $failed -eq 0 ]] || { echo "a deploy, delete or trash purge failed in round $round" >&2; exit 1; }
-  curl -s -o /dev/null "${auth[@]}" -X POST "$SCENARIO_URL/api/v1/garbage-collections" &
+  [[ $failed -eq 0 ]] || { echo "a deploy, delete, trash purge or garbage collection request failed in round $round" >&2; exit 1; }
+  collect_garbage &
+  collection=$!
   jf rt copy "$REPO/round-$round/(*)" "$REPO2/round-$round/{1}" --flat >/dev/null
-  wait
+  wait "$collection" || { echo "the garbage collection request during the copy failed in round $round" >&2; exit 1; }
   jf rt s "$REPO2/round-$round/" | expect_count "$paths"
 done
 jf rt s "$REPO/" | expect_count "$paths"

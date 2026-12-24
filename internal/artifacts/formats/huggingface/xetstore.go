@@ -27,14 +27,23 @@ func xorbPath(hash xet.Hash) string { return xetStaging + "/xorbs/" + hash.Strin
 func xorbIndexPath(hash xet.Hash) string { return xorbPath(hash) + ".index" }
 
 // XorbStored reports whether repoKey holds the xorb with that hash.
-func (s *Service) XorbStored(ctx context.Context, repoKey string, hash xet.Hash) bool {
+func (s *Service) XorbStored(ctx context.Context, repoKey string, hash xet.Hash) (bool, error) {
 	_, err := s.repos.Stat(ctx, repoKey, xorbIndexPath(hash))
-	return err == nil
+	if errors.Is(err, repository.ErrNotFound) {
+		return false, nil
+	}
+
+	return err == nil, err
 }
 
 // XorbSize is the length of the xorb with that hash in repoKey.
 func (s *Service) XorbSize(ctx context.Context, repoKey string, hash xet.Hash) (int64, error) {
-	if !s.XorbStored(ctx, repoKey, hash) {
+	stored, err := s.XorbStored(ctx, repoKey, hash)
+	if err != nil {
+		return 0, err
+	}
+
+	if !stored {
 		return 0, repository.ErrNotFound
 	}
 
@@ -69,7 +78,12 @@ func (s *Service) StoreXorb(
 		telemetry.End(span, err)
 	}()
 
-	if s.XorbStored(ctx, repoKey, hash) {
+	stored, err := s.XorbStored(ctx, repoKey, hash)
+	if err != nil {
+		return false, err
+	}
+
+	if stored {
 		return false, nil
 	}
 
@@ -196,7 +210,12 @@ func (s *Service) RegisterShard(ctx context.Context, repoKey string, body io.Rea
 	}
 
 	for _, listed := range shard.Xorbs {
-		if !s.XorbStored(ctx, repoKey, listed.Hash) {
+		stored, err := s.XorbStored(ctx, repoKey, listed.Hash)
+		if err != nil {
+			return err
+		}
+
+		if !stored {
 			return fmt.Errorf("%w: xorb %s was never uploaded", xet.ErrInvalid, listed.Hash)
 		}
 	}

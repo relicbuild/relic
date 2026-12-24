@@ -70,8 +70,9 @@ func (p *Pusher) pull(ctx context.Context, t Target, cfg Config) (Result, error)
 	}
 
 	if cfg.SyncDeletes && cfg.Effective() == DirectionPull {
-		n, err := p.deleteMissing(ctx, cfg.Repository, prefix, remotePaths)
-		res.Deleted = n
+		deletions, err := p.deleteMissing(ctx, t, cfg.Repository, prefix, remotePaths)
+		res.Deleted = deletions.Deleted
+		res.Failed += deletions.Failed
 
 		if err != nil {
 			failed = append(failed, err)
@@ -134,34 +135,74 @@ func (p *Pusher) pullFile(
 	return true, nil
 }
 
-// deleteMissing deletes the repository's files under prefix the target no
-// longer has.
-func (p *Pusher) deleteMissing(ctx context.Context, repo, prefix string, remote map[string]bool) (int, error) {
+// deleteMissing deletes the repository's files under prefix that the target
+// does not list and reports it does not have.
+func (p *Pusher) deleteMissing(
+	ctx context.Context,
+	t Target,
+	repo, prefix string,
+	listed map[string]bool,
+) (Result, error) {
 	root, err := p.repos.Stat(ctx, repo, "")
 	if err != nil {
-		return 0, err
+		return Result{}, err
 	}
 
 	items, err := p.repos.Subtree(ctx, root)
 	if err != nil {
-		return 0, err
+		return Result{}, err
 	}
 
-	n := 0
+	var (
+		res    Result
+		failed []error
+	)
 
 	for _, it := range items {
-		if it.IsFolder() || !underPrefix(it.Path(), prefix) || remote[it.Path()] {
+		if it.IsFolder() || !underPrefix(it.Path(), prefix) || listed[it.Path()] {
 			continue
 		}
 
-		if err := p.repos.Delete(ctx, repo, it.Path()); err != nil && !errors.Is(err, repository.ErrNotFound) {
-			return n, fmt.Errorf("delete %s: %w", it.Path(), err)
+		err := p.deleteMissingFile(ctx, t, repo, it.Path())
+		if ctx.Err() != nil {
+			return res, errors.Join(append(failed, ctx.Err())...)
 		}
 
-		n++
+		if err != nil {
+			res.Failed++
+
+			if len(failed) < maxReportedFailures {
+				failed = append(failed, err)
+			}
+
+			continue
+		}
+
+		res.Deleted++
 	}
 
-	return n, nil
+	if res.Failed > maxReportedFailures {
+		failed = append(failed, fmt.Errorf("and %d more files not deleted", res.Failed-maxReportedFailures))
+	}
+
+	return res, errors.Join(failed...)
+}
+
+func (p *Pusher) deleteMissingFile(ctx context.Context, t Target, repo, path string) error {
+	remote, err := t.Stat(ctx, path)
+	if err != nil {
+		return fmt.Errorf("stat %s on target: %w", path, err)
+	}
+
+	if remote.Found {
+		return fmt.Errorf("%s kept: the target has it but does not list it", path)
+	}
+
+	if err := p.repos.Delete(ctx, repo, path); err != nil && !errors.Is(err, repository.ErrNotFound) {
+		return fmt.Errorf("delete %s: %w", path, err)
+	}
+
+	return nil
 }
 
 // pushTombstones deletes on the target the files the repository deleted
@@ -209,7 +250,15 @@ func pushTombstone(ctx context.Context, t Target, r database.ReplicationTombston
 		return fmt.Errorf("stat %s on target: %w", r.Path, err)
 	}
 
-	if !remote.Found || remote.Modified.After(r.Deleted) {
+	if !remote.Found {
+		return errNothingToDelete
+	}
+
+	if remote.Modified.IsZero() {
+		return fmt.Errorf("%s kept on target: the target does not say when it was modified", r.Path)
+	}
+
+	if remote.Modified.After(r.Deleted) {
 		return errNothingToDelete
 	}
 

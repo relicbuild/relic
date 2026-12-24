@@ -234,6 +234,14 @@ func lfsReferencedObjects(ctx context.Context, dir string, patterns []string) (m
 		return nil, fmt.Errorf("lfs clean: read references: %w", err)
 	}
 
+	if len(bytes.TrimSpace(out)) == 0 {
+		return nil, fmt.Errorf(
+			"lfs clean: no Git reference in %s matches %s: name the references to keep with --refs",
+			dir,
+			strings.Join(patterns, ", "),
+		)
+	}
+
 	blobs := map[string]struct{}{}
 
 	for ref := range strings.Lines(string(out)) {

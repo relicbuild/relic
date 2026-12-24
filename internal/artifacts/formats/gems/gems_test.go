@@ -258,6 +258,102 @@ exit(load.(ARGV[0]) == load.(ARGV[1]) ? 0 : 1)`
 	}
 }
 
+func TestValidateIndexFields(t *testing.T) {
+	t.Parallel()
+
+	requirement := func(operator, version string) []Requirement {
+		return []Requirement{
+			{
+				Op:      operator,
+				Version: version,
+			},
+		}
+	}
+
+	for _, tc := range []struct {
+		name    string
+		change  func(*Spec)
+		wantErr error
+	}{
+		{
+			name:   "a gem for every platform",
+			change: func(*Spec) {},
+		},
+		{
+			name: "a native gem",
+			change: func(s *Spec) {
+				s.Platform = "universal-darwin-20"
+			},
+		},
+		{
+			name: "a platform with a newline",
+			change: func(s *Spec) {
+				s.Platform = "java\ninjected 9.9.9 00"
+			},
+			wantErr: ErrInvalid,
+		},
+		{
+			name: "a platform with a slash",
+			change: func(s *Spec) {
+				s.Platform = "a/b"
+			},
+			wantErr: ErrInvalid,
+		},
+		{
+			name: "a dependency name with a newline",
+			change: func(s *Spec) {
+				s.Dependencies[0].Name = "rake\ninjected"
+			},
+			wantErr: ErrInvalid,
+		},
+		{
+			name: "an unknown operator of a dependency",
+			change: func(s *Spec) {
+				s.Dependencies[0].Requirements = requirement("|", "1")
+			},
+			wantErr: ErrInvalid,
+		},
+		{
+			name: "a dependency version with a newline",
+			change: func(s *Spec) {
+				s.Dependencies[0].Requirements = requirement(">=", "1\n2")
+			},
+			wantErr: ErrInvalid,
+		},
+		{
+			name: "a required Ruby version with a comma",
+			change: func(s *Spec) {
+				s.RequiredRuby = requirement(">=", "3,rubygems:1")
+			},
+			wantErr: ErrInvalid,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			spec := Spec{
+				Name:         "demo",
+				Version:      "1.0.0",
+				Platform:     "ruby",
+				RequiredRuby: requirement(">=", "3.1.0.a"),
+				RequiredGems: requirement("!=", "3"),
+				Dependencies: []Dependency{
+					{
+						Name:         "rake",
+						Type:         "runtime",
+						Requirements: requirement("~>", "13.0"),
+					},
+				},
+			}
+			tc.change(&spec)
+
+			if err := spec.validateIndexFields(); !errors.Is(err, tc.wantErr) {
+				t.Errorf("validateIndexFields = %v, want %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestInfoLineVersion(t *testing.T) {
 	t.Parallel()
 

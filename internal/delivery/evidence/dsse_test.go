@@ -131,6 +131,56 @@ func TestVerifySignature(t *testing.T) {
 	}
 }
 
+func TestParsePublicKeyRefusesTextAfterTheKey(t *testing.T) {
+	t.Parallel()
+
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	privateDER, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		after   string
+		wantErr bool
+	}{
+		{
+			name: "nothing",
+		},
+		{
+			name:  "blank lines",
+			after: "\n \r\n",
+		},
+		{
+			name: "the private key",
+			after: string(pem.EncodeToMemory(&pem.Block{
+				Type:  "PRIVATE KEY",
+				Bytes: privateDER,
+			})),
+			wantErr: true,
+		},
+		{
+			name:    "another public key",
+			after:   publicPEM(t, public),
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if _, _, err := ParsePublicKey(publicPEM(t, public) + tt.after); (err != nil) != tt.wantErr {
+				t.Errorf("ParsePublicKey = %v, want error %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestPAE(t *testing.T) {
 	t.Parallel()
 

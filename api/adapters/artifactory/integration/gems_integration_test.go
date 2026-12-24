@@ -21,9 +21,14 @@ import (
 
 func gemFile(t *testing.T, name, version string) []byte {
 	t.Helper()
+	return gemFileFor(t, name, version, "ruby")
+}
+
+func gemFileFor(t *testing.T, name, version, platform string) []byte {
+	t.Helper()
 
 	meta := "--- !ruby/object:Gem::Specification\nname: " + name + "\nversion: !ruby/object:Gem::Version\n  version: " + version +
-		"\nplatform: ruby\nauthors:\n- Relic\nsummary: demo\ndependencies:\n- !ruby/object:Gem::Dependency\n  name: rake\n" +
+		"\nplatform: " + platform + "\nauthors:\n- Relic\nsummary: demo\ndependencies:\n- !ruby/object:Gem::Dependency\n  name: rake\n" +
 		"  requirement: !ruby/object:Gem::Requirement\n    requirements:\n    - - \">=\"\n      - !ruby/object:Gem::Version\n        version: '13'\n" +
 		"  type: :runtime\n  prerelease: false\n"
 
@@ -251,6 +256,47 @@ func TestGemsRepository(t *testing.T) {
 		},
 	); resp.StatusCode != 404 {
 		t.Errorf("unknown gem info = %d", resp.StatusCode)
+	}
+
+	for _, tc := range []struct {
+		platform string
+		want     int
+	}{
+		{
+			platform: `"java\ninjected 9.9.9 00"`,
+			want:     422,
+		},
+		{
+			platform: "a/b",
+			want:     422,
+		},
+		{
+			platform: "x86_64-linux-gnu",
+			want:     200,
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "POST",
+			path:   "/artifactory/api/gems/gems/api/v1/gems",
+			body:   string(gemFileFor(t, "relic_native", "1.0.0", tc.platform)),
+		}); resp.StatusCode != tc.want {
+			t.Errorf("push for platform %s = %d %s, want %d", tc.platform, resp.StatusCode, body, tc.want)
+		}
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/gems-local/gems/relic_uploaded-1.0.0.gem",
+		body:   string(gemFileFor(t, "relic_uploaded", "1.0.0", `"java\ninjected 9.9.9 00"`)),
+	}); resp.StatusCode != 201 {
+		t.Fatalf("plain PUT = %d %s", resp.StatusCode, body)
+	}
+
+	if _, versions := do(t, srv, call{
+		method: "GET",
+		path:   "/artifactory/api/gems/gems/versions",
+	}); strings.Contains(versions, "injected") || !strings.Contains(versions, "relic_native 1.0.0-x86_64-linux-gnu ") {
+		t.Errorf("versions = %q, want relic_native and no injected line", versions)
 	}
 }
 

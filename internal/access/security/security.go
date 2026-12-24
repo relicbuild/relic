@@ -298,7 +298,7 @@ func (s *Service) putUser(ctx context.Context, u User, w userWrite) (created boo
 }
 
 func setUserGroups(ctx context.Context, q database.Querier, username string, groups []string) error {
-	if err := q.ClearUserGroups(ctx, username); err != nil {
+	if err := q.ClearInternalUserGroups(ctx, username); err != nil {
 		return err
 	}
 

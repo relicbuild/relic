@@ -374,11 +374,16 @@ func (p *Pusher) pushFile(ctx context.Context, t Target, cfg Config, it reposito
 		return false, err
 	}
 
-	if cfg.Effective() == DirectionFederated && remote.Found && remote.Modified.After(it.Modified) {
+	federated := cfg.Effective() == DirectionFederated
+	if federated && remote.Found && remote.Modified.After(it.Modified) {
 		return false, nil
 	}
 
 	same := remote.Found && strings.EqualFold(remote.Checksums.SHA1, it.Checksums.SHA1)
+	if federated && remote.Found && !same && remote.Modified.IsZero() {
+		return false, errors.New("kept on target: the target does not say when it was modified")
+	}
+
 	if same && !cfg.SyncProperties {
 		return false, nil
 	}

@@ -273,6 +273,47 @@ func TestEvidenceNeedsAFile(t *testing.T) {
 	}
 }
 
+func TestEvidenceAboutAFileAtTheRepositoryRootIsListed(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	f := newEvidenceFixture(t)
+
+	item, err := f.repos.Deploy(ctx, repository.DeployInput{
+		Repository: "libs-local",
+		Path:       "app.jar",
+		Body:       strings.NewReader("application"),
+		User:       "admin",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.subject = item.Checksums.SHA256
+
+	created, err := f.evidence.Create(ctx, Input{
+		Repository: "libs-local",
+		Path:       "app.jar",
+		Envelope:   f.envelope(t, f.signedByCI(t)),
+		User:       "admin",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	parent, name := repository.SplitPath("app.jar")
+
+	all, err := f.evidence.ForSubject(ctx, "libs-local", parent, name)
+	if err != nil || len(all) != 1 || all[0].ID != created.ID {
+		t.Errorf("ForSubject = %+v %v; want the evidence created", all, err)
+	}
+
+	current, err := f.evidence.ForCurrentContent(ctx, "libs-local", parent, name)
+	if err != nil || len(current) != 1 || current[0].ID != created.ID {
+		t.Errorf("ForCurrentContent = %+v %v; want the evidence created", current, err)
+	}
+}
+
 func TestDeletingAKeyUnverifiesItsEvidence(t *testing.T) {
 	t.Parallel()
 

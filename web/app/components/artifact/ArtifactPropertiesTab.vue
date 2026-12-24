@@ -26,11 +26,12 @@ async function edit(property?: Row) {
 }
 
 async function remove(property: Row) {
+  const { repo, path } = props
   if (!(await confirm.open({ title: `Remove property ${property.key}?` }).result)) {
     return
   }
   try {
-    await artifacts.deleteProperties({ repository: props.repo, path: props.path, keys: [property.key] })
+    await artifacts.deleteProperties({ repository: repo, path, keys: [property.key] })
     emit('changed')
   } catch (err) {
     toast.add({ title: 'Could not remove the property', description: relicErrorMessage(err, ''), color: 'error' })

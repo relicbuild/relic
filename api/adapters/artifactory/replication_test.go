@@ -169,6 +169,12 @@ func TestTargetFiles(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "a document without files",
+			body:    `{"uri": "https://peer.example/artifactory/api/storage/libs"}`,
+			limit:   1 << 20,
+			wantErr: true,
+		},
+		{
 			name:    "a truncated listing",
 			body:    `{"files": [{"uri": "/a"}`,
 			limit:   1 << 20,

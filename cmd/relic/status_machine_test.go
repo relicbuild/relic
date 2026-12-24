@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,7 +48,7 @@ func runningServer(t *testing.T) (string, []byte) {
 
 	directory, err := servertls.OpenDirectory(t.Context(), t.TempDir(), []string{
 		"127.0.0.1",
-	}, time.Now)
+	}, time.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

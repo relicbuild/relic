@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -366,5 +367,47 @@ echo "extract of $last"
 	); err != nil ||
 		!strings.HasSuffix(strings.TrimSpace(string(data)), "/bin/b") {
 		t.Errorf("extract of /bin/b = %q, %v", data, err)
+	}
+
+	if err := os.MkdirAll(filepath.Join(g.DatabaseDir, "index"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(g.DatabaseDir, "index", "db.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := filepath.Abs(filepath.Join("testdata", "govulncheck-reach.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	g.Exec.Path = filepath.Join(t.TempDir(), "govulncheck")
+	scripttest.Write(t, g.Exec.Path, `#!/bin/sh
+for last; do :; done
+[ "$1" = -mode=extract ] && { echo "extract of $last"; exit 0; }
+grep -q '/bin/b$' "$last" && exit 3
+cat '`+report+`'
+`)
+
+	analysis, err = g.Analyze(t.Context(), "dir:"+root, sbom, t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "/bin/b") {
+		t.Errorf("err = %v, want the failed analysis of /bin/b", err)
+	}
+
+	if !analysis.DatabasePresent || len(analysis.Extracts) != 2 {
+		t.Errorf("analysis = %+v, want both extracts and the database present", analysis)
+	}
+
+	if !slices.ContainsFunc(analysis.Vulnerabilities, func(v GoVulnerability) bool {
+		return v.OSV == "GO-2021-0113" && v.Reachable
+	}) {
+		t.Errorf("vulnerabilities = %+v, want what /bin/c reaches", analysis.Vulnerabilities)
+	}
+
+	for _, v := range analysis.Vulnerabilities {
+		if !v.Reachable {
+			t.Errorf("%s is not reachable, although /bin/b was not analyzed", v.OSV)
+		}
 	}
 }

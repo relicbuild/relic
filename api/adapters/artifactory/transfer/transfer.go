@@ -274,7 +274,14 @@ func (im *importer) copyRepositories(ctx context.Context, repos []repoSummary) {
 	}
 
 	for _, r := range membersFirst(virtuals) {
-		copied[r.Name] = im.writeRepository(ctx, im.withCopiedMembers(ctx, r, copied))
+		virtual, err := im.withCopiedMembers(ctx, r, copied)
+		if err != nil {
+			im.fail("repository %s: %v", r.Name, err)
+
+			continue
+		}
+
+		copied[r.Name] = im.writeRepository(ctx, virtual)
 	}
 }
 
@@ -315,21 +322,33 @@ func (im *importer) withCopiedMembers(
 	ctx context.Context,
 	r repository.Repository,
 	copied map[string]bool,
-) repository.Repository {
+) (repository.Repository, error) {
 	if r.Config.Virtual == nil {
-		return r
+		return r, nil
 	}
 
 	virtual := *r.Config.Virtual
-	virtual.Members = slices.DeleteFunc(slices.Clone(virtual.Members), func(member string) bool {
-		if copied[member] || im.destinationHas(ctx, member) {
-			return false
+	members := make([]string, 0, len(virtual.Members))
+
+	for _, member := range virtual.Members {
+		exists := copied[member]
+		if !exists {
+			var err error
+			if exists, err = im.destinationHas(ctx, member); err != nil {
+				return repository.Repository{}, fmt.Errorf("look up member %s: %w", member, err)
+			}
 		}
 
-		im.note("repository %s: member %s was not imported and is left out", r.Name, member)
+		if !exists {
+			im.note("repository %s: member %s was not imported and is left out", r.Name, member)
 
-		return true
-	})
+			continue
+		}
+
+		members = append(members, member)
+	}
+
+	virtual.Members = members
 
 	if virtual.DeployTo != "" && !slices.Contains(virtual.Members, virtual.DeployTo) {
 		virtual.DeployTo = ""
@@ -337,17 +356,15 @@ func (im *importer) withCopiedMembers(
 
 	r.Config.Virtual = &virtual
 
-	return r
+	return r, nil
 }
 
-func (im *importer) destinationHas(ctx context.Context, key string) bool {
+func (im *importer) destinationHas(ctx context.Context, key string) (bool, error) {
 	_, err := im.relic.repositories.GetRepository(ctx, &relicv1.GetRepositoryRequest{
 		Name: key,
 	})
 
-	exists, err := found(err)
-
-	return exists && err == nil
+	return found(err)
 }
 
 func (im *importer) readRepository(ctx context.Context, key string) (repository.Repository, bool) {

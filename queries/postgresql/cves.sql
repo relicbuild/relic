@@ -58,14 +58,14 @@ ON CONFLICT (name) DO UPDATE SET version = EXCLUDED.version, fetched = EXCLUDED.
 -- name: ListCVEPage :many
 -- Sort keys: epss (default), cvss, published, affected, id.
 WITH affected AS (
-    SELECT c.id,
+    SELECT v.id,
            count(DISTINCT f.sha256)  AS artifacts,
            count(DISTINCT f.purl)    AS packages,
            min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END)::int AS severity_rank
-    FROM cves c
-    JOIN scan_findings f ON f.vuln_id = c.id OR c.id = ANY(f.cves)
+    FROM scan_findings f
+    CROSS JOIN LATERAL (SELECT DISTINCT unnest(f.cves || f.vuln_id) AS id) v
     WHERE EXISTS (SELECT 1 FROM items i WHERE i.sha256 = f.sha256 AND i.type = 'file')
-    GROUP BY c.id
+    GROUP BY v.id
 )
 SELECT c.id, c.title, c.published, c.cvss_score, c.cvss_version, c.epss, c.epss_percentile, c.kev_added, c.kev_ransomware,
        c.ssvc_exploitation, a.artifacts, a.packages, a.severity_rank
@@ -85,13 +85,15 @@ ORDER BY
 LIMIT @max_rows OFFSET @skip;
 
 -- name: CountCVEs :one
-SELECT count(*) FROM cves c
-JOIN LATERAL (
-    SELECT min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END)::int AS severity_rank
+WITH affected AS (
+    SELECT v.id,
+           min(CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END)::int AS severity_rank
     FROM scan_findings f
-    WHERE (f.vuln_id = c.id OR c.id = ANY(f.cves))
-      AND EXISTS (SELECT 1 FROM items i WHERE i.sha256 = f.sha256 AND i.type = 'file')
-) a ON a.severity_rank IS NOT NULL
+    CROSS JOIN LATERAL (SELECT DISTINCT unnest(f.cves || f.vuln_id) AS id) v
+    WHERE EXISTS (SELECT 1 FROM items i WHERE i.sha256 = f.sha256 AND i.type = 'file')
+    GROUP BY v.id
+)
+SELECT count(*) FROM cves c JOIN affected a ON a.id = c.id
 WHERE (@query::text = '' OR strpos(lower(c.id), lower(@query)) > 0 OR strpos(lower(c.title), lower(@query)) > 0)
   AND (NOT @kev_only::bool OR c.kev_added IS NOT NULL)
   AND (@min_epss::float8 <= 0 OR c.epss >= @min_epss)

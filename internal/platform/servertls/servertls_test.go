@@ -119,14 +119,14 @@ func TestOpenDirectoryKeepsItsAuthority(t *testing.T) {
 
 	first, err := OpenDirectory(t.Context(), dir, []string{
 		"localhost",
-	}, clock)
+	}, clock, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	again, err := OpenDirectory(t.Context(), dir, []string{
 		"localhost",
-	}, clock)
+	}, clock, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestOpenDirectoryKeepsItsAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := OpenDirectory(t.Context(), dir, nil, clock); err == nil {
+	if _, err := OpenDirectory(t.Context(), dir, nil, clock, slog.New(slog.DiscardHandler)); err == nil {
 		t.Error("a directory with ca.crt but no ca.key got a new certificate authority")
 	}
 }
@@ -180,12 +180,15 @@ func TestDirectoryRenewsBeforeExpiry(t *testing.T) {
 	t.Parallel()
 
 	now := issueTime
+	path := t.TempDir()
 
-	dir, err := OpenDirectory(t.Context(), t.TempDir(), []string{
+	var logged bytes.Buffer
+
+	dir, err := OpenDirectory(t.Context(), path, []string{
 		"localhost",
 	}, func() time.Time {
 		return now
-	})
+	}, slog.New(slog.NewTextHandler(&logged, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +206,26 @@ func TestDirectoryRenewsBeforeExpiry(t *testing.T) {
 
 	now = issueTime.Add(certificateLifetime - renewBefore + time.Hour)
 
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 3 {
+		if served, err := dir.GetCertificate(nil); err != nil || served != first {
+			t.Fatalf("with a missing directory, served %v, %v; want the current certificate", served, err)
+		}
+	}
+
+	if n := strings.Count(logged.String(), "TLS certificate cannot be renewed"); n != 1 {
+		t.Errorf("three handshakes logged %d failed renewals, want 1: %s", n, logged.String())
+	}
+
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	now = now.Add(renewalRetryDelay)
+
 	renewed, err := dir.GetCertificate(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +233,16 @@ func TestDirectoryRenewsBeforeExpiry(t *testing.T) {
 
 	if renewed == first || !renewed.Leaf.NotAfter.After(first.Leaf.NotAfter) {
 		t.Error("a certificate close to expiry was not renewed")
+	}
+
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+
+	now = renewed.Leaf.NotAfter
+
+	if _, err := dir.GetCertificate(nil); err == nil {
+		t.Error("an expired certificate that cannot be renewed was served")
 	}
 }
 
@@ -347,7 +380,7 @@ func TestConfigVersions(t *testing.T) {
 
 	dir, err := OpenDirectory(t.Context(), t.TempDir(), []string{
 		"127.0.0.1",
-	}, time.Now)
+	}, time.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -495,7 +528,7 @@ func writeKeyPair(t *testing.T, certificatePath, keyPath, hostname string, now t
 		hostname,
 	}, func() time.Time {
 		return now
-	})
+	}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
