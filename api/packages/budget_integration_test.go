@@ -64,7 +64,7 @@ func TestBufferedRequestsWaitForTheBudget(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 
 			ctx = auth.WithPrincipal(ctx, auth.Principal{

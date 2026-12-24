@@ -43,6 +43,10 @@ func gitLFSObjectPath(oid string) string {
 	return "objects/" + oid[0:2] + "/" + oid[2:4] + "/" + oid
 }
 
+func gitLFSSignedText(operation, link string) string {
+	return "git-lfs-" + operation + "\n" + link
+}
+
 func gitLFSJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", gitLFSMediaType)
 	w.WriteHeader(status)
@@ -207,10 +211,11 @@ func (h *Handler) gitLFSBatchAnswer(
 	}
 
 	link := m.Prefix + url.PathEscape(repoKey) + "/objects/" + o.Oid
+	signature := h.tokens.SignPath(gitLFSSignedText(operation, link), user, gitLFSLinkTTL)
 	answer["authenticated"] = true
 	answer["actions"] = map[string]any{
 		operation: map[string]any{
-			"href":       origin(r) + link + "?" + h.tokens.SignPath(link, user, gitLFSLinkTTL),
+			"href":       origin(r) + link + "?" + signature,
 			"expires_in": int(gitLFSLinkTTL.Seconds()),
 		},
 	}
@@ -218,10 +223,16 @@ func (h *Handler) gitLFSBatchAnswer(
 	return answer
 }
 
-func (h *Handler) gitLFSSigner(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (h *Handler) gitLFSSigner(w http.ResponseWriter, r *http.Request, operation string) (string, bool) {
 	q := r.URL.Query()
 
-	user, err := h.tokens.VerifyPath(r.URL.EscapedPath(), q.Get("user"), q.Get("exp"), q.Get("kid"), q.Get("sig"))
+	user, err := h.tokens.VerifyPath(
+		gitLFSSignedText(operation, r.URL.EscapedPath()),
+		q.Get("user"),
+		q.Get("exp"),
+		q.Get("kid"),
+		q.Get("sig"),
+	)
 	if err != nil {
 		gitLFSError(w, http.StatusForbidden, "invalid or expired transfer link")
 		return "", false
@@ -236,7 +247,7 @@ func (h *Handler) gitLFSSigner(w http.ResponseWriter, r *http.Request) (string, 
 }
 
 func (h *Handler) gitLFSDownload(w http.ResponseWriter, r *http.Request) {
-	user, ok := h.gitLFSSigner(w, r)
+	user, ok := h.gitLFSSigner(w, r, "download")
 	if !ok {
 		return
 	}
@@ -267,7 +278,7 @@ func (h *Handler) gitLFSDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) gitLFSUpload(w http.ResponseWriter, r *http.Request) {
-	user, ok := h.gitLFSSigner(w, r)
+	user, ok := h.gitLFSSigner(w, r, "upload")
 	if !ok {
 		return
 	}

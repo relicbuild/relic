@@ -327,6 +327,13 @@ func TestDockerRegistry(t *testing.T) {
 
 	if resp, found := do(t, srv, call{
 		method: "GET",
+		path:   "/v1/search?q=app&n=100&page=9223372036854775807",
+	}); resp.StatusCode != 200 || !strings.Contains(found, `"results":[]`) {
+		t.Errorf("docker search past the last page = %d %s, want no results", resp.StatusCode, found)
+	}
+
+	if resp, found := do(t, srv, call{
+		method: "GET",
 		path:   "/v1/search?q=app",
 		noAuth: true,
 	}); resp.StatusCode != 200 || strings.Contains(found, "org/app") {

@@ -99,40 +99,19 @@ function expandSelection() {
 
 watch([selectedRepo, selectedPath], expandSelection, { immediate: true })
 
-function find(nodes: Node[] | undefined, key: string): Node | undefined {
-  for (const n of nodes ?? []) {
-    if (n.key === key) {
-      return n
-    }
-    if (key.startsWith(`${n.key}/`)) {
-      return find(n.children, key)
-    }
-  }
-}
-
-async function load(node: Node) {
+async function load(node: Node): Promise<Node[]> {
   const res = await artifacts.listChildren({ repository: node.repo, path: node.path })
-  node.children = res.items.map(item => toNode(item, node.repo))
-  node.loaded = true
+  return res.items.map(item => toNode(item, node.repo))
 }
 
 watch([expanded, roots], async () => {
-  for (const key of expanded.value) {
-    const node = find(roots.value ?? undefined, key)
-    if (!node?.folder || node.loaded) {
-      continue
-    }
-    node.loaded = true
-    try {
-      await load(node)
-    } catch (err) {
-      node.loaded = false
-      toast.add({ title: 'Could not open folder', description: relicErrorMessage(err, key), color: 'error' })
-    }
+  const failures = await openExpandedFolders(() => roots.value ?? undefined, expanded, load)
+  for (const f of failures) {
+    toast.add({ title: 'Could not open folder', description: relicErrorMessage(f.error, f.key), color: 'error' })
   }
 }, { deep: true, immediate: true })
 
-const selectedNode = computed(() => selectedRepo.value ? find(roots.value ?? undefined, keyOf(selectedRepo.value, selectedPath.value)) : undefined)
+const selectedNode = computed(() => selectedRepo.value ? findFolderNode(roots.value ?? undefined, keyOf(selectedRepo.value, selectedPath.value)) : undefined)
 
 const isMobile = useBreakpoints(breakpointsTailwind).smaller('lg')
 const detailsOpen = ref(false)
