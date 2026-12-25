@@ -3,7 +3,9 @@
 package webhook_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -311,6 +313,49 @@ func TestDeliveries(t *testing.T) {
 	if list, _ := svc.Deliveries(ctx, "unreadable", 1); len(list) != 1 || list[0].Status != "pending" ||
 		list[0].Attempts != 0 {
 		t.Errorf("a delivery whose webhook could not be read = %+v, want pending for the next dispatch", list)
+	}
+
+	dispatchCtx, endDispatch := context.WithCancel(ctx)
+	defer endDispatch()
+
+	hanging := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+
+		endDispatch()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(hanging.Close)
+
+	if _, err := svc.Put(ctx, webhook.Webhook{
+		Name: "hanging",
+		URL:  hanging.URL,
+		Events: []string{
+			events.ArtifactDeployed,
+		},
+		Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if _, err := svc.Ping(ctx, "hanging", "admin"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if n, err := svc.Dispatch(dispatchCtx); n != 1 || !errors.Is(err, context.Canceled) {
+		t.Errorf("a dispatch canceled during its first delivery = %d, %v; want 1, %v", n, err, context.Canceled)
+	}
+
+	list, err = svc.Deliveries(ctx, "hanging", 10)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("deliveries of the ended dispatch = %+v, %v", list, err)
+	}
+
+	for _, d := range list {
+		if d.Status != "pending" || d.Attempts != 0 {
+			t.Errorf("a delivery the ended dispatch did not finish = %+v, want pending without an attempt", d)
+		}
 	}
 }
 

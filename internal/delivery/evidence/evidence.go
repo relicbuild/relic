@@ -437,6 +437,10 @@ func (s *Service) subjectEvidence(
 	repoKey, path, name string,
 	currentContent bool,
 ) ([]Evidence, error) {
+	if path == repository.RootPath {
+		path = ""
+	}
+
 	subject, err := s.repos.Stat(ctx, repoKey, repository.JoinPath(path, name))
 	if errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrRepositoryNotFound) {
 		return []Evidence{}, nil

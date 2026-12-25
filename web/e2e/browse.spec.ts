@@ -68,6 +68,39 @@ test('a folder that does not load closes, and opens on the next click', async ({
   await api(request, 'RepositoryService/DeleteRepository', { name: local })
 })
 
+test('deleting while the next item loads deletes the item the dialog names', async ({ page, request }) => {
+  const local = unique('ui-browse-delete')
+  await api(request, 'RepositoryService/CreateRepository', { repository: { name: local, class: 'REPOSITORY_CLASS_LOCAL', format: 'FORMAT_GENERIC' } })
+  await upload(request, local, 'first.txt', 'first')
+  await upload(request, local, 'second.txt', 'second')
+
+  await page.goto(`/browse?repo=${local}&path=first.txt`)
+  const actions = page.getByRole('button', { name: 'Actions' })
+  await expect(actions).toBeVisible()
+
+  const itemDetails = '**/relic.v1.ArtifactService/GetItemDetails*'
+  let loadSecond = () => {}
+  const secondMayLoad = new Promise<void>((resolve) => {
+    loadSecond = resolve
+  })
+  await page.route(itemDetails, async (route) => {
+    await secondMayLoad
+    await route.continue()
+  })
+  await page.getByRole('treeitem', { name: 'second.txt', exact: true }).click()
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  const dialog = page.getByRole('dialog', { name: /first\.txt/ })
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  await toast(page, 'first.txt deleted')
+  loadSecond()
+
+  await expect(page.getByRole('treeitem', { name: 'first.txt', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('treeitem', { name: 'second.txt', exact: true })).toBeVisible()
+  await page.unroute(itemDetails)
+  await api(request, 'RepositoryService/DeleteRepository', { name: local })
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 

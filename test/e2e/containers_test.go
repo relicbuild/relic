@@ -164,10 +164,10 @@ func copyImage(ctx context.Context, c testcontainers.Container, image string) er
 	save := exec.CommandContext(ctx, "docker", "save", "--platform", strings.TrimSpace(string(platform)), image)
 	load := exec.CommandContext(ctx, "docker", "exec", "-i", c.GetContainerID(), "docker", "load", "-q")
 
-	var out bytes.Buffer
+	var saveOutput, loadOutput bytes.Buffer
 
-	save.Stderr = &out
-	load.Stdout, load.Stderr = &out, &out
+	save.Stderr = &saveOutput
+	load.Stdout, load.Stderr = &loadOutput, &loadOutput
 
 	if load.Stdin, err = save.StdoutPipe(); err != nil {
 		return err
@@ -179,7 +179,13 @@ func copyImage(ctx context.Context, c testcontainers.Container, image string) er
 
 	loadErr := load.Run()
 	if err := errors.Join(save.Wait(), loadErr); err != nil {
-		return fmt.Errorf("load %s: %w\n%s", image, err, lastLines(out.Bytes(), 30))
+		return fmt.Errorf(
+			"load %s: %w\n%s\n%s",
+			image,
+			err,
+			lastLines(saveOutput.Bytes(), 30),
+			lastLines(loadOutput.Bytes(), 30),
+		)
 	}
 
 	return nil

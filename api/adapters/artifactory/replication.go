@@ -528,6 +528,8 @@ func decodeTargetFiles(dec *json.Decoder) ([]string, error) {
 
 	var paths []string
 
+	hasFiles := false
+
 	for dec.More() {
 		key, err := dec.Token()
 		if err != nil {
@@ -542,6 +544,8 @@ func decodeTargetFiles(dec *json.Decoder) ([]string, error) {
 
 			continue
 		}
+
+		hasFiles = true
 
 		if err := expectDelim(dec, '['); err != nil {
 			return nil, err
@@ -566,7 +570,15 @@ func decodeTargetFiles(dec *json.Decoder) ([]string, error) {
 		}
 	}
 
-	return paths, expectDelim(dec, '}')
+	if err := expectDelim(dec, '}'); err != nil {
+		return nil, err
+	}
+
+	if !hasFiles {
+		return nil, errors.New("the document lists no files")
+	}
+
+	return paths, nil
 }
 
 func expectDelim(dec *json.Decoder, want json.Delim) error {

@@ -170,6 +170,10 @@ func TestReleaseManifestIsSignedAndImportVerifiesIt(t *testing.T) {
 		t.Fatalf("the manifest's %d signatures do not verify with the %s key", len(env.Signatures), release.SigningKey)
 	}
 
+	if err := releases.SetTag(ctx, "", "app", "1.0", "stable"); err != nil {
+		t.Fatal(err)
+	}
+
 	exported, err := releases.Export(ctx, "", "app", "1.0", "admin")
 	if err != nil {
 		t.Fatal(err)
@@ -223,5 +227,9 @@ func TestReleaseManifestIsSignedAndImportVerifiesIt(t *testing.T) {
 
 	if _, err := releases.Import(ctx, bytes.NewReader(archive), int64(len(archive)), "admin"); err != nil {
 		t.Fatalf("import of the exported archive: %v", err)
+	}
+
+	if imported, err := releases.Get(ctx, "", "app", "1.0"); err != nil || imported.Tag != "stable" {
+		t.Errorf("imported release = %+v %v, want the exported tag stable", imported, err)
 	}
 }

@@ -233,7 +233,7 @@ func TestSecretsAtRest(t *testing.T) {
 		t.Errorf("repository config leaks the password: %s", body)
 	}
 
-	do(
+	if resp, body := do(
 		t,
 		srv,
 		call{
@@ -244,7 +244,10 @@ func TestSecretsAtRest(t *testing.T) {
 				"Content-Type": "application/json",
 			},
 		},
-	)
+	); resp.StatusCode != http.StatusCreated {
+		t.Errorf("create replication = %d %s, want 201", resp.StatusCode, body)
+	}
+
 	do(
 		t,
 		srv,

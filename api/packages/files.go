@@ -296,7 +296,13 @@ func MimeType(name string) string {
 }
 
 func (h *Handler) listing(w http.ResponseWriter, r *http.Request, folder repository.Item) {
-	children, err := h.repos.Children(r.Context(), folder)
+	ctx, err := h.visibility(r.Context())
+	if err != nil {
+		h.writeError(w, r, err)
+		return
+	}
+
+	children, err := h.repos.Children(ctx, folder)
 	if err != nil {
 		h.writeError(w, r, err)
 		return

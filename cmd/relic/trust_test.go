@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,7 +23,7 @@ func TestTrustedAuthority(t *testing.T) {
 
 	directory, err := servertls.OpenDirectory(t.Context(), t.TempDir(), []string{
 		"127.0.0.1",
-	}, time.Now)
+	}, time.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestTrustedAuthority(t *testing.T) {
 
 	other, err := servertls.OpenDirectory(t.Context(), t.TempDir(), []string{
 		"127.0.0.1",
-	}, time.Now)
+	}, time.Now, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

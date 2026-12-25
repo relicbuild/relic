@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,7 +19,7 @@ func TestGenerateWritesNothingWhenInterrupted(t *testing.T) {
 	scripttest.Write(t, jf, `#!/bin/sh
 case "$1" in
 --version) echo "jf version 2.124.0" ;;
-completion) echo "complete -c jf -n '__fish_use_subcommand' -a rt" ;;
+completion) ;;
 *) while :; do :; done ;;
 esac
 `)
@@ -33,8 +34,8 @@ esac
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 
-	if err := generate(ctx, jf, rules, inventory); err == nil {
-		t.Error("generate after an interruption returned no error")
+	if err := generate(ctx, jf, rules, inventory); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("generate after an interruption = %v, want the deadline exceeded", err)
 	}
 
 	if _, err := os.Stat(inventory); err == nil {

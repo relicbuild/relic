@@ -172,6 +172,20 @@ func TestItemQuery(t *testing.T) {
 			},
 		},
 		{
+			"a time matched as text",
+			`items.find({"created":{"$match":"2024-01-15T10:30:00.000Z"}})`,
+			iq.Query{
+				Criteria: iq.All{
+					iq.Compare{
+						Field: iq.FieldCreated,
+						Op:    iq.OpMatch,
+						Value: "2024-01-15T10:30:00.000Z",
+					},
+					files,
+				},
+			},
+		},
+		{
 			"sort offset limit",
 			`items.find({"type":"folder"}).sort({"$desc":["created","name"]}).offset(2).limit(3)`,
 			iq.Query{
@@ -276,18 +290,5 @@ func TestPlanItemsRejects(t *testing.T) {
 				t.Errorf("PlanItems(%s) error = %v", src, err)
 			}
 		})
-	}
-}
-
-func TestPlanItemsMatchesATimeAsText(t *testing.T) {
-	t.Parallel()
-
-	q, err := Parse(`items.find({"created":{"$match":"2024-01-15T10:30:00.000Z"}})`)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := PlanItems(q); err != nil {
-		t.Errorf("PlanItems with $match on a timestamp = %v, want the match planned", err)
 	}
 }

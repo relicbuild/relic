@@ -179,11 +179,16 @@ func (s *Service) Push(ctx context.Context, repoKey string, file *os.File, user 
 	lock := "nuget-push:" + repoKey + "\x00" + strings.ToLower(id) + "\x00" + strings.ToLower(version)
 
 	err = s.repos.WithLock(ctx, lock, func() error {
-		if _, err := s.localPackage(ctx, repoKey, id, version); err == nil {
+		_, err := s.localPackage(ctx, repoKey, id, version)
+		if err == nil {
 			return fmt.Errorf("%w: %s %s", ErrExists, id, version)
 		}
 
-		_, err := s.repos.Deploy(ctx, repository.DeployInput{
+		if !errors.Is(err, ErrNotFound) {
+			return err
+		}
+
+		_, err = s.repos.Deploy(ctx, repository.DeployInput{
 			Repository: repoKey,
 			Path:       Path(id, version),
 			Body:       file,
@@ -341,7 +346,7 @@ func (s *Service) localPackages(ctx context.Context, repoKey, id string) (map[st
 		}
 
 		if ok && ValidVersion(v) {
-			out[v] = it
+			out[strings.ToLower(normalizeVersion(v))] = it
 		}
 	}
 
@@ -514,7 +519,7 @@ func (s *Service) adopt(
 		)
 	}
 
-	name := n.Metadata.ID + "." + n.Metadata.Version + ".nupkg"
+	name := Path(n.Metadata.ID, n.Metadata.Version)
 	if name == fetched.Path() {
 		return fetched, nil
 	}

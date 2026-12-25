@@ -14,6 +14,7 @@ import (
 	"time"
 	"uuid"
 
+	"relic/internal/access/auth"
 	"relic/internal/access/project"
 	"relic/internal/artifacts/itemquery"
 	"relic/internal/artifacts/repository"
@@ -274,6 +275,41 @@ type Access struct {
 	CanReadBuild func(repository, name string) bool
 }
 
+// CallerAccess is what perms grant subject, each repository taken with its
+// own class; a repository that cannot be looked up grants nothing.
+func (s *Service) CallerAccess(ctx context.Context, subject auth.Subject, perms auth.Permissions) Access {
+	permitted := func(repoKey, path string, action auth.Action) bool {
+		r, err := s.repos.GetRepository(ctx, repoKey)
+		if err != nil {
+			if !errors.Is(err, repository.ErrRepositoryNotFound) {
+				s.log.ErrorContext(ctx, "release access: repository lookup failed", "repository", repoKey, "error", err)
+			}
+
+			return false
+		}
+
+		return perms.CanInRepository(subject, auth.Repository{
+			Name:  r.Name,
+			Class: string(r.Class),
+		}, path, action)
+	}
+
+	return Access{
+		CanRead: func(repoKey, path string) bool {
+			return permitted(repoKey, path, auth.ActionRead)
+		},
+		CanWrite: func(repoKey, path string) bool {
+			return permitted(repoKey, path, auth.ActionWrite)
+		},
+		CanDelete: func(repoKey, path string) bool {
+			return permitted(repoKey, path, auth.ActionDelete)
+		},
+		CanReadBuild: func(repoKey, name string) bool {
+			return perms.CanBuild(subject, repoKey, name, auth.ActionRead)
+		},
+	}
+}
+
 func (a Access) canRead(repository, path string) bool {
 	return a.CanRead == nil || a.CanRead(repository, path)
 }
@@ -451,7 +487,7 @@ func (s *Service) Finalize(ctx context.Context, project, name, version, user str
 
 // releaseLock serializes the creation and changes of one release version.
 func releaseLock(project, name, version string) string {
-	return "release:" + project + "/" + name + "/" + version
+	return "release:" + ownerProject(project) + "/" + name + "/" + version
 }
 
 func (s *Service) materialize(ctx context.Context, b *Release, entries []entry, user string) error {
@@ -697,6 +733,12 @@ func (s *Service) Delete(ctx context.Context, project, name, version string) (er
 		done(err)
 	}()
 
+	return s.db.WithLock(ctx, releaseLock(project, name, version), func() error {
+		return s.deleteVersion(ctx, project, name, version)
+	})
+}
+
+func (s *Service) deleteVersion(ctx context.Context, project, name, version string) error {
 	b, err := s.Get(ctx, project, name, version)
 	if err != nil {
 		return err

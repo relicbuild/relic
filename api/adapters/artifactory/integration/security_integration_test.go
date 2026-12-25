@@ -301,6 +301,20 @@ func TestSecurityRegressions(t *testing.T) {
 		if !strings.Contains(list, "rel.jar") {
 			t.Errorf("deep list misses readable files: %s", list)
 		}
+
+		for _, path := range []string{
+			"/artifactory/libs-local/",
+			"/maven/libs-local/",
+		} {
+			resp, listing := as(call{
+				method: "GET",
+				path:   path,
+			})
+			if resp.StatusCode != http.StatusOK || strings.Contains(listing, "secret") ||
+				!strings.Contains(listing, "rel.jar") {
+				t.Errorf("GET %s = %d %s, want rel.jar without the excluded folder", path, resp.StatusCode, listing)
+			}
+		}
 	})
 
 	t.Run("properties on an upload need annotate", func(t *testing.T) {

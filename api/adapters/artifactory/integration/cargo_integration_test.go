@@ -350,6 +350,14 @@ func TestCargoRegistry(t *testing.T) {
 		t.Errorf("yank through the virtual = %d", resp.StatusCode)
 	}
 
+	if resp, index := do(t, srv, call{
+		method: "GET",
+		path:   vapi + "/index/vi/a_/via_virtual",
+	}); resp.StatusCode != 200 ||
+		!strings.Contains(index, `"yanked":true`) {
+		t.Errorf("virtual index after yank = %d %q", resp.StatusCode, index)
+	}
+
 	if _, found := do(t, srv, call{
 		method: "GET",
 		path:   vapi + "/api/v1/crates?q=via",

@@ -233,7 +233,8 @@ func TestSavingAGroupKeepsProvisionedMembers(t *testing.T) {
 	tests := []struct {
 		name string
 		// saved are the members an administrator saves after provisioning.
-		saved []string
+		saved          []string
+		savedSamGroups []string
 		// deprovision removes Sam through the directory after the save.
 		deprovision bool
 		want        []string
@@ -254,6 +255,30 @@ func TestSavingAGroupKeepsProvisionedMembers(t *testing.T) {
 			saved: []string{
 				"alice",
 			},
+			want: []string{
+				"Sam.Smith",
+				"alice",
+			},
+		},
+		{
+			name: "Sam saved with the groups Sam has, then deprovisioned",
+			saved: []string{
+				"alice",
+			},
+			savedSamGroups: []string{
+				"eng",
+			},
+			deprovision: true,
+			want: []string{
+				"alice",
+			},
+		},
+		{
+			name: "Sam saved without groups stays in the provisioned one",
+			saved: []string{
+				"alice",
+			},
+			savedSamGroups: []string{},
 			want: []string{
 				"Sam.Smith",
 				"alice",
@@ -295,6 +320,16 @@ func TestSavingAGroupKeepsProvisionedMembers(t *testing.T) {
 				Name: "eng",
 			}, tt.saved); err != nil {
 				t.Fatal(err)
+			}
+
+			if tt.savedSamGroups != nil {
+				if _, err := sec.PutUser(ctx, security.User{
+					Name:   "Sam.Smith",
+					Email:  "sam@example.com",
+					Groups: tt.savedSamGroups,
+				}); err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			if tt.deprovision {

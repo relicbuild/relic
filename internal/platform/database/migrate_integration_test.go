@@ -4,10 +4,10 @@ package database_test
 
 import (
 	"errors"
-	"math"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"relic/internal/platform/database"
@@ -18,26 +18,30 @@ func TestMain(m *testing.M) { databasetest.Main(m) }
 
 func TestMigrateConcurrently(t *testing.T) {
 	t.Parallel()
-	db := databasetest.NewDBAt(t, math.MaxInt64)
+	db := databasetest.NewDBAt(t, 1)
 
-	var wg sync.WaitGroup
+	var (
+		wg              sync.WaitGroup
+		callersApplying atomic.Int32
+	)
 
-	errs := make(chan error, 8)
-
-	for range 8 {
+	for range 2 {
 		wg.Go(func() {
-			_, err := db.Migrate(t.Context())
-			errs <- err
+			applied, err := db.Migrate(t.Context())
+			if err != nil {
+				t.Errorf("concurrent migrate: %v", err)
+			}
+
+			if len(applied) > 0 {
+				callersApplying.Add(1)
+			}
 		})
 	}
 
 	wg.Wait()
-	close(errs)
 
-	for err := range errs {
-		if err != nil {
-			t.Errorf("concurrent migrate: %v", err)
-		}
+	if n := callersApplying.Load(); n != 1 {
+		t.Errorf("%d callers applied migrations, want 1", n)
 	}
 }
 

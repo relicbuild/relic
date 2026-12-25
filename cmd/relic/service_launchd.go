@@ -289,15 +289,12 @@ func launchdPlist(executable, settings, log string) string {
 func (l *launchd) uninstallActions(ctx context.Context) (remove, keep []machineAction) {
 	keep = existing(removal("the server's log", l.logPath()))
 
-	if !exists(l.definition()) {
-		return nil, keep
-	}
-
-	if _, loaded := l.properties(ctx); loaded {
+	properties, loaded := l.properties(ctx)
+	if loaded && (exists(l.definition()) || properties["path"] == l.definition()) {
 		remove = append(remove, l.bootoutAction())
 	}
 
-	remove = append(remove, removal("launch agent", l.definition()))
+	remove = append(remove, existing(removal("launch agent", l.definition()))...)
 
 	return remove, keep
 }

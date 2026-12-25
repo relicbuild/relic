@@ -1,6 +1,7 @@
 package xray
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -225,10 +226,30 @@ func TestKeepRelicCriteria(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		stored  policy.Rule
-		updated policy.Rule
-		want    policy.Rule
+		stored      policy.Rule
+		updated     policy.Rule
+		updatedKind policy.Kind
+		want        policy.Rule
 	}{
+		"a malicious rule turned into a license rule": {
+			stored: policy.Rule{
+				Name:      "r",
+				Malicious: true,
+			},
+			updated: policy.Rule{
+				Name: "r",
+				BannedLicenses: []string{
+					"GPL-3.0-only",
+				},
+			},
+			updatedKind: policy.KindLicense,
+			want: policy.Rule{
+				Name: "r",
+				BannedLicenses: []string{
+					"GPL-3.0-only",
+				},
+			},
+		},
 		"a malicious rule sent back unchanged stays malicious": {
 			stored: policy.Rule{
 				Name:      "r",
@@ -355,11 +376,13 @@ func TestKeepRelicCriteria(t *testing.T) {
 
 			got := KeepRelicCriteria(
 				policy.Policy{
+					Kind: cmp.Or(tt.updatedKind, policy.KindSecurity),
 					Rules: []policy.Rule{
 						tt.updated,
 					},
 				},
 				policy.Policy{
+					Kind: policy.KindSecurity,
 					Rules: []policy.Rule{
 						tt.stored,
 					},

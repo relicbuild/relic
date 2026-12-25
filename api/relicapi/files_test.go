@@ -1,10 +1,13 @@
 package relicapi
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -40,7 +43,7 @@ func TestWriteHTTPError(t *testing.T) {
 			name:   "an unavailable upstream",
 			err:    codeOf(fmt.Errorf("%w: connection refused", repository.ErrUpstream)),
 			status: http.StatusServiceUnavailable,
-			body:   `{"code":14,"message":"upstream error: connection refused","details":[]}`,
+			body:   `{"code":14,"message":"remote repository upstream is unavailable","details":[]}`,
 		},
 		{
 			name:   "an upload over the size limit",
@@ -84,6 +87,59 @@ func TestWriteHTTPError(t *testing.T) {
 
 			if tt.body != "" && rec.Body.String() != tt.body {
 				t.Errorf("body = %s, want %s", rec.Body, tt.body)
+			}
+		})
+	}
+}
+
+func TestUpstreamFailuresAreLoggedWithTheirCause(t *testing.T) {
+	t.Parallel()
+
+	const cause = "dial tcp 192.0.2.1:443: connect: connection refused"
+
+	upstreamErr := fmt.Errorf("%w: %s", repository.ErrUpstream, cause)
+
+	tests := []struct {
+		name   string
+		answer func(log *slog.Logger) error
+	}{
+		{
+			name: "a method call",
+			answer: func(log *slog.Logger) error {
+				next := func(context.Context, connect.Spec, connect.ServerStream) error {
+					return upstreamErr
+				}
+
+				return errorInterceptor(log)(next)(t.Context(), connect.Spec{}, nil)
+			},
+		},
+		{
+			name: "a file request",
+			answer: func(log *slog.Logger) error {
+				d := Dependencies{
+					Log: log,
+				}
+
+				return d.logged(
+					httptest.NewRequestWithContext(t.Context(), http.MethodGet, FilesPath+"remote/a.txt", nil),
+					upstreamErr,
+				)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var logged bytes.Buffer
+
+			ce := codeOf(tt.answer(slog.New(slog.NewTextHandler(&logged, nil))))
+			if ce.Code() != connect.CodeUnavailable || strings.Contains(ce.Message(), "dial tcp") {
+				t.Errorf("answer = %v %q, want Unavailable without the cause", ce.Code(), ce.Message())
+			}
+
+			if got := logged.String(); !strings.Contains(got, "level=WARN") || !strings.Contains(got, cause) {
+				t.Errorf("log = %q, want a warning with the cause", got)
 			}
 		})
 	}

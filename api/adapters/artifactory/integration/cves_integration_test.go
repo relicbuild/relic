@@ -433,6 +433,49 @@ func TestCVEIntelligence(t *testing.T) {
 			)
 		}
 	})
+	t.Run("a finding counts once for each CVE it names", func(t *testing.T) {
+		if err := db.InsertFinding(ctx, database.InsertFindingParams{
+			Sha256: claimed[1].Sha256,
+			VulnID: "CVE-2024-0001",
+			Cves: []string{
+				"CVE-2024-0001",
+				"CVE-2021-44228",
+			},
+			Severity:       "high",
+			PackageName:    "log4j-api",
+			PackageVersion: "2.14.1",
+			Purl:           "pkg:maven/org.apache.logging.log4j/log4j-api@2.14.1",
+			FixedVersions:  []string{},
+			Urls:           []string{},
+			Cvss:           []byte(`[]`),
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		page, err := scans.ListCves(ctx, &relicv1.ListCvesRequest{
+			Sort: "id",
+		})
+		if err != nil || page.GetTotal() != 2 || len(page.GetCves()) != 2 {
+			t.Fatalf("= %v %v", page, err)
+		}
+
+		for i, want := range []relicv1.Severity{
+			relicv1.Severity_SEVERITY_HIGH,
+			relicv1.Severity_SEVERITY_CRITICAL,
+		} {
+			got := page.GetCves()[i]
+			if got.GetArtifacts() != 2 || got.GetPackages() != 2 || got.GetSeverity() != want {
+				t.Errorf("%s = %v, want 2 artifacts, 2 packages and %v", got.GetId(), got, want)
+			}
+		}
+
+		high, err := scans.ListCves(ctx, &relicv1.ListCvesRequest{
+			Severity: relicv1.Severity_SEVERITY_HIGH,
+		})
+		if err != nil || high.GetTotal() != 1 || len(high.GetCves()) != 1 {
+			t.Errorf("high severity = %v %v, want one", high, err)
+		}
+	})
 	t.Run("administrators only", func(t *testing.T) {
 		//nolint:contextcheck // do sends with the subtest's context, through t
 		do(

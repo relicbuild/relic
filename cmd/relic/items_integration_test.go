@@ -130,6 +130,31 @@ func TestFileCommands(t *testing.T) {
 		t.Errorf("several sources = %q %v", out, err)
 	}
 
+	put(t, config, dir, "files-a/same/app.jar", "another jar")
+
+	if _, err := relic(
+		t,
+		config,
+		"",
+		"artifact",
+		"mv",
+		"files-b/copy/app.jar",
+		"files-a/same/app.jar",
+		"files-b/clash/",
+	); err == nil || !strings.Contains(err.Error(), "files-b/copy/app.jar") ||
+		!strings.Contains(err.Error(), "files-a/same/app.jar") {
+		t.Errorf("mv of two sources to one destination: err = %v, want both sources named", err)
+	}
+
+	for source, content := range map[string]string{
+		"files-b/copy/app.jar": "jar",
+		"files-a/same/app.jar": "another jar",
+	} {
+		if out, err := download(source); err != nil || out != content {
+			t.Errorf("%s after a refused mv = %q %v, want %q", source, out, err, content)
+		}
+	}
+
 	if _, err := relic(t, config, "", "artifact", "mv", "files-b/copy/app.jar", "files-b/moved/"); err != nil {
 		t.Fatal(err)
 	}
@@ -356,9 +381,23 @@ func TestLfsClean(t *testing.T) {
 		t.Errorf("referenced object = %q %v", out, err)
 	}
 
-	if out, err := relic(t, config, "", "artifact", "lfs", "clean", "--git-dir", work, "--dry-run"); err != nil ||
-		!strings.HasSuffix(out, "0 objects referenced, 1 stored, would delete 1\n") {
-		t.Errorf("default refs = %q %v", out, err)
+	if out, err := relic(t, config, "", "artifact", "lfs", "clean", "--git-dir", work); err == nil ||
+		!strings.Contains(err.Error(), "refs/remotes/**") {
+		t.Errorf("default refs without a remote = %q %v, want an error naming the pattern", out, err)
+	}
+
+	if out, err := relic(
+		t,
+		config,
+		"",
+		"artifact",
+		"download",
+		"lfs-objects/objects/aa/aa/"+keep,
+		"-o",
+		"-",
+	); err != nil ||
+		out != "kept" {
+		t.Errorf("object after a clean that matched no reference = %q %v", out, err)
 	}
 
 	gitRun("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -366,5 +405,14 @@ func TestLfsClean(t *testing.T) {
 	if out, err := relic(t, config, "", "artifact", "lfs", "clean", "--git-dir", work, "--dry-run"); err != nil ||
 		!strings.HasSuffix(out, "1 objects referenced, 1 stored, would delete 0\n") {
 		t.Errorf("default refs with a remote-tracking branch = %q %v", out, err)
+	}
+
+	gitRun("rm", "-q", "big.bin")
+	gitRun("commit", "-q", "-m", "no large files")
+	gitRun("update-ref", "refs/remotes/origin/main", "HEAD")
+
+	if out, err := relic(t, config, "", "artifact", "lfs", "clean", "--git-dir", work, "--dry-run"); err != nil ||
+		!strings.HasSuffix(out, "0 objects referenced, 1 stored, would delete 1\n") {
+		t.Errorf("a remote-tracking branch without pointers = %q %v", out, err)
 	}
 }

@@ -71,7 +71,8 @@ type GoAnalysis struct {
 
 // Analyze extracts the Go executables Syft found in source and, when the Go
 // vulnerability database is there, analyzes them; the extracts are kept to
-// analyze them again when the database changes.
+// analyze them again when the database changes. With an error it returns only
+// reachable vulnerabilities: the executable that failed may reach the others.
 func (g *GoReachability) Analyze(
 	ctx context.Context,
 	source string,
@@ -123,11 +124,18 @@ func (g *GoReachability) Analyze(
 
 	vulns, err := g.AnalyzeExtracts(ctx, extracts, scratch)
 
+	err = errors.Join(append(failures, err)...)
+	if err != nil {
+		vulns = slices.DeleteFunc(vulns, func(v GoVulnerability) bool {
+			return !v.Reachable
+		})
+	}
+
 	return GoAnalysis{
 		Vulnerabilities: vulns,
 		Extracts:        extracts,
 		DatabasePresent: true,
-	}, errors.Join(append(failures, err)...)
+	}, err
 }
 
 // HasDatabase reports whether the Go vulnerability database is there.
@@ -137,7 +145,8 @@ func (g *GoReachability) HasDatabase() bool {
 	}.Present()
 }
 
-// AnalyzeExtracts runs govulncheck on stored extracts.
+// AnalyzeExtracts runs govulncheck on stored extracts and returns what it
+// found in those it could analyze, with the errors of the others.
 func (g *GoReachability) AnalyzeExtracts(
 	ctx context.Context,
 	extracts []GoExtract,
@@ -145,24 +154,12 @@ func (g *GoReachability) AnalyzeExtracts(
 ) ([]GoVulnerability, error) {
 	found := map[string]*GoVulnerability{}
 
+	var failures []error
+
 	for i, e := range extracts {
-		data, err := gunzip(e.Data)
-		if err != nil {
-			return nil, fmt.Errorf("read the extract of %s: %w", e.Executable, err)
-		}
-
 		file := filepath.Join(scratch, "go-extract-"+strconv.Itoa(i)+".json")
-		if err := os.WriteFile(file, data, 0o600); err != nil {
-			return nil, err
-		}
-
-		out, err := g.Exec.run(ctx, "-mode=binary", "-format=json", "-db=file://"+g.DatabaseDir, file)
-		if err != nil {
-			return nil, err
-		}
-
-		if err := readGovulncheck(out, found); err != nil {
-			return nil, err
+		if err := g.analyzeExtract(ctx, e, file, found); err != nil {
+			failures = append(failures, fmt.Errorf("analyze the extract of %s: %w", e.Executable, err))
 		}
 	}
 
@@ -175,7 +172,30 @@ func (g *GoReachability) AnalyzeExtracts(
 		return strings.Compare(a.OSV+" "+a.Module, b.OSV+" "+b.Module)
 	})
 
-	return vulns, nil
+	return vulns, errors.Join(failures...)
+}
+
+func (g *GoReachability) analyzeExtract(
+	ctx context.Context,
+	extract GoExtract,
+	file string,
+	found map[string]*GoVulnerability,
+) error {
+	symbols, err := gunzip(extract.Data)
+	if err != nil {
+		return err
+	}
+
+	if err := os.WriteFile(file, symbols, 0o600); err != nil {
+		return err
+	}
+
+	report, err := g.Exec.run(ctx, "-mode=binary", "-format=json", "-db=file://"+g.DatabaseDir, file)
+	if err != nil {
+		return err
+	}
+
+	return readGovulncheck(report, found)
 }
 
 // goBinaryPaths are the files Syft read Go build information from.

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { toast, unique } from './helpers'
+import { api, toast, unique } from './helpers'
 
 const dump = {
   result: [{
@@ -31,3 +31,28 @@ test('end-of-life data is imported, and a policy on end of life is saved', async
   await toast(page, `Policy ${name} saved`)
   await expect(page.getByRole('row').filter({ hasText: name })).toContainText('end of life High+')
 })
+
+for (const { saved, kind, rule } of [
+  { saved: 'an end-of-life rule without a minimum severity', kind: 'POLICY_KIND_SECURITY', rule: { endOfLife: true } },
+  { saved: 'a misconfiguration rule without a minimum severity', kind: 'POLICY_KIND_SECURITY', rule: { misconfigurations: true } },
+  { saved: 'the condition of a license rule', kind: 'POLICY_KIND_LICENSE', rule: { bannedLicenses: ['GPL-3.0-only'], condition: 'repository == "example"' } }
+]) {
+  test(`editing a policy's description keeps ${saved}`, async ({ page, request }) => {
+    const name = unique('kept')
+    await api(request, 'ScanService/PutPolicy', { policy: { name, kind, rules: [{ name: 'default', priority: 1, failBuild: true, ...rule }] } })
+
+    await page.goto('/security/policies')
+    await page.getByRole('row').filter({ hasText: name }).getByRole('button', { name: 'Edit' }).click()
+    const form = page.getByRole('dialog', { name: `Edit ${name}` })
+    await form.getByLabel('Description', { exact: true }).fill('Changed')
+    await form.getByRole('button', { name: 'Save' }).click()
+    await toast(page, `Policy ${name} saved`)
+
+    const { policies } = await api(request, 'ScanService/ListPolicies')
+    const policy = policies.find((p: { name: string }) => p.name === name)
+    expect(policy.description).toBe('Changed')
+    expect(policy.rules[0]).toMatchObject(rule)
+    expect(policy.rules[0].minSeverity).toBeUndefined()
+    await api(request, 'ScanService/DeletePolicy', { name })
+  })
+}

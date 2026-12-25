@@ -44,6 +44,11 @@ func TestFaultyCustomErrorAndClear(t *testing.T) {
 
 	ctx := t.Context()
 	f := objectstoretest.NewFaulty(objectstoretest.NewMemory())
+
+	if err := f.Put(ctx, "k", bytes.NewReader([]byte("x")), 1); err != nil {
+		t.Fatal(err)
+	}
+
 	f.Inject(objectstoretest.Fault{
 		Op:  objectstoretest.OpHead,
 		Err: objectstore.ErrNotFound,
@@ -56,10 +61,6 @@ func TestFaultyCustomErrorAndClear(t *testing.T) {
 	}
 
 	f.Clear()
-
-	if err := f.Put(ctx, "k", bytes.NewReader([]byte("x")), 1); err != nil {
-		t.Fatal(err)
-	}
 
 	if _, err := f.Head(ctx, "k"); err != nil {
 		t.Fatalf("Head after Clear: %v", err)

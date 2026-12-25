@@ -33,6 +33,7 @@ const (
 	authorityLifetime   = 10 * 365 * 24 * time.Hour
 	certificateLifetime = 90 * 24 * time.Hour
 	renewBefore         = 30 * 24 * time.Hour
+	renewalRetryDelay   = 10 * time.Minute
 	clockSkew           = time.Hour
 )
 
@@ -220,15 +221,23 @@ type Directory struct {
 	authority Authority
 	hostnames []string
 	now       func() time.Time
+	log       *slog.Logger
 
-	mu      sync.Mutex
-	current *tls.Certificate
+	mu           sync.Mutex
+	current      *tls.Certificate
+	renewalRetry time.Time
 }
 
 // OpenDirectory reads the certificate authority kept in path, generating it
 // first when the directory has none, and issues a server certificate for
 // hostnames.
-func OpenDirectory(ctx context.Context, path string, hostnames []string, now func() time.Time) (*Directory, error) {
+func OpenDirectory(
+	ctx context.Context,
+	path string,
+	hostnames []string,
+	now func() time.Time,
+	log *slog.Logger,
+) (*Directory, error) {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return nil, fmt.Errorf("TLS directory: %w", err)
 	}
@@ -243,6 +252,7 @@ func OpenDirectory(ctx context.Context, path string, hostnames []string, now fun
 		authority: authority,
 		hostnames: hostnames,
 		now:       now,
+		log:       log,
 	}
 
 	if err := directory.issue(ctx); err != nil {
@@ -303,12 +313,16 @@ func (d *Directory) Authority() Authority {
 }
 
 // GetCertificate returns the current server certificate, issuing a new one
-// when it is close to expiry; it is a tls.Config.GetCertificate.
+// when it is close to expiry and keeping the current one while that fails; it
+// is a tls.Config.GetCertificate.
 func (d *Directory) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	if d.now().Before(d.current.Leaf.NotAfter.Add(-renewBefore)) {
+	now := d.now()
+	expiry := d.current.Leaf.NotAfter
+
+	if now.Before(expiry.Add(-renewBefore)) || (now.Before(expiry) && now.Before(d.renewalRetry)) {
 		return d.current, nil
 	}
 
@@ -318,7 +332,18 @@ func (d *Directory) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate
 	}
 
 	if err := d.issue(ctx); err != nil {
-		return nil, err
+		if !now.Before(expiry) {
+			return nil, err
+		}
+
+		d.renewalRetry = now.Add(renewalRetryDelay)
+		d.log.WarnContext(
+			ctx,
+			"TLS certificate cannot be renewed; serving the current certificate",
+			"directory", d.path,
+			"not_after", expiry,
+			"error", err,
+		)
 	}
 
 	return d.current, nil

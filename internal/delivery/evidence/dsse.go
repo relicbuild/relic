@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -47,12 +48,17 @@ func pae(payloadType string, payload []byte) []byte {
 	return append(out, payload...)
 }
 
-// ParsePublicKey parses a PEM (PKIX, or PKCS#1 for RSA) public key and
-// returns it with its type: "ecdsa", "rsa" or "ed25519".
+// ParsePublicKey parses text holding one PEM (PKIX, or PKCS#1 for RSA) public
+// key and nothing after it, and returns the key with its type: "ecdsa", "rsa"
+// or "ed25519".
 func ParsePublicKey(pemText string) (crypto.PublicKey, string, error) {
-	block, _ := pem.Decode([]byte(pemText))
+	block, rest := pem.Decode([]byte(pemText))
 	if block == nil {
 		return nil, "", errors.New("no PEM block")
+	}
+
+	if len(bytes.TrimSpace(rest)) > 0 {
+		return nil, "", errors.New("more text follows the public key; give the public key alone")
 	}
 
 	var (

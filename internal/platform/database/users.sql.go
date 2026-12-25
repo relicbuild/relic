@@ -26,12 +26,12 @@ func (q *Queries) AddGroupMembers(ctx context.Context, arg AddGroupMembersParams
 	return err
 }
 
-const clearUserGroups = `-- name: ClearUserGroups :exec
-DELETE FROM group_members WHERE username = $1
+const clearInternalUserGroups = `-- name: ClearInternalUserGroups :exec
+DELETE FROM group_members WHERE username = $1 AND source = 'internal'
 `
 
-func (q *Queries) ClearUserGroups(ctx context.Context, username string) error {
-	_, err := q.db.Exec(ctx, clearUserGroups, username)
+func (q *Queries) ClearInternalUserGroups(ctx context.Context, username string) error {
+	_, err := q.db.Exec(ctx, clearInternalUserGroups, username)
 	return err
 }
 

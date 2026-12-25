@@ -134,17 +134,15 @@ func (p Policy) Validate() error {
 
 		switch p.Kind {
 		case KindSecurity:
-			severityRule := r.MinSeverity != "" && !r.Misconfigurations && !r.EndOfLife
-			n := count(
-				severityRule,
-				r.CVSS != nil,
-				r.Malicious,
-				r.Secrets,
-				r.Misconfigurations,
-				r.EndOfLife,
-				r.Unmaintained,
-				r.LiveSecrets,
-			)
+			if len(r.AllowedLicenses)+len(r.BannedLicenses) > 0 {
+				return fmt.Errorf(
+					"%w: rule %s: a security policy takes no allowed or banned licenses; put them in a license policy",
+					ErrInvalid,
+					r.Name,
+				)
+			}
+
+			n := r.securityCriteria()
 
 			if n == 0 && r.Condition != "" {
 				continue
@@ -174,6 +172,14 @@ func (p Policy) Validate() error {
 				)
 			}
 		case KindLicense:
+			if r.securityCriteria() > 0 {
+				return fmt.Errorf(
+					"%w: rule %s: a license policy takes no security criteria; put them in a security policy",
+					ErrInvalid,
+					r.Name,
+				)
+			}
+
 			if (len(r.AllowedLicenses) == 0) == (len(r.BannedLicenses) == 0) {
 				return fmt.Errorf("%w: rule %s needs exactly one of allowed and banned licenses", ErrInvalid, r.Name)
 			}
@@ -181,6 +187,19 @@ func (p Policy) Validate() error {
 	}
 
 	return nil
+}
+
+func (r Rule) securityCriteria() int {
+	return count(
+		r.MinSeverity != "" && !r.Misconfigurations && !r.EndOfLife,
+		r.CVSS != nil,
+		r.Malicious,
+		r.Secrets,
+		r.Misconfigurations,
+		r.EndOfLife,
+		r.Unmaintained,
+		r.LiveSecrets,
+	)
 }
 
 // Validate checks a watch.

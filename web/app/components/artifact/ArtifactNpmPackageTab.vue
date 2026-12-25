@@ -24,7 +24,7 @@ const kindTabs = computed<TabsItem[]>(() => kinds.map(k => ({
   badge: Object.keys(pkg.value?.[k.key] ?? {}).length || undefined
 })))
 const deps = computed(() => Object.entries(pkg.value?.[kind.value] ?? {}).map(([name, range]) => ({ name, range })))
-const install = computed(() => pkg.value ? `npm install ${pkg.value.name}@${pkg.value.version}` : '')
+const install = computed(() => pkg.value ? `npm install ${shellWord(`${pkg.value.name}@${pkg.value.version}`)}` : '')
 </script>
 
 <template>

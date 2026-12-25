@@ -550,6 +550,12 @@ func (s *Service) Publish(ctx context.Context, repoKey string, doc PublishDocume
 		return fmt.Errorf("%w: a publish needs a valid name and at least one version", ErrInvalid)
 	}
 
+	return s.repos.WithLock(ctx, "npm-publish:"+repoKey+"\x00"+doc.Name, func() error {
+		return s.publishLocked(ctx, repoKey, doc, user)
+	})
+}
+
+func (s *Service) publishLocked(ctx context.Context, repoKey string, doc PublishDocument, user string) error {
 	type publishedVersion struct {
 		version   string
 		raw       json.RawMessage

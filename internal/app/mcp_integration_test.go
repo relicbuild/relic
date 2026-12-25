@@ -189,13 +189,14 @@ func TestMCPToolsAnswerOverHTTP(t *testing.T) {
 			t.Errorf("list_repositories = %s, want mcp-seen alone", repositories)
 		}
 
-		if text, _ := toolText(t, session, "search_artifacts", map[string]any{
+		text, isError := toolText(t, session, "search_artifacts", map[string]any{
 			"name": ".bin",
-		}); strings.Contains(text, "secret.bin") {
-			t.Errorf("search_artifacts = %s, lists a file of mcp-hidden", text)
+		})
+		if isError || !strings.Contains(text, "app.bin") || strings.Contains(text, "secret.bin") {
+			t.Errorf("search_artifacts = %s (error %v), want app.bin alone", text, isError)
 		}
 
-		text, isError := toolText(t, session, "artifact_details", map[string]any{
+		text, isError = toolText(t, session, "artifact_details", map[string]any{
 			"repository": "mcp-hidden",
 			"path":       "tools/secret.bin",
 		})

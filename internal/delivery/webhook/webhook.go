@@ -475,7 +475,11 @@ func (s *Service) Dispatch(ctx context.Context) (int, error) {
 	hooks := map[string]*Webhook{}
 	unreadable := map[string]bool{}
 
-	for _, r := range rows {
+	for tried, r := range rows {
+		if err := ctx.Err(); err != nil {
+			return tried, fmt.Errorf("dispatch deliveries: %w", err)
+		}
+
 		if unreadable[r.Webhook] {
 			continue
 		}
@@ -534,6 +538,10 @@ func (s *Service) deliver(ctx context.Context, w *Webhook, r database.WebhookDel
 	start := time.Now()
 
 	code, sendErr := s.send(ctx, w, r)
+	if sendErr != nil && ctx.Err() != nil {
+		telemetry.End(span, sendErr)
+		return
+	}
 
 	finish := database.FinishWebhookDeliveryParams{
 		ID:             r.ID,

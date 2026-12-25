@@ -357,7 +357,7 @@ func (s *Service) recordedItems(
 		switch {
 		case r.HasBuildName && r.HasBuildNumber:
 			m = matchBuildRun
-		case recordedAt(paths[sha], r.Item):
+		case recordedAt(paths[sha], r.Item.RepoKey, repository.JoinPath(r.Item.Path, r.Item.Name)):
 			m = matchPath
 		case r.HasBuildName:
 			m = matchBuildName
@@ -402,13 +402,12 @@ func (s *Service) recordedItems(
 	return out, nil
 }
 
-// recordedAt reports whether it is at one of the recorded paths, which name
-// the file inside its repository or start with the repository.
-func recordedAt(paths []string, it database.Item) bool {
-	full := repository.JoinPath(it.Path, it.Name)
-
+// recordedAt reports whether the file at path in repoKey is at one of the
+// recorded paths, which name the file inside its repository or start with the
+// repository.
+func recordedAt(paths []string, repoKey, path string) bool {
 	return slices.ContainsFunc(paths, func(p string) bool {
-		return p == full || p == it.RepoKey+"/"+full
+		return p == path || p == repoKey+"/"+path
 	})
 }
 
@@ -465,22 +464,20 @@ func (s *Service) Discard(ctx context.Context, project, name string, req Retenti
 		return fmt.Errorf("list runs of %s: %w", name, err)
 	}
 
-	var doomed []database.ListBuildRunsRow
-
-	kept := 0
+	var doomed, kept []database.ListBuildRunsRow
 
 	for _, r := range runs {
 		switch {
 		case contains(req.Keep, r.Number):
-		case req.MaxRuns > 0 && kept >= req.MaxRuns, !req.MinStarted.IsZero() && r.Started.Before(req.MinStarted):
+		case req.MaxRuns > 0 && len(kept) >= req.MaxRuns, !req.MinStarted.IsZero() && r.Started.Before(req.MinStarted):
 			doomed = append(doomed, r)
 			continue
 		}
 
-		kept++
+		kept = append(kept, r)
 	}
 
-	return s.deleteRuns(ctx, project, name, doomed, req.DeleteArtifacts, check)
+	return s.deleteRuns(ctx, project, name, doomed, kept, req.DeleteArtifacts, check)
 }
 
 // Delete removes the given build numbers, or every run when all is set.
@@ -499,11 +496,13 @@ func (s *Service) Delete(
 		return fmt.Errorf("list runs of %s: %w", name, err)
 	}
 
-	var doomed []database.ListBuildRunsRow
+	var doomed, kept []database.ListBuildRunsRow
 
 	for _, r := range runs {
 		if all || contains(numbers, r.Number) {
 			doomed = append(doomed, r)
+		} else {
+			kept = append(kept, r)
 		}
 	}
 
@@ -511,19 +510,28 @@ func (s *Service) Delete(
 		return ErrNotFound
 	}
 
-	return s.deleteRuns(ctx, project, name, doomed, deleteArtifacts, check)
+	return s.deleteRuns(ctx, project, name, doomed, kept, deleteArtifacts, check)
 }
 
 func (s *Service) deleteRuns(
 	ctx context.Context,
 	project, name string,
-	runs []database.ListBuildRunsRow,
+	doomed, kept []database.ListBuildRunsRow,
 	deleteArtifacts bool,
 	check ItemCheck,
 ) error {
-	ids := make([]uuid.UUID, 0, len(runs))
-	for _, r := range runs {
-		if err := s.deleteRunFiles(ctx, project, name, r, deleteArtifacts, check); err != nil {
+	var keptFiles []runFiles
+
+	if deleteArtifacts && len(doomed) > 0 {
+		var err error
+		if keptFiles, err = s.recordedFiles(ctx, kept); err != nil {
+			return err
+		}
+	}
+
+	ids := make([]uuid.UUID, 0, len(doomed))
+	for _, r := range doomed {
+		if err := s.deleteRunFiles(ctx, project, name, r, keptFiles, deleteArtifacts, check); err != nil {
 			return errors.Join(err, s.deleteBuildRows(ctx, ids))
 		}
 
@@ -537,16 +545,18 @@ func (s *Service) deleteRunFiles(
 	ctx context.Context,
 	project, name string,
 	r database.ListBuildRunsRow,
+	kept []runFiles,
 	deleteArtifacts bool,
 	check ItemCheck,
 ) error {
 	if deleteArtifacts {
-		b, err := s.run(ctx, project, name, r.Number)
-		if err != nil {
-			return err
-		}
-
-		items, err := s.buildItems(ctx, b, itemQuery{
+		items, err := s.buildItems(ctx, database.Build{
+			ID:      r.ID,
+			Project: project,
+			Name:    name,
+			Number:  r.Number,
+			Started: r.Started,
+		}, itemQuery{
 			recordedOnly: true,
 		})
 		if err != nil {
@@ -554,6 +564,12 @@ func (s *Service) deleteRunFiles(
 		}
 
 		for _, it := range items {
+			if slices.ContainsFunc(kept, func(f runFiles) bool {
+				return f.records(it, r.Number)
+			}) {
+				continue
+			}
+
 			if !check(it, auth.ActionDelete) {
 				s.log.InfoContext(
 					ctx,
@@ -582,6 +598,40 @@ func (s *Service) deleteRunFiles(
 	}
 
 	return nil
+}
+
+type runFiles struct {
+	number      string
+	pathsBySHA1 map[string][]string
+}
+
+func (f runFiles) records(it repository.Item, number string) bool {
+	paths, hasContent := f.pathsBySHA1[it.Checksums.SHA1]
+
+	return hasContent && (f.number == number || recordedAt(paths, it.Repository, it.Path()))
+}
+
+func (s *Service) recordedFiles(ctx context.Context, runs []database.ListBuildRunsRow) ([]runFiles, error) {
+	files := make([]runFiles, 0, len(runs))
+
+	for _, r := range runs {
+		artifacts, err := s.db.ListBuildArtifacts(ctx, r.ID)
+		if err != nil {
+			return nil, fmt.Errorf("list build artifacts: %w", err)
+		}
+
+		pathsBySHA1 := map[string][]string{}
+		for _, a := range artifacts {
+			pathsBySHA1[a.Sha1] = append(pathsBySHA1[a.Sha1], a.Path)
+		}
+
+		files = append(files, runFiles{
+			number:      r.Number,
+			pathsBySHA1: pathsBySHA1,
+		})
+	}
+
+	return files, nil
 }
 
 func (s *Service) deleteBuildRows(ctx context.Context, ids []uuid.UUID) error {

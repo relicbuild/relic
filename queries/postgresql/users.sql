@@ -35,8 +35,8 @@ WHERE m.username = @username ORDER BY g.name;
 -- name: DefaultGroups :many
 SELECT name FROM groups WHERE default_for_new_users ORDER BY name;
 
--- name: ClearUserGroups :exec
-DELETE FROM group_members WHERE username = @username;
+-- name: ClearInternalUserGroups :exec
+DELETE FROM group_members WHERE username = @username AND source = 'internal';
 
 -- name: AddGroupMembers :exec
 INSERT INTO group_members (group_name, username)

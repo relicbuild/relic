@@ -235,7 +235,7 @@ func KeepRelicCriteria(updated, stored policy.Policy) policy.Policy {
 		r.Condition = s.Condition
 		r.IgnoreUnreachable = s.IgnoreUnreachable
 
-		if keepsSelection(r, s) {
+		if updated.Kind == stored.Kind && keepsSelection(r, s) {
 			r.Malicious = s.Malicious
 			r.Secrets = s.Secrets
 			r.LiveSecrets = s.LiveSecrets

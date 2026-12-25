@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"relic/internal/access/sso"
@@ -389,7 +390,53 @@ func TestOIDCSignInKeepsAccountsToTheirProvider(t *testing.T) {
 		}
 	}
 
-	if err := s.DeleteProvider(ctx, "corp"); err != nil {
+	alterUsers := func(change string) {
+		t.Helper()
+
+		rows, err := db.Query(ctx, "ALTER TABLE users "+change)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		rows.Close()
+
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	alterUsers("RENAME COLUMN identity_provider TO unavailable_provider")
+
+	if err := s.DeleteProvider(ctx, "corp"); err == nil {
+		t.Error("DeleteProvider succeeded without releasing the provider's accounts")
+	}
+
+	alterUsers("RENAME COLUMN unavailable_provider TO identity_provider")
+
+	if _, err := s.Provider(ctx, "corp"); err != nil {
+		t.Fatalf("corp after a delete that could not release its accounts: %v, want it kept", err)
+	}
+
+	deleted := make(chan error, 1)
+
+	if err := db.WithLock(ctx, "identity-provider:corp", func() error {
+		go func() {
+			deleted <- s.DeleteProvider(ctx, "corp")
+		}()
+
+		select {
+		case err := <-deleted:
+			deleted <- err
+
+			return errors.New("a delete did not wait for a save of the same provider")
+		case <-time.After(300 * time.Millisecond):
+			return nil
+		}
+	}); err != nil {
+		t.Error(err)
+	}
+
+	if err := <-deleted; err != nil {
 		t.Fatal(err)
 	}
 

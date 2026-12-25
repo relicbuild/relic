@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { toast, unique } from './helpers'
+import { api, toast, unique } from './helpers'
 
-test('the LDAP test sign-in reports an unreachable server', async ({ page }) => {
+test('the LDAP test sign-in reports an unreachable server, and a group mapping takes its strategy\'s attributes', async ({ page, request }) => {
   const name = unique('ui-ldap')
   await page.goto('/admin/ldap')
   await page.getByRole('button', { name: 'New LDAP server' }).first().click()
@@ -18,6 +18,23 @@ test('the LDAP test sign-in reports an unreachable server', async ({ page }) => 
   await toast(page, `LDAP server ${name} saved`)
   const row = page.getByRole('row').filter({ hasText: name })
   await expect(row.getByText('Disabled')).toBeVisible()
+
+  const groupMapping = unique('ui-ldap-groups')
+  await page.getByRole('button', { name: 'New LDAP group mapping' }).click()
+  const groupForm = page.getByRole('dialog', { name: 'New LDAP group mapping' })
+  await groupForm.getByRole('textbox', { name: /^Name/ }).fill(groupMapping)
+  await groupForm.getByRole('combobox', { name: /^LDAP server/ }).click()
+  await page.getByRole('option', { name, exact: true }).click()
+  await groupForm.getByLabel('Hierarchy').check()
+  await expect(groupForm.getByRole('textbox', { name: /^Unit attribute/ })).toHaveValue('ou')
+  await groupForm.getByLabel('Dynamic').check()
+  await expect(groupForm.getByRole('textbox', { name: /^Group name attribute/ })).toHaveValue('cn')
+  await expect(groupForm.getByRole('textbox', { name: /^User's group attribute/ })).toHaveValue('memberOf')
+  await groupForm.getByRole('button', { name: 'Save' }).click()
+  await toast(page, `LDAP group mapping ${groupMapping} saved`)
+  await api(request, 'LdapService/DeleteLdapGroupMapping', { name: groupMapping })
+  await page.reload()
+
   await row.getByRole('button', { name: /delete/i }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect(row).toHaveCount(0)

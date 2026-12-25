@@ -38,6 +38,13 @@ func TestSpecOf(t *testing.T) {
 			want: []release.Source{
 				{
 					Kind: release.SourceQuery,
+					Query: itemquery.Query{
+						Criteria: itemquery.Compare{
+							Field: itemquery.FieldRepository,
+							Op:    itemquery.OpEqual,
+							Value: "x",
+						},
+					},
 				},
 			},
 		},
@@ -175,6 +182,13 @@ func TestSpecOf(t *testing.T) {
 			want: []release.Source{
 				{
 					Kind: release.SourceQuery,
+					Query: itemquery.Query{
+						Criteria: itemquery.Compare{
+							Field: itemquery.FieldRepository,
+							Op:    itemquery.OpEqual,
+							Value: "x",
+						},
+					},
 				},
 				{
 					Kind: release.SourceBuilds,
@@ -224,10 +238,6 @@ func TestSpecOf(t *testing.T) {
 				}
 
 				return
-			}
-
-			for i := range got.Sources {
-				got.Sources[i].Query = itemquery.Query{}
 			}
 
 			if err != nil || !reflect.DeepEqual(got.Sources, tt.want) {

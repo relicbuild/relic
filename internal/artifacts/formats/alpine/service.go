@@ -103,6 +103,10 @@ func (s *Service) Index(ctx context.Context, r repository.Repository, dir string
 	for _, m := range s.members(ctx, r, 0) {
 		list, changed, ok, err := s.memberStanzas(ctx, m, dir)
 		if err != nil {
+			if m.Class != repository.ClassRemote {
+				return nil, fmt.Errorf("index %s of %s: %w", dir, m.Name, err)
+			}
+
 			s.log.WarnContext(ctx, "skipping member index", "repo", r.Name, "member", m.Name, "error", err)
 
 			memberErr = cmp.Or(memberErr, err)

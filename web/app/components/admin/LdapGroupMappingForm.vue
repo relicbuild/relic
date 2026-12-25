@@ -35,19 +35,33 @@ const schema = z.object({
 })
 type Schema = z.output<typeof schema>
 
+const defaultAttributes: Record<Schema['strategy'], Pick<Schema, 'nameAttribute' | 'memberAttribute'>> = {
+  static: { nameAttribute: 'cn', memberAttribute: 'uniqueMember' },
+  dynamic: { nameAttribute: 'cn', memberAttribute: 'memberOf' },
+  hierarchy: { nameAttribute: 'ou', memberAttribute: '' }
+}
+
 const g = props.groupMapping
 const state = reactive<Schema>({
   name: g?.name ?? '',
   ldapServer: g?.ldapServer ?? props.ldapServers[0] ?? '',
   strategy: (enumName(GroupStrategy, g?.strategy ?? GroupStrategy.UNSPECIFIED) || 'static') as Schema['strategy'],
   baseDn: g?.baseDn ?? 'ou=groups',
-  nameAttribute: g?.nameAttribute ?? 'cn',
-  memberAttribute: g?.memberAttribute ?? 'uniqueMember',
+  nameAttribute: g?.nameAttribute ?? defaultAttributes.static.nameAttribute,
+  memberAttribute: g?.memberAttribute ?? defaultAttributes.static.memberAttribute,
   filter: g?.filter ?? '(objectClass=groupOfUniqueNames)',
   subTree: g?.subTree ?? true,
   descriptionAttribute: g?.descriptionAttribute ?? 'description'
 })
 const saving = ref(false)
+
+watch(() => state.strategy, (strategy, previousStrategy) => {
+  for (const attribute of ['nameAttribute', 'memberAttribute'] as const) {
+    if (state[attribute] === defaultAttributes[previousStrategy][attribute]) {
+      state[attribute] = defaultAttributes[strategy][attribute]
+    }
+  }
+})
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true

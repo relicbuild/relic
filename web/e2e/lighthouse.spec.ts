@@ -51,6 +51,9 @@ test('the main pages reach their Lighthouse thresholds', async ({ baseURL }, tes
         throw new Error(`${path}: Lighthouse returned no result`)
       }
       const lhr = result.lhr
+      const measuredPath = new URL(lhr.finalDisplayedUrl).pathname
+      const reachedPage = path === '/docs' ? measuredPath.startsWith('/docs') : measuredPath === path
+      expect(reachedPage, `${path} was measured at ${measuredPath}`).toBe(true)
       scores[path] = Object.fromEntries(Object.keys(thresholds).map(c => [c, lhr.categories[c]?.score ?? 0]))
       failing[path] = Object.fromEntries(Object.keys(thresholds).map(c => [
         c,

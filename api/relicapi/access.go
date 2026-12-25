@@ -110,7 +110,11 @@ func errorInterceptor(log *slog.Logger) connect.ServerInterceptor {
 			}
 
 			ce := codeOf(err)
-			if ce.Code() == connect.CodeInternal {
+
+			switch {
+			case errors.Is(err, repository.ErrUpstream):
+				log.WarnContext(ctx, "relic api: remote upstream failed", "procedure", spec.Procedure, "error", err)
+			case ce.Code() == connect.CodeInternal:
 				log.ErrorContext(ctx, "relic api", "procedure", spec.Procedure, "error", err)
 			}
 
@@ -233,7 +237,7 @@ func codeOf(err error) *connect.Error {
 
 	switch {
 	case errors.Is(err, repository.ErrUpstream):
-		return connect.NewError(connect.CodeUnavailable, err.Error()).WithCause(err)
+		return connect.NewError(connect.CodeUnavailable, "remote repository upstream is unavailable").WithCause(err)
 	case errors.Is(err, repository.ErrRepositoryExists),
 		errors.Is(err, repository.ErrRepositoryKeyCaseConflict),
 		errors.Is(err, security.ErrExists),

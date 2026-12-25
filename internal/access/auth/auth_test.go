@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -360,14 +362,16 @@ func TestVerifiedPasswordsAreCachedAndExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	key := func() int {
-		a.mu.Lock()
-		defer a.mu.Unlock()
+	a.mu.Lock()
+	keys := slices.Collect(maps.Keys(a.verified))
+	a.mu.Unlock()
 
-		return len(a.verified)
+	if len(keys) != 1 {
+		t.Fatalf("cache size = %d, want 1", len(keys))
 	}
-	if key() != 1 {
-		t.Fatalf("cache size = %d, want 1", key())
+
+	if !a.recentlyVerified(keys[0]) {
+		t.Error("a password just verified is not remembered")
 	}
 
 	if _, err := a.password(ctx, "bob", "wrong"); err == nil {
@@ -376,8 +380,8 @@ func TestVerifiedPasswordsAreCachedAndExpire(t *testing.T) {
 
 	now = now.Add(verifiedTTL + time.Second)
 
-	if a.recentlyVerified([32]byte{}) {
-		t.Error("zero key reported as verified")
+	if a.recentlyVerified(keys[0]) {
+		t.Errorf("a verified password is still remembered after %s", verifiedTTL)
 	}
 
 	if _, err := a.password(ctx, "bob", "userpw"); err != nil {

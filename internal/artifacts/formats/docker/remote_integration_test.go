@@ -68,14 +68,29 @@ func TestLinkBlobReadsEachManifestOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	before := blobs.Calls(objectstoretest.OpGet)
+
 	svc.linkBlob(ctx, "docker-local", "app", first)
 
-	before := blobs.Calls(objectstoretest.OpGet)
+	if reads := blobs.Calls(objectstoretest.OpGet) - before; reads != 1 {
+		t.Errorf("linking the first blob read %d objects, want the manifest alone", reads)
+	}
+
+	before = blobs.Calls(objectstoretest.OpGet)
 
 	svc.linkBlob(ctx, "docker-local", "app", second)
 
 	if reads := blobs.Calls(objectstoretest.OpGet) - before; reads != 0 {
 		t.Errorf("linking a second blob read %d objects, want the manifest's blobs remembered", reads)
+	}
+}
+
+func assertSameManifest(t *testing.T, got, want Manifest) {
+	t.Helper()
+
+	if got.Digest != want.Digest || got.MediaType != want.MediaType || got.Item.Path() != want.Item.Path() {
+		t.Errorf("manifest = %s %s at %s, want the cached %s %s at %s",
+			got.Digest, got.MediaType, got.Item.Path(), want.Digest, want.MediaType, want.Item.Path())
 	}
 }
 
@@ -121,16 +136,20 @@ func TestManifestIsServedStaleWithoutAskingAFailingUpstreamAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := s.Manifest(t.Context(), r, "acme/app", "latest"); err != nil {
+	cached, err := s.Manifest(t.Context(), r, "acme/app", "latest")
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	databasetest.AgeItems(t, db, 3*time.Hour)
 
 	for range 3 {
-		if _, err := s.Manifest(t.Context(), r, "acme/app", "latest"); err != nil {
+		stale, err := s.Manifest(t.Context(), r, "acme/app", "latest")
+		if err != nil {
 			t.Fatal(err)
 		}
+
+		assertSameManifest(t, stale, cached)
 	}
 
 	if n := requests.Load(); n != 2 {
@@ -185,7 +204,8 @@ func TestStalledManifestEndsWithTheCachedOne(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := s.Manifest(t.Context(), r, "acme/app", "latest"); err != nil {
+	cached, err := s.Manifest(t.Context(), r, "acme/app", "latest")
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -197,9 +217,12 @@ func TestStalledManifestEndsWithTheCachedOne(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	if _, err := s.Manifest(ctx, r, "acme/app", "latest"); err != nil || ctx.Err() != nil {
-		t.Errorf("a pull of a stalled tag = %v (%v), want the cached manifest", err, ctx.Err())
+	stale, err := s.Manifest(ctx, r, "acme/app", "latest")
+	if err != nil || ctx.Err() != nil {
+		t.Fatalf("a pull of a stalled tag = %v (%v), want the cached manifest", err, ctx.Err())
 	}
+
+	assertSameManifest(t, stale, cached)
 }
 
 func TestBusyRegistryIsLeftAloneAfterThreeTags(t *testing.T) {

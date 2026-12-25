@@ -257,15 +257,26 @@ func (h *Handler) pypiUpload(w http.ResponseWriter, r *http.Request, rp reposito
 			return
 		}
 
+		limit, err := h.repos.UploadLimit(r.Context(), target)
+		if err != nil {
+			h.writeError(w, r, err)
+			return
+		}
+
+		body := io.Reader(part)
+		if limit > 0 {
+			body = repository.LimitedBody(part, limit)
+		}
+
 		content, err = os.CreateTemp("", "relic-pypi-")
 		if err != nil {
 			h.writeError(w, r, err)
 			return
 		}
 
-		if _, err := io.Copy(content, part); err != nil {
-			if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-				httperror.Write(w, r, http.StatusRequestEntityTooLarge, "upload too large")
+		if _, err := io.Copy(content, body); err != nil {
+			if errors.Is(err, repository.ErrTooLarge) {
+				h.writeError(w, r, err)
 				return
 			}
 

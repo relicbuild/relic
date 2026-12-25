@@ -51,7 +51,8 @@ func (s *Service) V2Entries(ctx context.Context, r repository.Repository, id str
 				return nil, err
 			}
 
-			for _, v := range versions {
+			for _, listed := range versions {
+				v := strings.ToLower(listed)
 				if _, ok := found[v]; !ok {
 					found[v] = source{
 						remote: m,

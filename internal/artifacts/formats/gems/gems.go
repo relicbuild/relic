@@ -42,6 +42,10 @@ var (
 var (
 	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 	versionRe = regexp.MustCompile(`^[0-9]+[0-9A-Za-z.-]*$`)
+
+	platformRe       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+	dependencyNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	operatorRe       = regexp.MustCompile(`^(=|!=|>|<|>=|<=|~>)$`)
 )
 
 // Requirement is one version constraint, e.g. {">=", "0"}.
@@ -82,6 +86,30 @@ func (s Spec) FullName() string {
 // Prerelease reports whether the version has a letter (RubyGems' rule).
 func (s Spec) Prerelease() bool {
 	return strings.ContainsAny(strings.ToLower(s.Version), "abcdefghijklmnopqrstuvwxyz")
+}
+
+func (s Spec) validateIndexFields() error {
+	if !platformRe.MatchString(s.Platform) {
+		return fmt.Errorf("%w: platform %q", ErrInvalid, s.Platform)
+	}
+
+	requirements := slices.Concat(s.RequiredRuby, s.RequiredGems)
+
+	for _, d := range s.Dependencies {
+		if !dependencyNameRe.MatchString(d.Name) {
+			return fmt.Errorf("%w: dependency name %q", ErrInvalid, d.Name)
+		}
+
+		requirements = append(requirements, d.Requirements...)
+	}
+
+	for _, r := range requirements {
+		if !operatorRe.MatchString(r.Op) || !versionRe.MatchString(r.Version) {
+			return fmt.Errorf("%w: requirement %q", ErrInvalid, r.Op+" "+r.Version)
+		}
+	}
+
+	return nil
 }
 
 // Service implements gem repositories on top of repo.Service.
@@ -273,6 +301,10 @@ func (s *Service) Push(ctx context.Context, repoKey string, body []byte, user st
 		return Spec{}, err
 	}
 
+	if err := spec.validateIndexFields(); err != nil {
+		return Spec{}, err
+	}
+
 	p := "gems/" + spec.FullName() + ".gem"
 
 	_, err = s.repos.Stat(ctx, repoKey, p)
@@ -396,6 +428,10 @@ func (s *Service) spec(ctx context.Context, item repository.Item) (Spec, error) 
 
 	spec, err = ReadSpec(rc)
 	if err != nil {
+		return Spec{}, err
+	}
+
+	if err := spec.validateIndexFields(); err != nil {
 		return Spec{}, err
 	}
 

@@ -173,11 +173,16 @@ func (s *Service) pushSymbols(ctx context.Context, repoKey string, n Nuspec, fil
 	lock := "nuget-push:" + repoKey + "\x00" + strings.ToLower(p)
 
 	return s.repos.WithLock(ctx, lock, func() error {
-		if _, err := s.repos.Stat(ctx, repoKey, p); err == nil {
+		_, err := s.repos.Stat(ctx, repoKey, p)
+		if err == nil {
 			return fmt.Errorf("%w: symbols of %s %s", ErrExists, id, version)
 		}
 
-		_, err := s.repos.Deploy(ctx, repository.DeployInput{
+		if !errors.Is(err, repository.ErrNotFound) {
+			return err
+		}
+
+		_, err = s.repos.Deploy(ctx, repository.DeployInput{
 			Repository: repoKey,
 			Path:       p,
 			Body:       file,

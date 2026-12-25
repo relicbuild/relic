@@ -387,6 +387,46 @@ func TestUninstallLaunchAgent(t *testing.T) {
 	if !exists(filepath.Join(m.home, ".config", "relic", "server.env")) {
 		t.Error("uninstall without --purge removed the settings")
 	}
+
+	for _, tt := range []struct {
+		name          string
+		loadedFromOwn bool
+		want          string
+	}{
+		{
+			name:          "loaded from this home",
+			loadedFromOwn: true,
+			want:          "launchctl bootout gui/1000/build.relic.server",
+		},
+		{
+			name: "loaded from another home",
+		},
+	} {
+		loaded, ran, _ := installedLaunchAgent(t, "", launchctlRunning)
+		loaded.yes = true
+
+		plist := filepath.Join(loaded.home, "Library", "LaunchAgents", "build.relic.server.plist")
+		if err := os.Remove(plist); err != nil {
+			t.Fatal(err)
+		}
+
+		if tt.loadedFromOwn {
+			query := loaded.query
+			loaded.query = func(ctx context.Context, name string, args ...string) (string, error) {
+				out, err := query(ctx, name, args...)
+
+				return strings.Replace(out, "/Users/dev/Library/LaunchAgents/build.relic.server.plist", plist, 1), err
+			}
+		}
+
+		if err := loaded.runUninstall(t.Context(), true); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := strings.Join(*ran, "\n"); got != tt.want {
+			t.Errorf("%s: a purge without the plist ran %q, want %q", tt.name, got, tt.want)
+		}
+	}
 }
 
 func TestUninstallPurgeAfterUninstallDeletesTheLog(t *testing.T) {

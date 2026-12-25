@@ -97,6 +97,7 @@ func TestModelAnalyzer(t *testing.T) {
 		rule     string
 		severity Severity
 		resource string
+		cutShort bool
 	}{
 		{
 			name:     "os.system in protocol 0",
@@ -202,6 +203,43 @@ func TestModelAnalyzer(t *testing.T) {
 			resource: "os.system",
 		},
 		{
+			name:     "os.system before an unknown opcode in a NumPy object array",
+			file:     "weights.npy",
+			body:     npy([]byte("\x80\x02cos\nsystem\nX\x02\x00\x00\x00idtR\xff")),
+			rule:     RuleUnsafeImport,
+			severity: SeverityCritical,
+			resource: "os.system",
+			cutShort: true,
+		},
+		{
+			name:     "os.system in a NumPy object array cut short",
+			file:     "weights.npy",
+			body:     npy([]byte("\x80\x02cos\nsystem\nX\x02\x00\x00\x00idtR")),
+			rule:     RuleUnsafeImport,
+			severity: SeverityCritical,
+			resource: "os.system",
+			cutShort: true,
+		},
+		{
+			name: "a NumPy object array that memoizes without end",
+			file: "weights.npy",
+			body: npy(protocol4(
+				short("x"),
+				bytes.Repeat([]byte{
+					0x94,
+				}, maxPickleMemo+1),
+			)),
+			rule:     RuleDynamicImport,
+			severity: SeverityMedium,
+		},
+		{
+			name: "a NumPy object array whose data is no pickle",
+			file: "weights.npy",
+			body: npy([]byte{
+				0xff,
+			}),
+		},
+		{
 			name:     "os.system in a pickle cut short",
 			file:     "model.pkl",
 			body:     []byte("cos\nsystem\n(S'id'\ntR"),
@@ -286,6 +324,15 @@ func TestModelAnalyzer(t *testing.T) {
 				return
 			}
 
+			if tt.cutShort {
+				last := len(issues) - 1
+				if last < 0 || !strings.HasPrefix(issues[last].Title, "unreadable pickle stream") {
+					t.Fatalf("issues = %+v, want the unreadable stream last", issues)
+				}
+
+				issues = issues[:last]
+			}
+
 			if len(issues) != 1 {
 				t.Fatalf("issues = %+v, want one", issues)
 			}
@@ -340,15 +387,22 @@ func TestModelAnalyzerWalksDirectories(t *testing.T) {
 func TestModelAnalyzerStopsWhenCanceled(t *testing.T) {
 	t.Parallel()
 
-	path := filepath.Join(t.TempDir(), "model.pt")
-	if err := os.WriteFile(path, torchArchive(t, []byte("\x80\x02N.")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	if _, err := (Model{}).Analyze(ctx, "file:"+path); !errors.Is(err, context.Canceled) {
-		t.Errorf("Analyze with a canceled context = %v, want context.Canceled", err)
+	pickle := []byte("\x80\x02N.")
+
+	for name, body := range map[string][]byte{
+		"model.pt":    torchArchive(t, pickle),
+		"weights.npy": npy(pickle),
+	} {
+		path := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := (Model{}).Analyze(ctx, "file:"+path); !errors.Is(err, context.Canceled) {
+			t.Errorf("Analyze %s with a canceled context = %v, want context.Canceled", name, err)
+		}
 	}
 }
