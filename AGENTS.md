@@ -56,7 +56,7 @@ web/                    Nuxt + Nuxt UI single-page app, embedded in the binary a
                         by a Cloudflare Worker (wrangler.jsonc) that Workers Builds deploys from
                         main when web/ changes
 deploy/                 Compose stacks (docker-compose.yml with PostgreSQL and SeaweedFS and an
-                        observability profile; docker-compose.single-node.yml), cloudflare/,
+                        observability profile; docker-compose.single-node.yml),
                         observability/ (dashboards, alert rules and their tests)
 helm/relic/             the Helm chart; PostgreSQL (CloudNativePG), SeaweedFS and the monitoring
                         stack come from their official charts (Chart.lock)
@@ -341,8 +341,7 @@ compatibility matrix and the route inventory.
 
 Versions come from the release tag, never from a file. `helm/relic/Chart.yaml`
 stays at `0.0.0`; pushing a `v*` tag runs `.github/workflows/release.yml`,
-which stamps the binaries, the images, the embedded UI, the Cloudflare
-deployment (`deploy/cloudflare/bundle.sh`, a release asset) and the chart it
+which stamps the binaries, the images, the embedded UI and the chart it
 publishes to `oci://ghcr.io/relicbuild/charts/relic`. A tag with a `-` suffix
 is a pre-release: no `latest` image, and not GitHub's latest release.
 
