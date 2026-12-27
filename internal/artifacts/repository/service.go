@@ -291,7 +291,7 @@ type DeployInput struct {
 
 func (in DeployInput) permitOverwrite() error {
 	if in.CreateOnly {
-		return fmt.Errorf("%w: %s/%s", ErrFileExists, in.Repository, in.Path)
+		return fmt.Errorf("%s/%s %w", in.Repository, in.Path, ErrFileExists)
 	}
 
 	if in.Authorize == nil {

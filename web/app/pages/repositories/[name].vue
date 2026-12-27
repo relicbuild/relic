@@ -203,7 +203,12 @@ const currentFolder = computed(() => {
 })
 
 async function openUpload(files?: File[], into = currentFolder.value) {
-  const folder = await uploader.open({ repo: repo.value, folder: into, files }).result
+  const folder = await uploader.open({
+    repo: repo.value,
+    deployRepository: info.value?.virtual?.deployTo || repo.value,
+    folder: into,
+    files
+  }).result
   if (folder === false || folder === undefined) {
     return
   }

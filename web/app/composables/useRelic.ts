@@ -102,6 +102,11 @@ export function isNotFound(error: unknown): boolean {
   return connectErrorOf(error).code === Code.NotFound
 }
 
+// isAlreadyExists reports whether a call failed because it would replace something.
+export function isAlreadyExists(error: unknown): boolean {
+  return connectErrorOf(error).code === Code.AlreadyExists
+}
+
 // iso renders a timestamp as the ISO string the format helpers take.
 export function toIsoDate(ts?: Timestamp): string {
   return ts ? timestampDate(ts).toISOString() : ''
@@ -117,10 +122,14 @@ export function filePath(kind: 'files' | 'archive' | 'sbom', repo: string, path:
   return `/api/v1/${kind}/${[repo, ...path.split('/').filter(Boolean)].map(encodeURIComponent).join('/')}`
 }
 
+// FileExistsError is the failure of an upload that may not replace a file.
+export class FileExistsError extends Error {}
+
 // uploadFile PUTs a file to /api/v1/files/<repo>/<path> with the session
-// cookie, reporting progress (0 to 1).
-export function uploadFile(repo: string, path: string, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
-  return putFile(filePath('files', repo, path), file, onProgress, signal)
+// cookie, reporting progress (0 to 1). It replaces an existing file only
+// with replace; otherwise it fails with FileExistsError.
+export function uploadFile(repo: string, path: string, file: File, replace: boolean, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
+  return putFile(filePath('files', repo, path), file, onProgress, signal, replace ? {} : { 'If-None-Match': '*' })
 }
 
 // importVulnerabilityDatabase uploads a vulnerability database archive for
@@ -129,11 +138,14 @@ export function importVulnerabilityDatabase(file: File, onProgress?: (fraction: 
   return putFile('/api/v1/vulnerability-database', file, onProgress)
 }
 
-function putFile(url: string, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
+function putFile(url: string, file: File, onProgress?: (fraction: number) => void, signal?: AbortSignal, headers: Record<string, string> = {}): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', url)
     xhr.setRequestHeader('X-Relic-UI', '1')
+    for (const [name, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(name, value)
+    }
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         onProgress?.(e.loaded / e.total)
@@ -143,6 +155,9 @@ function putFile(url: string, file: File, onProgress?: (fraction: number) => voi
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress?.(1)
         return resolve()
+      }
+      if (xhr.status === 412) {
+        return reject(new FileExistsError('Already exists'))
       }
       let message = `${xhr.status} ${xhr.statusText}`
       try {

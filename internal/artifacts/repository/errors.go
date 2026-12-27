@@ -12,7 +12,7 @@ var (
 	ErrNotFound                  = errors.New("item not found")
 	ErrInvalidOffset             = errors.New("negative read offset")
 	ErrConflict                  = errors.New("path conflicts with an existing item")
-	ErrFileExists                = errors.New("the file already exists")
+	ErrFileExists                = errors.New("already exists")
 	ErrChecksumMismatch          = errors.New("checksum mismatch")
 	ErrChecksumUnknown           = errors.New("no content with this checksum")
 	ErrNotAFile                  = errors.New("item is a folder")

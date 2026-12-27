@@ -254,6 +254,12 @@ func (s *Service) putManifest(
 	mediaType := mediaTypeOf(contentType, doc)
 	folder := tagFolder(image, ref)
 
+	if !cache && ValidTag(ref) {
+		if err := s.keepReplacedImage(ctx, repoKey, image, ref, hexSum, user); err != nil {
+			return "", err
+		}
+	}
+
 	name, other := ManifestFile, ListFile
 	if IsIndex(mediaType) {
 		name, other = ListFile, ManifestFile
@@ -371,6 +377,110 @@ func (s *Service) putManifest(
 	}
 
 	return digest, nil
+}
+
+// keepReplacedImage keeps the image a tag holds available by digest when the
+// manifest with the digest newHexDigest is about to take its place.
+func (s *Service) keepReplacedImage(
+	ctx context.Context,
+	repoKey, image, tag, newHexDigest, user string,
+) error {
+	replaced, err := s.GetManifest(ctx, repoKey, image, tag)
+	if errors.Is(err, ErrManifestUnknown) || errors.Is(err, ErrManifestInvalid) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if replaced.Item.Checksums.SHA256 == newHexDigest {
+		return nil
+	}
+
+	r, err := s.repos.GetRepository(ctx, repoKey)
+	if err != nil {
+		return err
+	}
+
+	if r.Config.Immutable {
+		return nil
+	}
+
+	return s.keepByDigest(ctx, replaced.Item, image, user)
+}
+
+// keepByDigest copies the tag folder of manifest to the folder of its digest,
+// unless another folder of image holds the same manifest. A full repository
+// goes without the copy.
+func (s *Service) keepByDigest(ctx context.Context, manifest repository.Item, image, user string) error {
+	hexDigest := manifest.Checksums.SHA256
+
+	holders, err := s.manifestsWithDigest(ctx, manifest.Repository, image, hexDigest)
+	if err != nil {
+		return err
+	}
+
+	if slices.ContainsFunc(holders, func(holder repository.Item) bool {
+		return holder.Parent != manifest.Parent
+	}) {
+		return nil
+	}
+
+	folder, err := s.repos.Stat(ctx, manifest.Repository, manifest.Parent)
+	if err != nil {
+		return err
+	}
+
+	digestFolder := image + "/" + LayerName(hexDigest)
+
+	copies, err := s.tagFolderCopies(ctx, folder, manifest.Repository, digestFolder, false, user)
+	if err != nil {
+		return err
+	}
+
+	if err := s.repos.CopyAll(ctx, copies); errors.Is(err, repository.ErrQuotaExceeded) {
+		s.log.WarnContext(
+			ctx,
+			"no space to keep a replaced image by digest",
+			"repo",
+			manifest.Repository,
+			"path",
+			manifest.Parent,
+			"digest",
+			hexDigest,
+		)
+
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("keep %s by digest: %w", manifest.Parent, err)
+	}
+
+	kept, err := s.repos.Stat(ctx, manifest.Repository, digestFolder+"/"+manifest.Name)
+	if err != nil {
+		return err
+	}
+
+	return s.repos.SetProperties(ctx, kept, repository.Properties{
+		"docker.manifest": {
+			"sha256:" + hexDigest,
+		},
+	}, false)
+}
+
+// keepPlatformImage keeps the image of a tag that is about to go available by
+// digest when a multi-platform image of another tag names it.
+func (s *Service) keepPlatformImage(ctx context.Context, manifest repository.Item, image, user string) error {
+	named, err := s.childFoldersOfOtherTags(ctx, manifest.Repository, image, path.Base(manifest.Parent))
+	if err != nil {
+		return err
+	}
+
+	if !named[LayerName(manifest.Checksums.SHA256)] {
+		return nil
+	}
+
+	return s.keepByDigest(ctx, manifest, image, user)
 }
 
 func (s *Service) link(
@@ -544,7 +654,12 @@ func (s *Service) DeleteManifest(ctx context.Context, repoKey, image, ref, user 
 
 func (s *Service) deleteManifest(ctx context.Context, repoKey, image, ref, user string) error {
 	if _, ok := ParseDigest(ref); !ok {
-		if _, err := s.GetManifest(ctx, repoKey, image, ref); err != nil {
+		m, err := s.GetManifest(ctx, repoKey, image, ref)
+		if err != nil {
+			return err
+		}
+
+		if err := s.keepPlatformImage(ctx, m.Item, image, user); err != nil {
 			return err
 		}
 
@@ -1004,6 +1119,11 @@ type PromoteInput struct {
 	Permits func(repoKey, path string, action auth.Action) bool
 }
 
+func (in PromoteInput) permitsReplacing(targetTag string) bool {
+	return in.Permits == nil ||
+		in.Permits(in.TargetRepository, in.TargetImage+"/"+targetTag+"/"+ManifestFile, auth.ActionDelete)
+}
+
 // Promote copies or moves a tag (or, with no tag, every tag) of an image to
 // another repository, rewriting the manifests' docker.* properties.
 func (s *Service) Promote(ctx context.Context, in PromoteInput) error {
@@ -1095,7 +1215,39 @@ func (s *Service) Promote(ctx context.Context, in PromoteInput) error {
 			copies[i].Permits = in.Permits
 		}
 
-		if err := s.repos.CopyAll(ctx, copies); err != nil {
+		if err := s.withImageLock(ctx, in.TargetRepository, in.TargetImage, func() error {
+			if in.permitsReplacing(targetTag) {
+				if err := s.keepReplacedImage(
+					ctx,
+					in.TargetRepository,
+					in.TargetImage,
+					targetTag,
+					m.Item.Checksums.SHA256,
+					in.User,
+				); err != nil {
+					return err
+				}
+			}
+
+			if !in.Copy {
+				if err := s.keepPlatformImage(ctx, m.Item, in.Image, in.User); err != nil {
+					return err
+				}
+			}
+
+			if err := s.repos.CopyAll(ctx, copies); err != nil {
+				return err
+			}
+
+			replacedKind := ListFile
+			if m.Item.Name == ListFile {
+				replacedKind = ManifestFile
+			}
+
+			s.prune(ctx, in.TargetRepository, in.TargetImage+"/"+targetTag, nil, replacedKind)
+
+			return nil
+		}); err != nil {
 			return err
 		}
 

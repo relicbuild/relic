@@ -1108,6 +1108,11 @@
             "type": "boolean",
             "title": "dry_run",
             "description": "dry_run checks the copy without doing it."
+          },
+          "createOnly": {
+            "type": "boolean",
+            "title": "create_only",
+            "description": "create_only refuses the copy with ALREADY_EXISTS when it would replace a file."
           }
         },
         "title": "CopyItemRequest",
@@ -6092,6 +6097,11 @@
           "dryRun": {
             "type": "boolean",
             "title": "dry_run"
+          },
+          "createOnly": {
+            "type": "boolean",
+            "title": "create_only",
+            "description": "create_only refuses the move with ALREADY_EXISTS when it would replace a file."
           }
         },
         "title": "MoveItemRequest",
@@ -16090,6 +16100,11 @@
                     "type": "boolean",
                     "title": "dry_run",
                     "description": "dry_run checks the copy without doing it."
+                  },
+                  "createOnly": {
+                    "type": "boolean",
+                    "title": "create_only",
+                    "description": "create_only refuses the copy with ALREADY_EXISTS when it would replace a file."
                   }
                 },
                 "title": "CopyItemRequest",
@@ -16752,6 +16767,11 @@
                   "dryRun": {
                     "type": "boolean",
                     "title": "dry_run"
+                  },
+                  "createOnly": {
+                    "type": "boolean",
+                    "title": "create_only",
+                    "description": "create_only refuses the move with ALREADY_EXISTS when it would replace a file."
                   }
                 },
                 "title": "MoveItemRequest",

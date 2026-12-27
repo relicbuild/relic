@@ -41,6 +41,8 @@ type CopyInput struct {
 	// RefuseOverwrite, when set, refuses the copy when it returns an error for
 	// a file at the destination that the copy would replace with other content.
 	RefuseOverwrite func(ctx context.Context, existing Item) error
+	// CreateOnly refuses the copy with ErrFileExists when it would replace a file.
+	CreateOnly bool
 
 	// merge puts the copy into what is at the destination, replacing only
 	// an item of the other kind; before and then run in the same
@@ -333,6 +335,13 @@ func copyEntry(ctx context.Context, q database.Querier, plan *copyPlan, it Item,
 		now,
 		destination.Config.Immutable,
 		in.Move,
+		func() error {
+			if in.CreateOnly {
+				return fmt.Errorf("%s/%s %w", destination.Name, target, ErrFileExists)
+			}
+
+			return nil
+		},
 	); err != nil {
 		return "", err
 	}
@@ -684,6 +693,7 @@ func copyItem(
 	repoKey, target, user string,
 	now time.Time,
 	immutable, move bool,
+	permitOverwrite func() error,
 ) error {
 	parent, name := SplitPath(target)
 	keepCreated := move
@@ -710,7 +720,7 @@ func copyItem(
 			Md5:    it.Checksums.MD5,
 			Size:   it.Size,
 		}
-		if _, err := upsertFile(ctx, q, repoKey, parent, name, b, user, now, immutable, nil); err != nil {
+		if _, err := upsertFile(ctx, q, repoKey, parent, name, b, user, now, immutable, permitOverwrite); err != nil {
 			return err
 		}
 	}
