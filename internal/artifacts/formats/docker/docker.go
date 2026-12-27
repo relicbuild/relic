@@ -210,7 +210,23 @@ func (s *Service) PutManifest(
 	canRead func(repository.Item) bool,
 	from ...repository.Repository,
 ) (string, error) {
-	return s.putManifest(ctx, repoKey, image, ref, contentType, body, user, false, canRead, from)
+	var digest string
+
+	err := s.withImageLock(ctx, repoKey, image, func() error {
+		var err error
+
+		digest, err = s.putManifest(ctx, repoKey, image, ref, contentType, body, user, false, canRead, from)
+
+		return err
+	})
+
+	return digest, err
+}
+
+// withImageLock runs change while no other push or delete changes image: a
+// push deletes the layers its manifest does not name.
+func (s *Service) withImageLock(ctx context.Context, repoKey, image string, change func() error) error {
+	return s.repos.WithLock(ctx, "docker-image:"+repoKey+"\x00"+image, change)
 }
 
 func (s *Service) putManifest(
@@ -519,14 +535,20 @@ func (s *Service) GetManifest(ctx context.Context, repoKey, image, ref string) (
 	return m, nil
 }
 
-// DeleteManifest removes a tag, or every tag of a digest.
-func (s *Service) DeleteManifest(ctx context.Context, repoKey, image, ref string) error {
+// DeleteManifest moves a tag, or every tag of a digest, to the trash can.
+func (s *Service) DeleteManifest(ctx context.Context, repoKey, image, ref, user string) error {
+	return s.withImageLock(ctx, repoKey, image, func() error {
+		return s.deleteManifest(ctx, repoKey, image, ref, user)
+	})
+}
+
+func (s *Service) deleteManifest(ctx context.Context, repoKey, image, ref, user string) error {
 	if _, ok := ParseDigest(ref); !ok {
 		if _, err := s.GetManifest(ctx, repoKey, image, ref); err != nil {
 			return err
 		}
 
-		return s.deleteTagFolder(ctx, repoKey, image+"/"+ref)
+		return s.deleteTagFolder(ctx, repoKey, image+"/"+ref, user)
 	}
 
 	h, _ := ParseDigest(ref)
@@ -541,7 +563,7 @@ func (s *Service) DeleteManifest(ctx context.Context, repoKey, image, ref string
 	}
 
 	for _, it := range items {
-		err := s.deleteTagFolder(ctx, repoKey, it.Parent)
+		err := s.deleteTagFolder(ctx, repoKey, it.Parent, user)
 		if err != nil && !errors.Is(err, repository.ErrNotFound) {
 			return err
 		}
@@ -563,9 +585,9 @@ func (s *Service) manifestsWithDigest(ctx context.Context, repoKey, image, h str
 	}), nil
 }
 
-// deleteTagFolder deletes the manifest and blobs of a tag folder, which is
-// also the folder of the image named after the tag.
-func (s *Service) deleteTagFolder(ctx context.Context, repoKey, folder string) error {
+// deleteTagFolder moves the manifest and blobs of a tag folder, which is
+// also the folder of the image named after the tag, to the trash can.
+func (s *Service) deleteTagFolder(ctx context.Context, repoKey, folder, user string) error {
 	dir, err := s.repos.Stat(ctx, repoKey, folder)
 	if err != nil {
 		return err
@@ -577,7 +599,7 @@ func (s *Service) deleteTagFolder(ctx context.Context, repoKey, folder string) e
 	}
 
 	if !slices.ContainsFunc(children, repository.Item.IsFolder) {
-		return s.repos.Delete(ctx, repoKey, folder)
+		return s.repos.DeleteToTrash(ctx, repoKey, folder, user)
 	}
 
 	for _, c := range children {
@@ -585,7 +607,12 @@ func (s *Service) deleteTagFolder(ctx context.Context, repoKey, folder string) e
 			continue
 		}
 
-		if err := s.repos.Delete(ctx, repoKey, c.Path()); err != nil && !errors.Is(err, repository.ErrNotFound) {
+		if err := s.repos.DeleteToTrash(
+			ctx,
+			repoKey,
+			c.Path(),
+			user,
+		); err != nil && !errors.Is(err, repository.ErrNotFound) {
 			return err
 		}
 	}

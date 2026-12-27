@@ -440,7 +440,8 @@ func (h *Handler) dockerManifest(w http.ResponseWriter, r *http.Request, req doc
 			return
 		}
 
-		if err := h.docker.DeleteManifest(r.Context(), target, req.image, ref); err != nil {
+		user := auth.FromContext(r.Context()).Name()
+		if err := h.docker.DeleteManifest(r.Context(), target, req.image, ref, user); err != nil {
 			h.dockerFail(w, r, err)
 			return
 		}

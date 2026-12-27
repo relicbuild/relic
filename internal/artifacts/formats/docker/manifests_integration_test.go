@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"relic/internal/artifacts/formats/docker"
@@ -119,7 +120,7 @@ func TestDeletingATagKeepsTheImageNamedAfterIt(t *testing.T) {
 	reg.pushImage("docker-local", "app/b", "latest", "the nested image's layer")
 	reg.pushImage("docker-local", "app", "b", "the tag's layer")
 
-	if err := reg.svc.DeleteManifest(t.Context(), "docker-local", "app", "b"); err != nil {
+	if err := reg.svc.DeleteManifest(t.Context(), "docker-local", "app", "b", "alice"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -135,6 +136,83 @@ func TestDeletingATagKeepsTheImageNamedAfterIt(t *testing.T) {
 		"latest",
 	}) {
 		t.Errorf("tags of app/b = %v, want [latest]", got)
+	}
+}
+
+func TestADeletedTagCanBeRestored(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	reg := newRegistry(t, "docker-local")
+	reg.pushImage("docker-local", "app", "1", "the layer")
+
+	if err := reg.svc.DeleteManifest(ctx, "docker-local", "app", "1", "alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := reg.repos.RestoreFromTrash(ctx, "docker-local/app/1", "", "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := reg.manifestErr("docker-local", "app", "1"); err != nil {
+		t.Errorf("app:1 after its restore: %v", err)
+	}
+
+	if _, err := reg.svc.Blob(ctx, "docker-local", "app", sha256Hex("the layer")); err != nil {
+		t.Errorf("layer of app:1 after its restore: %v", err)
+	}
+}
+
+func TestSimultaneousPushesToATagLeaveACompleteImage(t *testing.T) {
+	t.Parallel()
+
+	const tags, pushes = 20, 4
+
+	ctx := t.Context()
+	reg := newRegistry(t, "docker-local")
+
+	for tag := range tags {
+		ref := fmt.Sprintf("t%d", tag)
+		manifests := make([]string, pushes)
+
+		for i := range manifests {
+			manifests[i] = reg.imageManifest("docker-local", "app", fmt.Sprintf("layer %d of %s", i, ref))
+		}
+
+		var wg sync.WaitGroup
+
+		start := make(chan struct{})
+
+		for _, manifest := range manifests {
+			wg.Go(func() {
+				<-start
+
+				if _, err := reg.svc.PutManifest(ctx, "docker-local", "app", ref, docker.MediaTypeOCIManifest,
+					[]byte(manifest), "admin", nil); err != nil {
+					t.Errorf("push %s: %v", ref, err)
+				}
+			})
+		}
+
+		close(start)
+		wg.Wait()
+
+		stored, err := reg.svc.GetManifest(ctx, "docker-local", "app", ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		pushed := slices.IndexFunc(manifests, func(manifest string) bool {
+			return stored.Digest == "sha256:"+sha256Hex(manifest)
+		})
+		if pushed < 0 {
+			t.Fatalf("%s holds %s, which nobody pushed", ref, stored.Digest)
+		}
+
+		layer := sha256Hex(fmt.Sprintf("layer %d of %s", pushed, ref))
+		if _, err := reg.repos.Stat(ctx, "docker-local", "app/"+ref+"/"+docker.LayerName(layer)); err != nil {
+			t.Errorf("layer of the image %s holds: %v", ref, err)
+		}
 	}
 }
 
@@ -181,7 +259,7 @@ func TestManifestDigestsBelongToOneImage(t *testing.T) {
 		t.Errorf("app@digest held only by app/b and app/c = %v, want ErrManifestUnknown", err)
 	}
 
-	if err := reg.svc.DeleteManifest(t.Context(), "docker-local", "app", digest); !errors.Is(
+	if err := reg.svc.DeleteManifest(t.Context(), "docker-local", "app", digest, "alice"); !errors.Is(
 		err,
 		docker.ErrManifestUnknown,
 	) {
@@ -197,7 +275,7 @@ func TestManifestDigestsBelongToOneImage(t *testing.T) {
 		}
 	}
 
-	if err := reg.svc.DeleteManifest(t.Context(), "docker-local", "app/b", digest); err != nil {
+	if err := reg.svc.DeleteManifest(t.Context(), "docker-local", "app/b", digest, "alice"); err != nil {
 		t.Fatal(err)
 	}
 

@@ -83,6 +83,16 @@ WHERE ((repo_key = @repo_key AND path = @path AND name = @name)
         AND +path LIKE @prefix ESCAPE '\'))
 RETURNING sha256;
 
+-- name: RenameSubtree :exec
+UPDATE items SET
+  path = CASE WHEN path = @path AND name = @name THEN @new_path
+              ELSE @new_full_path || substr(path, length(@full_path) + 1) END,
+  name = CASE WHEN path = @path AND name = @name THEN @new_name ELSE name END
+WHERE ((repo_key = @repo_key AND path = @path AND name = @name)
+    OR (repo_key = @repo_key AND path = @full_path)
+    OR (repo_key = @repo_key AND path >= @full_path || '/' AND path < @full_path || '0'
+        AND +path LIKE @prefix ESCAPE '\'));
+
 -- name: DeleteEmptyFolder :execrows
 DELETE FROM items
 WHERE items.repo_key = @repo_key AND items.path = @path AND items.name = @name AND items.type = 'folder'

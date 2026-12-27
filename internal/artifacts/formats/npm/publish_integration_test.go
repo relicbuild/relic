@@ -186,7 +186,39 @@ func TestUnpublish(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", func(version string) bool {
+	revision := func() string {
+		t.Helper()
+
+		current, err := svc.Revision(ctx, "npm-local", "demo")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return current
+	}
+
+	read := revision()
+
+	if err := svc.Publish(ctx, "npm-local", publishDocument(t, `{"name":"demo","versions":{
+	  "3.0.0":{"dist":{"tarball":"http://relic/npm/demo/-/demo-3.0.0.tgz"}}},
+	  "_attachments":{"demo-3.0.0.tgz":{"data":"`+tarball+`"}}}`), "admin"); err != nil {
+		t.Fatal(err)
+	}
+
+	seenBefore := func(version string) bool {
+		return version == "1.0.0" || version == "2.0.0"
+	}
+	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", read, seenBefore); !errors.Is(err, npm.ErrChanged) {
+		t.Errorf("unpublish that has not seen 3.0.0 = %v, want ErrChanged", err)
+	}
+
+	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", revision(), func(version string) bool {
+		return version != "3.0.0"
+	}); err != nil {
+		t.Fatalf("unpublish 3.0.0 alone: %v", err)
+	}
+
+	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", revision(), func(version string) bool {
 		return version != "1.1.0"
 	}); err != nil {
 		t.Fatal(err)
@@ -215,7 +247,7 @@ func TestUnpublish(t *testing.T) {
 		t.Errorf("the unpublished tarball = %v, want ErrNotFound", err)
 	}
 
-	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", nil); err != nil {
+	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", revision(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -223,7 +255,7 @@ func TestUnpublish(t *testing.T) {
 		t.Errorf("an unpublished package = %v, want ErrNotFound", err)
 	}
 
-	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", nil); !errors.Is(err, npm.ErrNotFound) {
+	if err := svc.Unpublish(ctx, "npm-local", "demo", "admin", "", nil); !errors.Is(err, npm.ErrNotFound) {
 		t.Errorf("unpublishing it again = %v, want ErrNotFound", err)
 	}
 }

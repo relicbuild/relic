@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -1117,7 +1118,54 @@ func TestFilesWithPropertyListsAFileOnceForValuesInTwoCases(t *testing.T) {
 	}
 }
 
-func TestTrashKeepsTheItemsPropertiesAndReplacesAnOlderEntry(t *testing.T) {
+func TestSimultaneousCreatesOfAFileStoreItOnce(t *testing.T) {
+	t.Parallel()
+
+	const files, uploads = 30, 6
+
+	s, _, _ := newTestService(t)
+
+	for file := range files {
+		path := fmt.Sprintf("once/%d.txt", file)
+
+		var (
+			wg      sync.WaitGroup
+			created atomic.Int64
+		)
+
+		start := make(chan struct{})
+
+		for i := range uploads {
+			wg.Go(func() {
+				<-start
+
+				_, err := s.Deploy(t.Context(), DeployInput{
+					Repository: "generic-local",
+					Path:       path,
+					Body:       strings.NewReader(fmt.Sprintf("%s by %d", path, i)),
+					User:       "admin",
+					CreateOnly: true,
+				})
+
+				switch {
+				case err == nil:
+					created.Add(1)
+				case !errors.Is(err, ErrFileExists):
+					t.Errorf("upload %d of %s: %v", i, path, err)
+				}
+			})
+		}
+
+		close(start)
+		wg.Wait()
+
+		if created.Load() != 1 {
+			t.Errorf("%d uploads created %s, want 1", created.Load(), path)
+		}
+	}
+}
+
+func TestTrashKeepsTheItemsPropertiesAndTheOlderEntry(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
@@ -1144,13 +1192,16 @@ func TestTrashKeepsTheItemsPropertiesAndReplacesAnOlderEntry(t *testing.T) {
 			Max: 10,
 		},
 	)
-	if err != nil || len(entries) != 1 || entries[0].DeletedBy != "alice" {
-		t.Fatalf("trash = %+v, %v; want one entry deleted by alice", entries, err)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("trash = %+v, %v; want both entries", entries, err)
 	}
 
-	props, err := s.Properties(ctx, entries[0].Item)
-	if err != nil || first(props["qa"]) != "passed" {
-		t.Errorf("trashed item's properties = %v, %v; want qa=passed kept", props, err)
+	for _, entry := range entries {
+		props, err := s.Properties(ctx, entry.Item)
+		if err != nil || first(props["qa"]) != "passed" || entry.DeletedBy != "alice" ||
+			entry.OriginalPath != "t/f.txt" {
+			t.Errorf("trash entry = %+v with %v, %v; want t/f.txt deleted by alice with qa=passed", entry, props, err)
+		}
 	}
 }
 

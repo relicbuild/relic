@@ -1550,6 +1550,16 @@ UPDATE users SET identity_provider = '' WHERE realm = 'sso' AND identity_provide
 const sqliteRemoveSsoGroupMember = `-- name: RemoveSsoGroupMember :exec
 DELETE FROM group_members WHERE group_name = @group_name AND username = @username AND source = 'sso';`
 
+const sqliteRenameSubtree = `-- name: RenameSubtree :exec
+UPDATE items SET
+  path = CASE WHEN path = @path AND name = @name THEN @new_path
+              ELSE @new_full_path || substr(path, length(@full_path) + 1) END,
+  name = CASE WHEN path = @path AND name = @name THEN @new_name ELSE name END
+WHERE ((repo_key = @repo_key AND path = @path AND name = @name)
+    OR (repo_key = @repo_key AND path = @full_path)
+    OR (repo_key = @repo_key AND path >= @full_path || '/' AND path < @full_path || '0'
+        AND +path LIKE @prefix ESCAPE '\'));`
+
 const sqliteReplaceLdapMemberships = `-- name: ReplaceLdapMemberships :exec
 -- The user's LDAP-managed memberships become exactly the existing groups
 -- whose names match (case-insensitively; pass lower-cased names, as a JSON
@@ -7496,6 +7506,12 @@ func (q *sqliteQueries) ReleaseSsoUsers(ctx context.Context, arg string) error {
 
 func (q *sqliteQueries) RemoveSsoGroupMember(ctx context.Context, arg RemoveSsoGroupMemberParams) error {
 	_, err := q.db.ExecContext(ctx, sqliteRemoveSsoGroupMember, sql.Named("group_name", arg.GroupName), sql.Named("username", arg.Username))
+
+	return err
+}
+
+func (q *sqliteQueries) RenameSubtree(ctx context.Context, arg RenameSubtreeParams) error {
+	_, err := q.db.ExecContext(ctx, sqliteRenameSubtree, sql.Named("path", arg.Path), sql.Named("name", arg.Name), sql.Named("new_path", arg.NewPath), sql.Named("new_full_path", arg.NewFullPath), sql.Named("full_path", arg.FullPath), sql.Named("new_name", arg.NewName), sql.Named("repo_key", arg.RepoKey), sql.Named("prefix", arg.Prefix))
 
 	return err
 }

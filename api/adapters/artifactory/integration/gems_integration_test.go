@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"relic/internal/artifacts/formats/gems"
@@ -297,6 +298,58 @@ func TestGemsRepository(t *testing.T) {
 		path:   "/artifactory/api/gems/gems/versions",
 	}); strings.Contains(versions, "injected") || !strings.Contains(versions, "relic_native 1.0.0-x86_64-linux-gnu ") {
 		t.Errorf("versions = %q, want relic_native and no injected line", versions)
+	}
+}
+
+func TestSimultaneousPushesOfOneGemStoreItOnce(t *testing.T) {
+	t.Parallel()
+
+	const pushes = 8
+
+	srv := server(t)
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/gems",
+		body:   `{"rclass":"local","packageType":"gems"}`,
+	})
+
+	var wg sync.WaitGroup
+
+	start := make(chan struct{})
+	statuses := make([]int, pushes)
+
+	for i := range pushes {
+		gem := string(gemFile(t, "race", "1.0.0")) + strings.Repeat("\x00", 512*i)
+
+		wg.Go(func() {
+			<-start
+
+			resp, _ := do(t, srv, call{
+				method: "POST",
+				path:   "/gems/gems/api/v1/gems",
+				body:   gem,
+			})
+			statuses[i] = resp.StatusCode
+		})
+	}
+
+	close(start)
+	wg.Wait()
+
+	stored := 0
+
+	for _, status := range statuses {
+		switch status {
+		case http.StatusOK:
+			stored++
+		case http.StatusConflict:
+		default:
+			t.Errorf("push = %d, want 200 or 409", status)
+		}
+	}
+
+	if stored != 1 {
+		t.Errorf("%d pushes were stored, want 1", stored)
 	}
 }
 

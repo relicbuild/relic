@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha1" //nolint:gosec // a commit id like git's, not a security use
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -34,12 +35,25 @@ import (
 	hf "relic/internal/artifacts/formats/huggingface"
 )
 
+var errFileExists = errors.New("the file already exists")
+
 func (c *client) put(
 	ctx context.Context,
 	repo, p string,
 	body io.Reader,
 	size int64,
 	props url.Values,
+) (*relicv1.Item, error) {
+	return c.upload(ctx, repo, p, body, size, props, nil)
+}
+
+func (c *client) upload(
+	ctx context.Context,
+	repo, p string,
+	body io.Reader,
+	size int64,
+	props url.Values,
+	header http.Header,
 ) (*relicv1.Item, error) {
 	target := c.fileURL(repo, p)
 	if len(props) > 0 {
@@ -52,6 +66,9 @@ func (c *client) put(
 	}
 
 	req.ContentLength = size
+	for name, values := range header {
+		req.Header[name] = values
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -61,6 +78,10 @@ func (c *client) put(
 	defer func() {
 		_ = resp.Body.Close()
 	}()
+
+	if resp.StatusCode == http.StatusPreconditionFailed {
+		return nil, fmt.Errorf("%w: %s/%s", errFileExists, repo, p)
+	}
 
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("upload %s/%s: %w", repo, p, httpError(resp))
@@ -89,6 +110,38 @@ func unmarshalItem(b []byte, it *relicv1.Item) error {
 
 func (c *client) putBytes(ctx context.Context, repo, p string, b []byte, props url.Values) (*relicv1.Item, error) {
 	return c.put(ctx, repo, p, bytes.NewReader(b), int64(len(b)), props)
+}
+
+// create uploads a file that is not stored yet. It returns the stored file
+// and false when there is one.
+func (c *client) create(
+	ctx context.Context,
+	repo, p string,
+	b []byte,
+	props url.Values,
+) (item *relicv1.Item, created bool, err error) {
+	item, err = c.upload(ctx, repo, p, bytes.NewReader(b), int64(len(b)), props, http.Header{
+		"If-None-Match": {
+			"*",
+		},
+	})
+	if err == nil {
+		return item, true, nil
+	}
+
+	if !errors.Is(err, errFileExists) {
+		return nil, false, err
+	}
+
+	stored, err := c.artifacts.StatItem(ctx, &relicv1.StatItemRequest{
+		Repository: repo,
+		Path:       p,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+
+	return stored.GetItem(), false, nil
 }
 
 type publishFlags struct {
@@ -198,7 +251,10 @@ func goPublishCmd(g *globals) *cobra.Command {
 				return err
 			}
 
-			var items []*relicv1.Item
+			var (
+				items       []*relicv1.Item
+				isPublished = true
+			)
 
 			for _, f := range []struct {
 				ext  string
@@ -217,12 +273,27 @@ func goPublishCmd(g *globals) *cobra.Command {
 					body: zipped.Bytes(),
 				},
 			} {
-				it, err := c.putBytes(cmd.Context(), repo, base+f.ext, f.body, props)
+				it, created, err := c.create(cmd.Context(), repo, base+f.ext, f.body, props)
 				if err != nil {
 					return fmt.Errorf("go publish: %w", err)
 				}
 
+				sum := sha256.Sum256(f.body)
+				if !created && f.ext != ".info" && it.GetChecksums().GetSha256() != hex.EncodeToString(sum[:]) {
+					return fmt.Errorf(
+						"go publish: %s@%s already exists in %s with other content",
+						modPath,
+						version,
+						repo,
+					)
+				}
+
 				items = append(items, it)
+				isPublished = isPublished && !created
+			}
+
+			if isPublished {
+				return fmt.Errorf("go publish: %s@%s already exists in %s", modPath, version, repo)
 			}
 
 			if err := pf.record(g, items...); err != nil {

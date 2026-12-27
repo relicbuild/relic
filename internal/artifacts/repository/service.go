@@ -283,6 +283,8 @@ type DeployInput struct {
 	Props     Properties
 	User      string
 	Authorize func(path string, overwrite bool) error
+	// CreateOnly refuses the deploy with ErrFileExists when a file is at Path.
+	CreateOnly bool
 
 	cache bool
 }
@@ -494,13 +496,17 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 	)
 
 	record := func(q database.Querier) error {
-		if in.Authorize != nil {
+		if in.Authorize != nil || in.CreateOnly {
 			existing, err := q.GetItemForUpdate(ctx, database.GetItemForUpdateParams{
 				RepoKey: in.Repository,
 				Path:    parent,
 				Name:    name,
 			})
 			if err == nil && existing.Type != TypeFolder {
+				if in.CreateOnly {
+					return fmt.Errorf("%w: %s/%s", ErrFileExists, in.Repository, in.Path)
+				}
+
 				if err := in.Authorize(in.Path, true); err != nil {
 					return err
 				}

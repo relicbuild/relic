@@ -9,6 +9,7 @@ import (
 	"crypto/sha1" //nolint:gosec // G505: wire checksum
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
 	"os"
 	"slices"
 	"testing"
@@ -1054,6 +1055,49 @@ func TestRelicAPIArchive(t *testing.T) {
 			(tc.body != "" && body != tc.body) {
 			t.Errorf("GET %s = %d %q, want %d", tc.path, resp.StatusCode, body, tc.want)
 		}
+	}
+}
+
+func TestRelicAPIUploadThatOnlyCreates(t *testing.T) {
+	t.Parallel()
+
+	srv := server(t)
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/libs",
+		body:   `{"rclass":"local","packageType":"generic"}`,
+	})
+
+	for _, upload := range []struct {
+		content string
+		status  int
+	}{
+		{
+			content: "first",
+			status:  http.StatusCreated,
+		},
+		{
+			content: "second",
+			status:  http.StatusPreconditionFailed,
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "PUT",
+			path:   "/api/v1/files/libs/once.txt",
+			body:   upload.content,
+			headers: map[string]string{
+				"If-None-Match": "*",
+			},
+		}); resp.StatusCode != upload.status {
+			t.Errorf("upload of %q = %d %s, want %d", upload.content, resp.StatusCode, body, upload.status)
+		}
+	}
+
+	if _, content := do(t, srv, call{
+		method: "GET",
+		path:   "/api/v1/files/libs/once.txt",
+	}); content != "first" {
+		t.Errorf("content = %q, want the first upload", content)
 	}
 }
 

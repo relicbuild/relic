@@ -526,7 +526,8 @@ func (h *Handler) conanDelete(
 		return
 	}
 
-	if h.conanFail(w, r, h.repos.Delete(r.Context(), key, target)) {
+	user := auth.FromContext(r.Context()).Name()
+	if h.conanFail(w, r, h.repos.DeleteToTrash(r.Context(), key, target, user)) {
 		return
 	}
 

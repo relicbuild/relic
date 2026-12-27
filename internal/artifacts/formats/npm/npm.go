@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +21,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -36,6 +39,7 @@ var (
 	ErrNotFound      = errors.New("package not found")
 	ErrInvalid       = errors.New("invalid npm request")
 	ErrVersionExists = errors.New("cannot publish over an existing version")
+	ErrChanged       = errors.New("the package changed since it was read; try again")
 )
 
 const maxManifestBytes = 4 << 20
@@ -550,7 +554,7 @@ func (s *Service) Publish(ctx context.Context, repoKey string, doc PublishDocume
 		return fmt.Errorf("%w: a publish needs a valid name and at least one version", ErrInvalid)
 	}
 
-	return s.repos.WithLock(ctx, "npm-publish:"+repoKey+"\x00"+doc.Name, func() error {
+	return s.repos.WithLock(ctx, publishLock(repoKey, doc.Name), func() error {
 		return s.publishLocked(ctx, repoKey, doc, user)
 	})
 }
@@ -740,14 +744,92 @@ func (s *Service) DeleteTag(ctx context.Context, repoKey, name, tag string) erro
 	return nil
 }
 
-// Unpublish moves the versions of name that keep rejects (all of them when keep is nil) to the trash can.
-func (s *Service) Unpublish(ctx context.Context, repoKey, name, user string, keep func(version string) bool) error {
+// Revision names the versions of name in repoKey the caller may see, "" when
+// there are none.
+func (s *Service) Revision(ctx context.Context, repoKey, name string) (string, error) {
+	rows, err := s.visibleVersions(ctx, repoKey, name)
+	if err != nil {
+		return "", err
+	}
+
+	return revisionOf(rows), nil
+}
+
+func (s *Service) visibleVersions(
+	ctx context.Context,
+	repoKey, name string,
+) ([]database.ListNpmVersionsRow, error) {
 	rows, err := s.db.ListNpmVersions(ctx, database.ListNpmVersionsParams{
 		RepoKey: repoKey,
 		Name:    name,
 	})
 	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(rows, func(row database.ListNpmVersionsRow) bool {
+		return !repository.Visible(ctx, repoKey, repository.JoinPath(row.ItemPath, row.ItemName))
+	}), nil
+}
+
+func revisionOf(rows []database.ListNpmVersionsRow) string {
+	if len(rows) == 0 {
+		return ""
+	}
+
+	versions := make([]string, 0, len(rows))
+	for _, row := range rows {
+		versions = append(versions, row.Version+"\x00"+row.Integrity+"\x00"+row.Created.UTC().Format(time.RFC3339Nano))
+	}
+
+	slices.Sort(versions)
+
+	sum := sha256.Sum256([]byte(strings.Join(versions, "\n")))
+
+	return strconv.Itoa(len(rows)) + "-" + hex.EncodeToString(sum[:16])
+}
+
+// WithRevision returns document, a JSON object, with revision as its _rev.
+func WithRevision(document []byte, revision string) []byte {
+	object := bytes.TrimRight(document, " \r\n\t")
+	if revision == "" || len(object) < 3 || object[len(object)-1] != '}' {
+		return document
+	}
+
+	return slices.Concat(object[:len(object)-1], []byte(`,"_rev":"`+revision+`"}`))
+}
+
+// Unpublish moves the versions of name that keep rejects (all of them when
+// keep is nil) to the trash can. It returns ErrChanged when the versions are
+// no longer those of revision.
+func (s *Service) Unpublish(
+	ctx context.Context,
+	repoKey, name, user, revision string,
+	keep func(version string) bool,
+) error {
+	return s.repos.WithLock(ctx, publishLock(repoKey, name), func() error {
+		return s.unpublishLocked(ctx, repoKey, name, user, revision, keep)
+	})
+}
+
+func publishLock(repoKey, name string) string { return "npm-publish:" + repoKey + "\x00" + name }
+
+func (s *Service) unpublishLocked(
+	ctx context.Context,
+	repoKey, name, user, revision string,
+	keep func(version string) bool,
+) error {
+	rows, err := s.visibleVersions(ctx, repoKey, name)
+	if err != nil {
 		return err
+	}
+
+	if len(rows) == 0 {
+		return ErrNotFound
+	}
+
+	if revision != revisionOf(rows) {
+		return fmt.Errorf("%w: %s", ErrChanged, name)
 	}
 
 	removed := map[string]bool{}

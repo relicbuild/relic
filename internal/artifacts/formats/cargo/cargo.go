@@ -246,14 +246,31 @@ func (s *Service) Publish(ctx context.Context, repoKey string, body []byte, user
 		return "", err
 	}
 
+	lock := "cargo-publish:" + repoKey + "\x00" + strings.ToLower(meta.Name)
+	if err := s.repos.WithLock(ctx, lock, func() error {
+		return s.publishLocked(ctx, repoKey, meta, crate, user)
+	}); err != nil {
+		return "", err
+	}
+
+	return meta.Name + "@" + meta.Vers, nil
+}
+
+func (s *Service) publishLocked(
+	ctx context.Context,
+	repoKey string,
+	meta publishMeta,
+	crate []byte,
+	user string,
+) error {
 	existing, err := s.localVersions(ctx, repoKey, strings.ToLower(meta.Name))
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	for _, l := range existing {
 		if l.line.Vers == meta.Vers {
-			return "", fmt.Errorf("%w: %s@%s", ErrExists, meta.Name, meta.Vers)
+			return fmt.Errorf("%w: %s@%s", ErrExists, meta.Name, meta.Vers)
 		}
 	}
 
@@ -261,7 +278,7 @@ func (s *Service) Publish(ctx context.Context, repoKey string, body []byte, user
 
 	line, err := json.Marshal(meta.line(hex.EncodeToString(sum[:])))
 	if err != nil {
-		return "", fmt.Errorf("encode index line: %w", err)
+		return fmt.Errorf("encode index line: %w", err)
 	}
 
 	_, err = s.repos.Deploy(ctx, repository.DeployInput{
@@ -287,11 +304,8 @@ func (s *Service) Publish(ctx context.Context, repoKey string, body []byte, user
 			},
 		},
 	})
-	if err != nil {
-		return "", err
-	}
 
-	return meta.Name + "@" + meta.Vers, nil
+	return err
 }
 
 type localVersion struct {
