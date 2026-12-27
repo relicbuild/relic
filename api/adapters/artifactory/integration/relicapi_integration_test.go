@@ -1089,6 +1089,36 @@ func TestRelicAPIArtifacts(t *testing.T) {
 		t.Errorf("move without delete: %v", err)
 	}
 
+	for name, refused := range map[string]func() error{
+		"copy": func() error {
+			_, err := adminArts.CopyItem(ctx, &relicv1.CopyItemRequest{
+				Repository:   "libs",
+				Path:         "app/1.0/app.txt",
+				ToRepository: "libs",
+				ToPath:       "app/1.1/app.txt",
+				CreateOnly:   true,
+			})
+
+			return err
+		},
+		"move": func() error {
+			_, err := adminArts.MoveItem(ctx, &relicv1.MoveItemRequest{
+				Repository:   "libs",
+				Path:         "app/1.0",
+				ToRepository: "libs",
+				ToPath:       "app/1.1",
+				CreateOnly:   true,
+			})
+
+			return err
+		},
+	} {
+		if err := refused(); code(err) != connect.CodeAlreadyExists ||
+			!strings.Contains(err.Error(), "libs/app/1.1/app.txt already exists") {
+			t.Errorf("%s onto an existing file with create_only = %v, want that it already exists", name, err)
+		}
+	}
+
 	if _, err := adminArts.MoveItem(
 		ctx,
 		&relicv1.MoveItemRequest{

@@ -95,11 +95,22 @@ func (h *Handler) npmPackageRequest(w http.ResponseWriter, r *http.Request, req 
 
 		form := npmDocumentForm(r.Header.Values("Accept"))
 
+		var revision string
+
+		if dest, err := h.repos.DeployTarget(r.Context(), req.repo); form == npm.FormFull && err == nil {
+			if revision, err = h.npm.Revision(r.Context(), dest, name); err != nil {
+				h.npmError(w, r, err)
+				return
+			}
+		}
+
 		body, err := h.npm.Document(r.Context(), req.repo, name, req.mount.base(r)+"/"+req.repo, form)
 		if err != nil {
 			h.npmError(w, r, err)
 			return
 		}
+
+		body = npm.WithRevision(body, revision)
 
 		w.Header().Add("Vary", "Accept")
 
@@ -114,7 +125,7 @@ func (h *Handler) npmPackageRequest(w http.ResponseWriter, r *http.Request, req 
 	case tail == "" && r.Method == http.MethodPut:
 		h.npmPublish(w, r, req, name)
 	case strings.HasPrefix(tail, "-rev/") && (r.Method == http.MethodPut || r.Method == http.MethodDelete):
-		h.npmUnpublish(w, r, req, name)
+		h.npmUnpublish(w, r, req, name, strings.TrimPrefix(tail, "-rev/"))
 	case strings.HasPrefix(tail, "-/") && strings.Contains(tail, "/-rev/") && r.Method == http.MethodDelete:
 		file, _, _ := strings.Cut(strings.TrimPrefix(tail, "-/"), "/-rev/")
 		h.npmDeleteTarball(w, r, req, name, file)
@@ -229,7 +240,7 @@ func (h *Handler) npmPublish(w http.ResponseWriter, r *http.Request, req npmRequ
 	})
 }
 
-func (h *Handler) npmUnpublish(w http.ResponseWriter, r *http.Request, req npmRequest, name string) {
+func (h *Handler) npmUnpublish(w http.ResponseWriter, r *http.Request, req npmRequest, name, revision string) {
 	dest, err := h.repos.DeployTarget(r.Context(), req.repo)
 	if err != nil {
 		h.npmError(w, r, err)
@@ -269,7 +280,7 @@ func (h *Handler) npmUnpublish(w http.ResponseWriter, r *http.Request, req npmRe
 	}
 
 	user := auth.FromContext(r.Context()).Name()
-	if err := h.npm.Unpublish(r.Context(), dest, name, user, keep); err != nil {
+	if err := h.npm.Unpublish(r.Context(), dest, name, user, revision, keep); err != nil {
 		h.npmError(w, r, err)
 		return
 	}
@@ -578,6 +589,8 @@ func (h *Handler) npmError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, npm.ErrVersionExists):
 		// The npm registry answers 403 for republishing a version.
 		httperror.Write(w, r, http.StatusForbidden, err.Error())
+	case errors.Is(err, npm.ErrChanged):
+		httperror.Write(w, r, http.StatusConflict, err.Error())
 	case errors.Is(err, npm.ErrInvalid):
 		httperror.Write(w, r, http.StatusBadRequest, err.Error())
 	default:

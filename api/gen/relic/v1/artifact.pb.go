@@ -1538,7 +1538,9 @@ type CopyItemRequest struct {
 	ToRepository string                 `protobuf:"bytes,3,opt,name=to_repository,json=toRepository,proto3" json:"to_repository,omitempty"`
 	ToPath       string                 `protobuf:"bytes,4,opt,name=to_path,json=toPath,proto3" json:"to_path,omitempty"`
 	// dry_run checks the copy without doing it.
-	DryRun        bool `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	DryRun bool `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// create_only refuses the copy with ALREADY_EXISTS when it would replace a file.
+	CreateOnly    bool `protobuf:"varint,6,opt,name=create_only,json=createOnly,proto3" json:"create_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1608,6 +1610,13 @@ func (x *CopyItemRequest) GetDryRun() bool {
 	return false
 }
 
+func (x *CopyItemRequest) GetCreateOnly() bool {
+	if x != nil {
+		return x.CreateOnly
+	}
+	return false
+}
+
 type CopyItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -1645,12 +1654,14 @@ func (*CopyItemResponse) Descriptor() ([]byte, []int) {
 }
 
 type MoveItemRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Repository    string                 `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
-	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	ToRepository  string                 `protobuf:"bytes,3,opt,name=to_repository,json=toRepository,proto3" json:"to_repository,omitempty"`
-	ToPath        string                 `protobuf:"bytes,4,opt,name=to_path,json=toPath,proto3" json:"to_path,omitempty"`
-	DryRun        bool                   `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Repository   string                 `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
+	Path         string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	ToRepository string                 `protobuf:"bytes,3,opt,name=to_repository,json=toRepository,proto3" json:"to_repository,omitempty"`
+	ToPath       string                 `protobuf:"bytes,4,opt,name=to_path,json=toPath,proto3" json:"to_path,omitempty"`
+	DryRun       bool                   `protobuf:"varint,5,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
+	// create_only refuses the move with ALREADY_EXISTS when it would replace a file.
+	CreateOnly    bool `protobuf:"varint,6,opt,name=create_only,json=createOnly,proto3" json:"create_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1716,6 +1727,13 @@ func (x *MoveItemRequest) GetToPath() string {
 func (x *MoveItemRequest) GetDryRun() bool {
 	if x != nil {
 		return x.DryRun
+	}
+	return false
+}
+
+func (x *MoveItemRequest) GetCreateOnly() bool {
+	if x != nil {
+		return x.CreateOnly
 	}
 	return false
 }
@@ -1990,7 +2008,7 @@ const file_relic_v1_artifact_proto_rawDesc = "" +
 	"\x1aListArchiveEntriesResponse\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x120\n" +
 	"\aentries\x18\x02 \x03(\v2\x16.relic.v1.ArchiveEntryR\aentries\x12\x1c\n" +
-	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\x9c\x01\n" +
+	"\ttruncated\x18\x03 \x01(\bR\ttruncated\"\xbd\x01\n" +
 	"\x0fCopyItemRequest\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
@@ -1998,8 +2016,10 @@ const file_relic_v1_artifact_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12#\n" +
 	"\rto_repository\x18\x03 \x01(\tR\ftoRepository\x12\x17\n" +
 	"\ato_path\x18\x04 \x01(\tR\x06toPath\x12\x17\n" +
-	"\adry_run\x18\x05 \x01(\bR\x06dryRun\"\x12\n" +
-	"\x10CopyItemResponse\"\x9c\x01\n" +
+	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x1f\n" +
+	"\vcreate_only\x18\x06 \x01(\bR\n" +
+	"createOnly\"\x12\n" +
+	"\x10CopyItemResponse\"\xbd\x01\n" +
 	"\x0fMoveItemRequest\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +
@@ -2007,7 +2027,9 @@ const file_relic_v1_artifact_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12#\n" +
 	"\rto_repository\x18\x03 \x01(\tR\ftoRepository\x12\x17\n" +
 	"\ato_path\x18\x04 \x01(\tR\x06toPath\x12\x17\n" +
-	"\adry_run\x18\x05 \x01(\bR\x06dryRun\"\x12\n" +
+	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x1f\n" +
+	"\vcreate_only\x18\x06 \x01(\bR\n" +
+	"createOnly\"\x12\n" +
 	"\x10MoveItemResponse\"G\n" +
 	"\x11DeleteItemRequest\x12\x1e\n" +
 	"\n" +

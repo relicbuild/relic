@@ -307,31 +307,35 @@ func (s *Service) Push(ctx context.Context, repoKey string, body []byte, user st
 
 	p := "gems/" + spec.FullName() + ".gem"
 
-	_, err = s.repos.Stat(ctx, repoKey, p)
-	if err == nil {
-		return Spec{}, fmt.Errorf("%w: %s", ErrExists, spec.FullName())
-	}
+	err = s.repos.WithLock(ctx, "gem-push:"+repoKey+"\x00"+p, func() error {
+		_, err := s.repos.Stat(ctx, repoKey, p)
+		if err == nil {
+			return fmt.Errorf("%w: %s", ErrExists, spec.FullName())
+		}
 
-	if !errors.Is(err, repository.ErrNotFound) {
-		return Spec{}, err
-	}
+		if !errors.Is(err, repository.ErrNotFound) {
+			return err
+		}
 
-	_, err = s.repos.Deploy(ctx, repository.DeployInput{
-		Repository: repoKey,
-		Path:       p,
-		Body:       bytes.NewReader(body),
-		User:       user,
-		Props: repository.Properties{
-			"gem.name": {
-				spec.Name,
+		_, err = s.repos.Deploy(ctx, repository.DeployInput{
+			Repository: repoKey,
+			Path:       p,
+			Body:       bytes.NewReader(body),
+			User:       user,
+			Props: repository.Properties{
+				"gem.name": {
+					spec.Name,
+				},
+				"gem.version": {
+					spec.Version,
+				},
+				"gem.platform": {
+					spec.Platform,
+				},
 			},
-			"gem.version": {
-				spec.Version,
-			},
-			"gem.platform": {
-				spec.Platform,
-			},
-		},
+		})
+
+		return err
 	})
 
 	return spec, err

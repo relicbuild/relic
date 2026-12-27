@@ -1084,6 +1084,40 @@ func (q *Queries) OverwriteFile(ctx context.Context, arg OverwriteFileParams) er
 	return err
 }
 
+const renameSubtree = `-- name: RenameSubtree :exec
+UPDATE items SET
+  path = CASE WHEN path = $1 AND name = $2 THEN $3::text
+              ELSE $4::text || substr(path, length($5::text) + 1) END,
+  name = CASE WHEN path = $1 AND name = $2 THEN $6::text ELSE name END
+WHERE repo_key = $7
+  AND ((path = $1 AND name = $2) OR path = $5 OR path LIKE $8::text ESCAPE '\')
+`
+
+type RenameSubtreeParams struct {
+	Path        string
+	Name        string
+	NewPath     string
+	NewFullPath string
+	FullPath    string
+	NewName     string
+	RepoKey     string
+	Prefix      string
+}
+
+func (q *Queries) RenameSubtree(ctx context.Context, arg RenameSubtreeParams) error {
+	_, err := q.db.Exec(ctx, renameSubtree,
+		arg.Path,
+		arg.Name,
+		arg.NewPath,
+		arg.NewFullPath,
+		arg.FullPath,
+		arg.NewName,
+		arg.RepoKey,
+		arg.Prefix,
+	)
+	return err
+}
+
 const revalidateItem = `-- name: RevalidateItem :execrows
 UPDATE items SET updated = $1 WHERE id = $2 AND sha256 = $3
 `

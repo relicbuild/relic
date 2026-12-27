@@ -47,6 +47,33 @@ func (l TrashLayout) keys() []string {
 	}
 }
 
+func (l TrashLayout) entry(deleted time.Time, deletedBy, originalRepository, originalPath string) Properties {
+	return Properties{
+		l.Time: {
+			strconv.FormatInt(deleted.UnixMilli(), 10),
+		},
+		l.DeletedBy: {
+			deletedBy,
+		},
+		l.OriginalRepository: {
+			originalRepository,
+		},
+		l.OriginalPath: {
+			originalPath,
+		},
+	}
+}
+
+const asideSeparator = "~"
+
+// trashedRepository is the repository whose deleted items a top folder of
+// the trash can holds, also when they were set aside.
+func trashedRepository(topFolder string) string {
+	repository, _, _ := strings.Cut(topFolder, asideSeparator)
+
+	return repository
+}
+
 // SetTrash enables the trash can for DeleteToTrash (on by default).
 func (s *Service) SetTrash(enabled bool) { s.trashDisabled = !enabled }
 
@@ -130,20 +157,7 @@ func (s *Service) trash(
 
 	dest := item.Repository + "/" + item.Path()
 	parent, name := SplitPath(dest)
-	props := Properties{
-		s.trashLayout.Time: {
-			strconv.FormatInt(s.now().UnixMilli(), 10),
-		},
-		s.trashLayout.DeletedBy: {
-			user,
-		},
-		s.trashLayout.OriginalRepository: {
-			item.Repository,
-		},
-		s.trashLayout.OriginalPath: {
-			item.Path(),
-		},
-	}
+	props := s.trashLayout.entry(s.now(), user, item.Repository, item.Path())
 
 	move := CopyInput{
 		Source:                item,
@@ -154,7 +168,7 @@ func (s *Service) trash(
 		RefuseFile:            refuseFile,
 		merge:                 true,
 		before: func(q database.Querier) error {
-			return s.clearEarlierEntry(ctx, q, dest)
+			return s.makeRoomInTrash(ctx, q, item, dest, user)
 		},
 		then: func(q database.Querier) error {
 			trashed, err := q.GetItem(ctx, database.GetItemParams{
@@ -188,24 +202,103 @@ func (s *Service) trash(
 	return nil
 }
 
-// clearEarlierEntry deletes what an earlier trash entry at path holds,
-// except the entries trashed on their own below it.
-func (s *Service) clearEarlierEntry(ctx context.Context, q database.Querier, path string) error {
+// trashOccupancy is what the trash can holds around the place of a new entry:
+// when each entry was deleted, by path, and which places the new entry takes.
+type trashOccupancy struct {
+	service  *Service
+	deleted  map[string]time.Time
+	incoming map[string]Item
+	user     string
+}
+
+// makeRoomInTrash sets aside the earlier entries that hold a place the trash
+// entry of source at dest needs. Set aside, an entry keeps its content and
+// where it came from in a folder of its own, <repository>~<deletion time>.
+func (s *Service) makeRoomInTrash(ctx context.Context, q database.Querier, source Item, dest, user string) error {
+	occupied, isFolder, err := s.occupiedTrashPath(ctx, q, dest)
+	if err != nil || occupied == "" {
+		return err
+	}
+
+	occupancy, err := s.trashOccupancyAround(ctx, q, source, dest, user)
+	if err != nil {
+		return err
+	}
+
+	if entry := occupancy.entryHolding(occupied); entry != "" {
+		return occupancy.setAside(ctx, q, entry)
+	}
+
+	if !isFolder || !source.IsFolder() {
+		return occupancy.setAside(ctx, q, occupied)
+	}
+
+	var moved []string
+
+	for _, entry := range occupancy.entriesBelow(occupied) {
+		if withinAny(entry, moved) || !occupancy.takes(entry) {
+			continue
+		}
+
+		if err := occupancy.setAside(ctx, q, entry); err != nil {
+			return err
+		}
+
+		moved = append(moved, entry)
+	}
+
+	return nil
+}
+
+// occupiedTrashPath returns the item in the trash at path, or the file above
+// it that keeps it from being created.
+func (s *Service) occupiedTrashPath(
+	ctx context.Context,
+	q database.Querier,
+	path string,
+) (occupied string, isFolder bool, err error) {
+	segments := strings.Split(path, "/")
+	for i := range segments {
+		current := strings.Join(segments[:i+1], "/")
+
+		row, found, err := s.trashRow(ctx, q, current)
+		if err != nil || !found {
+			return "", false, err
+		}
+
+		if current == path || row.Type != TypeFolder {
+			return current, row.Type == TypeFolder, nil
+		}
+	}
+
+	return "", false, nil
+}
+
+func (s *Service) trashRow(ctx context.Context, q database.Querier, path string) (database.Item, bool, error) {
 	parent, name := SplitPath(path)
 
-	_, err := q.GetItem(ctx, database.GetItemParams{
+	row, err := q.GetItem(ctx, database.GetItemParams{
 		RepoKey: s.trashLayout.Repository,
 		Path:    parent,
 		Name:    name,
 	})
 	if database.IsNoRows(err) {
-		return nil
+		return database.Item{}, false, nil
 	}
 
 	if err != nil {
-		return fmt.Errorf("get trash item %s: %w", path, err)
+		return database.Item{}, false, fmt.Errorf("get trash item %s: %w", path, err)
 	}
 
+	return row, true, nil
+}
+
+func (s *Service) trashOccupancyAround(
+	ctx context.Context,
+	q database.Querier,
+	source Item,
+	dest, user string,
+) (trashOccupancy, error) {
 	rows, err := q.ListItemsWithProperty(
 		ctx,
 		database.ListItemsWithPropertyParams{
@@ -214,54 +307,176 @@ func (s *Service) clearEarlierEntry(ctx context.Context, q database.Querier, pat
 		},
 	)
 	if err != nil {
-		return fmt.Errorf("list trash: %w", err)
+		return trashOccupancy{}, fmt.Errorf("list trash: %w", err)
 	}
 
-	var (
-		isEntry bool
-		nested  []string
-	)
+	items, err := subtree(ctx, q, source)
+	if err != nil {
+		return trashOccupancy{}, err
+	}
+
+	occupancy := trashOccupancy{
+		service:  s,
+		deleted:  make(map[string]time.Time, len(rows)),
+		incoming: make(map[string]Item, len(items)),
+		user:     user,
+	}
 
 	for _, r := range rows {
-		switch entry := domainItem(r.Item).Path(); {
-		case entry == path:
-			isEntry = true
-		case strings.HasPrefix(entry, path+"/"):
-			nested = append(nested, entry)
+		occupancy.deleted[domainItem(r.Item).Path()] = trashTime(r.PropertyValue)
+	}
+
+	for _, it := range items {
+		occupancy.incoming[dest+strings.TrimPrefix(it.Path(), source.Path())] = it
+	}
+
+	return occupancy, nil
+}
+
+// entryHolding returns the closest entry at or above path, "" when none is.
+func (o trashOccupancy) entryHolding(path string) string {
+	for current := path; current != ""; {
+		if _, ok := o.deleted[current]; ok {
+			return current
+		}
+
+		cut := strings.LastIndex(current, "/")
+		if cut < 0 {
+			break
+		}
+
+		current = current[:cut]
+	}
+
+	return ""
+}
+
+func (o trashOccupancy) entriesBelow(folder string) []string {
+	var below []string
+
+	for entry := range o.deleted {
+		if strings.HasPrefix(entry, folder+"/") {
+			below = append(below, entry)
 		}
 	}
 
-	if !isEntry {
-		return nil
+	slices.Sort(below)
+
+	return below
+}
+
+// takes reports whether the new entry needs the place of path: it holds an
+// item there, or a file above it.
+func (o trashOccupancy) takes(path string) bool {
+	if _, ok := o.incoming[path]; ok {
+		return true
 	}
 
-	held, err := q.ListSubtree(
-		ctx,
-		database.ListSubtreeParams{
-			RepoKey:  s.trashLayout.Repository,
-			Path:     parent,
-			Name:     name,
-			FullPath: path,
-			Prefix:   likePrefix(path),
-		},
-	)
-	if err != nil {
-		return fmt.Errorf("list trash subtree %s: %w", path, err)
-	}
-
-	var deleted []string
-
-	for _, it := range itemsFromRows(held) {
-		p := it.Path()
-		if p == path || withinAny(p, deleted) || withinAny(p, nested) || holdsAny(p, nested) {
+	for i, c := range path {
+		if c != '/' {
 			continue
 		}
 
-		if _, err := deleteItem(ctx, q, it); err != nil {
+		if above, ok := o.incoming[path[:i]]; ok && !above.IsFolder() {
+			return true
+		}
+	}
+
+	return false
+}
+
+// setAside moves the item at path out of the way, and puts the entries that
+// were trashed on their own below it back when the new entry leaves their
+// place free.
+func (o trashOccupancy) setAside(ctx context.Context, q database.Querier, path string) error {
+	if err := checkHolds(ctx, q, o.service.trashLayout.Repository, path); err != nil {
+		return err
+	}
+
+	aside, err := o.vacantPlace(ctx, q, path)
+	if err != nil {
+		return err
+	}
+
+	if err := o.move(ctx, q, path, aside); err != nil {
+		return err
+	}
+
+	if _, isEntry := o.deleted[path]; !isEntry {
+		if err := o.recordAsEntry(ctx, q, path, aside); err != nil {
+			return err
+		}
+	}
+
+	var returned []string
+
+	for _, entry := range o.entriesBelow(path) {
+		if withinAny(entry, returned) || o.takes(entry) {
+			continue
+		}
+
+		if err := o.move(ctx, q, aside+strings.TrimPrefix(entry, path), entry); err != nil {
 			return err
 		}
 
-		deleted = append(deleted, p)
+		returned = append(returned, entry)
+	}
+
+	return nil
+}
+
+func (o trashOccupancy) vacantPlace(ctx context.Context, q database.Querier, path string) (string, error) {
+	deleted, ok := o.deleted[path]
+	if !ok {
+		deleted = o.service.now()
+	}
+
+	repository, rest, _ := strings.Cut(path, "/")
+	repository = trashedRepository(repository)
+
+	for milliseconds := deleted.UnixMilli(); ; milliseconds++ {
+		folder := repository + asideSeparator + strconv.FormatInt(milliseconds, 10)
+
+		_, found, err := o.service.trashRow(ctx, q, folder)
+		if err != nil || !found {
+			return folder + "/" + rest, err
+		}
+	}
+}
+
+func (o trashOccupancy) recordAsEntry(ctx context.Context, q database.Querier, path, aside string) error {
+	row, found, err := o.service.trashRow(ctx, q, aside)
+	if err != nil || !found {
+		return err
+	}
+
+	repository, originalPath, _ := strings.Cut(path, "/")
+
+	return setProperties(ctx, q, row.ID, o.service.trashLayout.entry(o.service.now(), o.user, repository, originalPath))
+}
+
+func (o trashOccupancy) move(ctx context.Context, q database.Querier, from, to string) error {
+	parent, name := SplitPath(from)
+	newParent, newName := SplitPath(to)
+
+	if err := ensureFolders(ctx, q, o.service.trashLayout.Repository, newParent, o.user, o.service.now()); err != nil {
+		return err
+	}
+
+	if err := q.RenameSubtree(
+		ctx,
+		database.RenameSubtreeParams{
+			RepoKey:     o.service.trashLayout.Repository,
+			Path:        parent,
+			Name:        name,
+			FullPath:    from,
+			Prefix:      likePrefix(from),
+			NewPath:     newParent,
+			NewName:     newName,
+			NewFullPath: to,
+		},
+	); err != nil {
+		return fmt.Errorf("move trash item %s to %s: %w", from, to, err)
 	}
 
 	return nil
@@ -270,12 +485,6 @@ func (s *Service) clearEarlierEntry(ctx context.Context, q database.Querier, pat
 func withinAny(path string, folders []string) bool {
 	return slices.ContainsFunc(folders, func(folder string) bool {
 		return path == folder || strings.HasPrefix(path, folder+"/")
-	})
-}
-
-func holdsAny(folder string, paths []string) bool {
-	return slices.ContainsFunc(paths, func(p string) bool {
-		return strings.HasPrefix(p, folder+"/")
 	})
 }
 
@@ -409,6 +618,7 @@ func (s *Service) RestoreFromTrash(ctx context.Context, trashPath, toRepo, toPat
 		toRepo, toPath = first(props[s.trashLayout.OriginalRepository]), first(props[s.trashLayout.OriginalPath])
 		if toRepo == "" {
 			toRepo, toPath, _ = strings.Cut(item.Path(), "/")
+			toRepo = trashedRepository(toRepo)
 		}
 	}
 
@@ -486,7 +696,62 @@ func (s *Service) PurgeTrash(ctx context.Context, cutoff time.Time) (int, error)
 		n++
 	}
 
-	return n, nil
+	return n, s.deleteEmptiedAsides(ctx)
+}
+
+// deleteEmptiedAsides deletes the folders of set aside entries that were
+// restored, deleted or purged.
+func (s *Service) deleteEmptiedAsides(ctx context.Context) error {
+	root, err := s.Stat(ctx, s.trashLayout.Repository, "")
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrRepositoryNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	topFolders, err := s.Children(ctx, root)
+	if err != nil {
+		return err
+	}
+
+	topFolders = slices.DeleteFunc(topFolders, func(folder Item) bool {
+		return !strings.Contains(folder.Name, asideSeparator)
+	})
+	if len(topFolders) == 0 {
+		return nil
+	}
+
+	rows, err := s.db.ListItemsWithProperty(
+		ctx,
+		database.ListItemsWithPropertyParams{
+			RepoKey: s.trashLayout.Repository,
+			Key:     s.trashLayout.Time,
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("list trash: %w", err)
+	}
+
+	holding := map[string]bool{}
+
+	for _, r := range rows {
+		topFolder, _, _ := strings.Cut(domainItem(r.Item).Path(), "/")
+		holding[topFolder] = true
+	}
+
+	for _, folder := range topFolders {
+		if holding[folder.Name] {
+			continue
+		}
+
+		if err := s.Delete(ctx, folder.Repository, folder.Path()); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (s *Service) purgeTrashEntry(ctx context.Context, entry Item, kept []string) error {

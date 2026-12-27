@@ -136,6 +136,24 @@ spec: {class: local, format: npm}
 		t.Error("no .info")
 	}
 
+	changed := write(map[string]string{
+		"go.mod": "module example.com/Lib\n\ngo 1.22\n",
+		"lib.go": "package lib\n\nconst Changed = true\n",
+	})
+	for _, again := range []string{
+		mod,
+		changed,
+	} {
+		_, err := relic(t, config, "", "package", "publish", "go", "go-local", "v1.2.0", "--dir", again)
+		if err == nil || !strings.Contains(err.Error(), "example.com/Lib@v1.2.0 already exists") {
+			t.Errorf("publish v1.2.0 again = %v, want that it already exists", err)
+		}
+	}
+
+	if download("go-local/example.com/Lib/@v/v1.2.0.zip") != zipped {
+		t.Error("publishing v1.2.0 again replaced its zip")
+	}
+
 	if _, err := relic(t, config, "", "package", "publish", "go", "go-local", "1.2", "--dir", mod); err == nil {
 		t.Error("a version that is not semver was accepted")
 	}

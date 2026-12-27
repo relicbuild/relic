@@ -31,15 +31,23 @@ type Schema = z.output<typeof schema>
 const state = reactive<Partial<Schema>>({ toRepository: '', toPath: props.path })
 const saving = ref(false)
 const verb = props.move ? 'move' : 'copy'
+const existing = ref('')
+watch(state, () => {
+  existing.value = ''
+})
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
-  const req = { repository: props.repo, path: props.path, toRepository: event.data.toRepository, toPath: event.data.toPath.replace(/^\/+|\/+$/g, '') }
+  const req = { repository: props.repo, path: props.path, toRepository: event.data.toRepository, toPath: event.data.toPath.replace(/^\/+|\/+$/g, ''), createOnly: !existing.value }
   try {
     await (props.move ? artifacts.moveItem(req) : artifacts.copyItem(req))
     toast.add({ title: `${props.name} ${props.move ? 'moved' : 'copied'} to ${req.toRepository}/${req.toPath}`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
+    if (isAlreadyExists(err)) {
+      existing.value = relicErrorMessage(err, 'The file already exists')
+      return
+    }
     toast.add({ title: `Could not ${verb} ${props.name}`, description: relicErrorMessage(err, ''), color: 'error' })
   } finally {
     saving.value = false
@@ -84,6 +92,14 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         <UFormField name="toPath" label="Path" required>
           <UInput v-model="state.toPath" class="w-full font-mono" />
         </UFormField>
+        <UAlert
+          v-if="existing"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          :title="existing"
+          :ui="{ title: 'break-all' }"
+        />
       </UForm>
     </template>
     <template #footer>
@@ -96,7 +112,8 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       <UButton
         type="submit"
         form="artifact-copy-form"
-        :label="move ? 'Move' : 'Copy'"
+        :label="existing ? 'Replace' : move ? 'Move' : 'Copy'"
+        :color="existing ? 'warning' : 'primary'"
         :loading="saving"
       />
     </template>

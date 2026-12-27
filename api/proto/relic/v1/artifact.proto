@@ -286,6 +286,8 @@ message CopyItemRequest {
   string to_path = 4;
   // dry_run checks the copy without doing it.
   bool dry_run = 5;
+  // create_only refuses the copy with ALREADY_EXISTS when it would replace a file.
+  bool create_only = 6;
 }
 
 message CopyItemResponse {}
@@ -296,6 +298,8 @@ message MoveItemRequest {
   string to_repository = 3;
   string to_path = 4;
   bool dry_run = 5;
+  // create_only refuses the move with ALREADY_EXISTS when it would replace a file.
+  bool create_only = 6;
 }
 
 message MoveItemResponse {}

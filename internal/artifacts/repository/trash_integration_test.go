@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -41,7 +42,7 @@ func TestTrashingAFolderKeepsAnEarlierEntryBelowIt(t *testing.T) {
 	}
 }
 
-func TestTrashingAFileOverAFolderEntryReplacesIt(t *testing.T) {
+func TestTrashingAFileOverAFolderEntryKeepsBoth(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
@@ -61,6 +62,240 @@ func TestTrashingAFileOverAFolderEntryReplacesIt(t *testing.T) {
 	it, err := s.Stat(ctx, s.TrashRepository(), "generic-local/k")
 	if err != nil || it.IsFolder() {
 		t.Errorf("trash entry = %+v, %v; want the file", it, err)
+	}
+
+	restoreEarlierEntry(t, s, "k")
+	assertContent(t, s, "k/inner.txt", "inside a folder")
+}
+
+func restoreEarlierEntry(t *testing.T, s *Service, originalPath string) {
+	t.Helper()
+
+	entries, _, err := s.TrashEntries(t.Context(), TrashQuery{
+		Max: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, e := range entries {
+		if e.OriginalPath != originalPath || !strings.HasPrefix(e.Item.Path(), "generic-local~") {
+			continue
+		}
+
+		if err := s.RestoreFromTrash(t.Context(), e.Item.Path(), "", "", "alice"); err != nil {
+			t.Fatalf("restore %s: %v", e.Item.Path(), err)
+		}
+
+		return
+	}
+
+	t.Fatalf("no earlier entry of %s among %+v", originalPath, entries)
+}
+
+func assertContent(t *testing.T, s *Service, path, content string) {
+	t.Helper()
+
+	it, err := s.Stat(t.Context(), "generic-local", path)
+	if err != nil || it.Checksums.SHA256 != sha256Hex(content) {
+		t.Errorf("%s = %+v, %v; want the content %q", path, it, err, content)
+	}
+}
+
+func TestDeletingAPlaceAgainKeepsWhatWasDeletedThereBefore(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		first, second map[string]string
+		deletedFirst  string
+		deletedSecond string
+		wantEarlier   map[string]string
+		wantLater     map[string]string
+	}{
+		{
+			name: "one file with other content",
+			first: map[string]string{
+				"d/a.txt": "first",
+			},
+			second: map[string]string{
+				"d/a.txt": "second",
+			},
+			deletedFirst:  "d/a.txt",
+			deletedSecond: "d/a.txt",
+			wantEarlier: map[string]string{
+				"d/a.txt": "first",
+			},
+			wantLater: map[string]string{
+				"d/a.txt": "second",
+			},
+		},
+		{
+			name: "a folder with other files",
+			first: map[string]string{
+				"d/a.txt": "a",
+				"d/b.txt": "b",
+			},
+			second: map[string]string{
+				"d/c.txt": "c",
+			},
+			deletedFirst:  "d",
+			deletedSecond: "d",
+			wantEarlier: map[string]string{
+				"d/a.txt": "a",
+				"d/b.txt": "b",
+			},
+			wantLater: map[string]string{
+				"d/c.txt": "c",
+			},
+		},
+		{
+			name: "a file of a folder deleted before",
+			first: map[string]string{
+				"d/a.txt": "first",
+				"d/b.txt": "b",
+			},
+			second: map[string]string{
+				"d/a.txt": "second",
+			},
+			deletedFirst:  "d",
+			deletedSecond: "d/a.txt",
+			wantEarlier: map[string]string{
+				"d/a.txt": "first",
+				"d/b.txt": "b",
+			},
+			wantLater: map[string]string{
+				"d/a.txt": "second",
+			},
+		},
+		{
+			name: "a folder over a file deleted before from it",
+			first: map[string]string{
+				"d/a.txt": "first",
+			},
+			second: map[string]string{
+				"d/a.txt": "second",
+				"d/b.txt": "b",
+			},
+			deletedFirst:  "d/a.txt",
+			deletedSecond: "d",
+			wantEarlier: map[string]string{
+				"d/a.txt": "first",
+			},
+			wantLater: map[string]string{
+				"d/a.txt": "second",
+				"d/b.txt": "b",
+			},
+		},
+		{
+			name: "a file named like a folder deleted before",
+			first: map[string]string{
+				"d/a.txt": "inside",
+			},
+			second: map[string]string{
+				"d": "a file",
+			},
+			deletedFirst:  "d",
+			deletedSecond: "d",
+			wantEarlier: map[string]string{
+				"d/a.txt": "inside",
+			},
+			wantLater: map[string]string{
+				"d": "a file",
+			},
+		},
+		{
+			name: "a file below a file deleted before",
+			first: map[string]string{
+				"d": "a file",
+			},
+			second: map[string]string{
+				"d/a.txt": "inside",
+			},
+			deletedFirst:  "d",
+			deletedSecond: "d/a.txt",
+			wantEarlier: map[string]string{
+				"d": "a file",
+			},
+			wantLater: map[string]string{
+				"d/a.txt": "inside",
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			s, _, _ := newTestService(t)
+
+			for path, content := range tt.first {
+				deploy(t, s, path, content)
+			}
+
+			if err := s.DeleteToTrash(ctx, "generic-local", tt.deletedFirst, "alice"); err != nil {
+				t.Fatal(err)
+			}
+
+			clearLiveItem(t, s, "d")
+
+			for path, content := range tt.second {
+				deploy(t, s, path, content)
+			}
+
+			if err := s.DeleteToTrash(ctx, "generic-local", tt.deletedSecond, "alice"); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := s.RestoreFromTrash(ctx, "generic-local/"+tt.deletedSecond, "", "", "alice"); err != nil {
+				t.Fatal(err)
+			}
+
+			for path, content := range tt.wantLater {
+				assertContent(t, s, path, content)
+			}
+
+			clearLiveItem(t, s, "d")
+			restoreEarlierEntry(t, s, tt.deletedFirst)
+
+			for path, content := range tt.wantEarlier {
+				assertContent(t, s, path, content)
+			}
+
+			if _, err := s.PurgeTrash(ctx, time.Unix(0, 0)); err != nil {
+				t.Fatal(err)
+			}
+
+			assertNoAsideFolders(t, s)
+		})
+	}
+}
+
+func assertNoAsideFolders(t *testing.T, s *Service) {
+	t.Helper()
+
+	root, err := s.Stat(t.Context(), s.TrashRepository(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	folders, err := s.Children(t.Context(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, folder := range folders {
+		if strings.Contains(folder.Name, "~") {
+			t.Errorf("%s is still in the trash after its entry was restored", folder.Name)
+		}
+	}
+}
+
+func clearLiveItem(t *testing.T, s *Service, path string) {
+	t.Helper()
+
+	if err := s.Delete(t.Context(), "generic-local", path); err != nil && !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
 	}
 }
 
@@ -113,7 +348,7 @@ func TestPurgeTrashKeepsNewerEntriesBelowAnExpiredOne(t *testing.T) {
 	}
 }
 
-func TestTrashingAFolderAgainReplacesItsEarlierEntry(t *testing.T) {
+func TestTrashingAFolderAgainKeepsItsEarlierEntry(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
@@ -158,10 +393,12 @@ func TestTrashingAFolderAgainReplacesItsEarlierEntry(t *testing.T) {
 		deleted[e.Item.Path()] = e.Deleted
 	}
 
-	if len(deleted) != 2 ||
+	earlier := fmt.Sprintf("generic-local~%d/r/x", start.UnixMilli())
+	if len(deleted) != 3 ||
 		!deleted["generic-local/r/x"].Equal(clock) ||
+		!deleted[earlier].Equal(start) ||
 		!deleted["generic-local/r/x/kept.txt"].Equal(start) {
-		t.Errorf("trash entries = %v; want the folder deleted again and the file trashed on its own", deleted)
+		t.Errorf("trash entries = %v; want both folders and the file trashed on its own", deleted)
 	}
 
 	if _, err := s.Stat(ctx, s.TrashRepository(), "generic-local/r/x/old.txt"); !errors.Is(err, ErrNotFound) {
@@ -184,6 +421,12 @@ func TestTrashingAFolderAgainReplacesItsEarlierEntry(t *testing.T) {
 	if _, err := s.Stat(ctx, "generic-local", "r/x/old.txt"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("file of the earlier folder entry after the restore = %v, want ErrNotFound", err)
 	}
+
+	if err := s.RestoreFromTrash(ctx, earlier, "", "", "alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	assertContent(t, s, "r/x/old.txt", "old")
 }
 
 func TestMoveAndRestoreKeepWhenAndByWhomAFileWasCreated(t *testing.T) {
@@ -361,6 +604,8 @@ func TestTrashingALargeFolderAgainAfterAFailureKeepsWhatMoved(t *testing.T) {
 	}
 
 	assertLargeFolderTrashed(t, s, files)
+	restoreEarlierEntry(t, s, "big")
+	assertContent(t, s, "big/old.txt", "an earlier entry")
 }
 
 func largeFolder(t *testing.T, s *Service, folder string) []string {
@@ -402,6 +647,10 @@ func assertLargeFolderTrashed(t *testing.T, s *Service, files []string) {
 
 	entries, _, err := s.TrashEntries(ctx, TrashQuery{
 		Max: 10,
+	})
+
+	entries = slices.DeleteFunc(entries, func(e TrashEntry) bool {
+		return strings.HasPrefix(e.Item.Path(), "generic-local~")
 	})
 	if err != nil || len(entries) != 1 || entries[0].Item.Path() != "generic-local/big" ||
 		entries[0].OriginalPath != "big" || entries[0].DeletedBy != "alice" {

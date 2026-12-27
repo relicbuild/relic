@@ -4,7 +4,10 @@ package cargo
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -30,6 +33,56 @@ func (h *recordCount) Handle(context.Context, slog.Record) error {
 func (h *recordCount) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h *recordCount) WithGroup(string) slog.Handler { return h }
+
+func TestSimultaneousPublishesOfOneVersionStoreItOnce(t *testing.T) {
+	t.Parallel()
+
+	const publishes = 8
+
+	ctx := t.Context()
+	repos := repository.NewService(databasetest.NewDB(t), objectstoretest.NewMemory(), slog.New(slog.DiscardHandler))
+	svc := NewService(repos, slog.New(slog.DiscardHandler))
+
+	if err := repos.CreateRepository(ctx, repository.Repository{
+		Name:   "cargo-local",
+		Class:  repository.ClassLocal,
+		Format: Format,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		wg              sync.WaitGroup
+		stored, refused atomic.Int64
+	)
+
+	start := make(chan struct{})
+	meta := `{"name":"demo","vers":"1.0.0","deps":[],"features":{},"links":null}`
+
+	for i := range publishes {
+		wg.Go(func() {
+			<-start
+
+			_, err := svc.Publish(ctx, "cargo-local", publishBody(meta, []byte("crate "+strconv.Itoa(i))), "admin")
+
+			switch {
+			case err == nil:
+				stored.Add(1)
+			case errors.Is(err, ErrExists):
+				refused.Add(1)
+			default:
+				t.Errorf("publish %d: %v", i, err)
+			}
+		})
+	}
+
+	close(start)
+	wg.Wait()
+
+	if stored.Load() != 1 || refused.Load() != publishes-1 {
+		t.Errorf("stored %d and refused %d publishes, want 1 and %d", stored.Load(), refused.Load(), publishes-1)
+	}
+}
 
 func TestSearchRepositoriesReadsOnlyThePageOfCrates(t *testing.T) {
 	t.Parallel()

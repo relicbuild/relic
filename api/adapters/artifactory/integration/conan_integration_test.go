@@ -303,6 +303,18 @@ func TestConanRepository(t *testing.T) {
 		t.Errorf("delete recipe revision = %d", resp.StatusCode)
 	}
 
+	for _, deleted := range []string{
+		"_/hello/1.0/_/r1/package/pid1/p1",
+		"_/hello/1.0/_/r2",
+	} {
+		if resp, _ := do(t, srv, call{
+			method: "GET",
+			path:   "/artifactory/api/storage/auto-trashcan/conan-local/" + deleted,
+		}); resp.StatusCode != 200 {
+			t.Errorf("%s in the trash = %d, want 200", deleted, resp.StatusCode)
+		}
+	}
+
 	if _, latest := do(t, srv, call{
 		method: "GET",
 		path:   ref + "/latest",

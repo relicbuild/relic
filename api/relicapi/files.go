@@ -151,8 +151,10 @@ func (d Dependencies) upload(w http.ResponseWriter, r *http.Request, key, p stri
 		return
 	}
 
+	createOnly := r.Header.Get("If-None-Match") == "*"
 	action := auth.ActionWrite
-	if _, err := d.Repositories.Stat(ctx, target, p); err == nil {
+
+	if existing, err := d.Repositories.Stat(ctx, target, p); err == nil && (!createOnly || existing.IsFolder()) {
 		action = auth.ActionDelete
 
 		if err := can(ctx, d, target, p, auth.ActionWrite); err != nil {
@@ -199,6 +201,7 @@ func (d Dependencies) upload(w http.ResponseWriter, r *http.Request, key, p stri
 
 			return check(itemPath, auth.ActionDelete)
 		},
+		CreateOnly: createOnly,
 		Expected: repository.Checksums{
 			SHA256: r.Header.Get("X-Checksum-Sha256"),
 			SHA1:   r.Header.Get("X-Checksum-Sha1"),
@@ -261,6 +264,8 @@ func writeHTTPError(w http.ResponseWriter, ce *connect.Error) {
 	status := restHTTPStatus(ce.Code())
 
 	switch {
+	case errors.Is(ce, repository.ErrFileExists):
+		status = http.StatusPreconditionFailed
 	case errors.Is(ce, repository.ErrTooLarge), errors.Is(ce, repository.ErrQuotaExceeded):
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(ce, objectstore.ErrStorageFull), errors.Is(ce, localdisk.ErrFull):

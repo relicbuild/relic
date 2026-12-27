@@ -1,12 +1,13 @@
 <script setup lang="ts">
-const props = defineProps<{ repo: string, folder: string, files?: File[] }>()
+const props = defineProps<{ repo: string, deployRepository: string, folder: string, files?: File[] }>()
 const emit = defineEmits<{ close: [uploaded: string | false] }>()
+const { artifacts } = useRelic()
 const toast = useToast()
 
 interface Upload {
   file: File
   progress: number
-  state: 'queued' | 'uploading' | 'done' | 'error'
+  state: 'queued' | 'uploading' | 'done' | 'exists' | 'error'
   error?: string
 }
 
@@ -37,31 +38,54 @@ const folderError = computed(() =>
 )
 const pending = computed(() => uploads.value.filter(u => u.state === 'queued' || u.state === 'error'))
 
-async function start() {
+const existing = computed(() => uploads.value.filter(u => u.state === 'exists'))
+watch(target, () => {
+  for (const u of existing.value) {
+    u.state = 'queued'
+    u.error = undefined
+  }
+})
+
+async function isStored(path: string): Promise<boolean> {
+  try {
+    return !!(await artifacts.statItem({ repository: props.deployRepository, path })).item
+  } catch {
+    return false
+  }
+}
+
+async function start(files: Upload[], replace: boolean) {
+  if (busy.value) {
+    return
+  }
   busy.value = true
   controller = new AbortController()
   const dir = target.value
   let done = 0
-  for (const u of pending.value) {
+  for (const u of files) {
     if (controller.signal.aborted) {
       break
     }
     u.state = 'uploading'
     u.progress = 0
     u.error = undefined
+    const path = dir ? `${dir}/${u.file.name}` : u.file.name
     try {
-      await uploadFile(props.repo, dir ? `${dir}/${u.file.name}` : u.file.name, u.file, (p) => {
+      if (!replace && await isStored(path)) {
+        throw new FileExistsError('Already exists')
+      }
+      await uploadFile(props.repo, path, u.file, replace, (p) => {
         u.progress = Math.round(p * 100)
       }, controller.signal)
       u.state = 'done'
       done++
     } catch (err) {
-      u.state = 'error'
+      u.state = err instanceof FileExistsError ? 'exists' : 'error'
       u.error = (err as Error).message
     }
   }
   busy.value = false
-  if (done && !uploads.value.some(u => u.state === 'error')) {
+  if (done && uploads.value.every(u => u.state === 'done')) {
     toast.add({ title: `${pluralize(done, 'file')} uploaded to ${props.repo}/${dir}`, color: 'success', icon: 'i-lucide-check' })
     emit('close', dir)
   }
@@ -76,6 +100,7 @@ const stateIcon = {
   queued: { icon: 'i-lucide-file', class: 'text-muted' },
   uploading: { icon: 'i-lucide-loader-circle', class: 'text-primary animate-spin' },
   done: { icon: 'i-lucide-circle-check', class: 'text-success' },
+  exists: { icon: 'i-lucide-triangle-alert', class: 'text-warning' },
   error: { icon: 'i-lucide-circle-x', class: 'text-error' }
 } as const
 </script>
@@ -83,7 +108,7 @@ const stateIcon = {
 <template>
   <USlideover
     :title="`Upload to ${repo}`"
-    description="Files keep their names. An existing file is replaced only if you may delete it."
+    description="Files keep their names."
     :close="{ onClick: close }"
     :dismissible="!busy"
   >
@@ -128,12 +153,12 @@ const stateIcon = {
                 size="xs"
                 :color="u.state === 'done' ? 'success' : 'primary'"
               />
-              <p v-if="u.error" class="text-xs text-error">
+              <p v-if="u.error" :class="['text-xs', u.state === 'exists' ? 'text-warning' : 'text-error']">
                 {{ u.error }}
               </p>
             </div>
             <UButton
-              v-if="u.state === 'queued' || u.state === 'error'"
+              v-if="u.state === 'queued' || u.state === 'exists' || u.state === 'error'"
               icon="i-lucide-x"
               color="neutral"
               variant="ghost"
@@ -155,11 +180,20 @@ const stateIcon = {
         @click="close"
       />
       <UButton
+        v-if="existing.length"
+        icon="i-lucide-replace"
+        color="warning"
+        :label="`Replace ${pluralize(existing.length, 'file')}`"
+        :disabled="busy || !!folderError"
+        @click="start(existing, true)"
+      />
+      <UButton
+        v-if="pending.length || !existing.length"
         icon="i-lucide-upload"
         :label="pending.length ? `Upload ${pluralize(pending.length, 'file')}` : 'Upload'"
         :loading="busy"
         :disabled="!pending.length || !!folderError"
-        @click="start"
+        @click="start(pending, false)"
       />
     </template>
   </USlideover>

@@ -354,6 +354,7 @@ type Querier interface {
 	ReleaseBlobs(ctx context.Context, sha256s []string) error
 	ReleaseSsoUsers(ctx context.Context, identityProvider string) error
 	RemoveSsoGroupMember(ctx context.Context, arg RemoveSsoGroupMemberParams) error
+	RenameSubtree(ctx context.Context, arg RenameSubtreeParams) error
 	// The user's LDAP-managed memberships become exactly the existing groups
 	// whose names match (case-insensitively; pass lower-cased names).
 	ReplaceLdapMemberships(ctx context.Context, arg ReplaceLdapMembershipsParams) error

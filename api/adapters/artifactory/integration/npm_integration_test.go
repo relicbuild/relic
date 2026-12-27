@@ -99,6 +99,7 @@ func getJSON(t *testing.T, srv *httptest.Server, path string, v any) int {
 }
 
 type packument struct {
+	Revision string            `json:"_rev"`
 	Name     string            `json:"name"`
 	DistTags map[string]string `json:"dist-tags"`
 	Versions map[string]struct {
@@ -437,16 +438,25 @@ func TestNpmUnpublish(t *testing.T) {
 			name: "a packument update without versions",
 			call: call{
 				method: "PUT",
-				path:   base + "/@acme%2fhello/-rev/undefined",
+				path:   base + "/@acme%2fhello/-rev/" + doc.Revision,
 				body:   `{"name":"@acme/hello","versions":{}}`,
 			},
 			status: 400,
 		},
 		{
+			name: "the packument without 1.1.0 and an old revision",
+			call: call{
+				method: "PUT",
+				path:   base + "/@acme%2fhello/-rev/1-0",
+				body:   string(body),
+			},
+			status: 409,
+		},
+		{
 			name: "the packument without 1.1.0",
 			call: call{
 				method: "PUT",
-				path:   base + "/@acme%2fhello/-rev/undefined",
+				path:   base + "/@acme%2fhello/-rev/" + doc.Revision,
 				body:   string(body),
 			},
 			status: 200,
@@ -474,7 +484,7 @@ func TestNpmUnpublish(t *testing.T) {
 
 	if resp, body := do(t, srv, call{
 		method: "DELETE",
-		path:   base + "/@acme%2fhello/-rev/undefined",
+		path:   base + "/@acme%2fhello/-rev/" + after.Revision,
 	}); resp.StatusCode != 200 {
 		t.Fatalf("unpublish the package = %d %s", resp.StatusCode, body)
 	}

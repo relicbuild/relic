@@ -516,7 +516,11 @@ func canReadSomewhere(ctx context.Context, d Dependencies, repoKey string) (bool
 	}), nil
 }
 
-func (s *artifactServer) copyOrMove(ctx context.Context, key, p, toKey, toPath string, move, dryRun bool) error {
+func (s *artifactServer) copyOrMove(
+	ctx context.Context,
+	key, p, toKey, toPath string,
+	move, dryRun, createOnly bool,
+) error {
 	p, toPath = cleanPath(p), cleanPath(toPath)
 
 	source := auth.ActionRead
@@ -545,6 +549,7 @@ func (s *artifactServer) copyOrMove(ctx context.Context, key, p, toKey, toPath s
 		DryRun:                dryRun,
 		User:                  auth.FromContext(ctx).Name(),
 		CheckUploadLimit:      true,
+		CreateOnly:            createOnly,
 	}
 	if s.d.DownloadBlocker != nil {
 		in.RefuseFile = s.d.DownloadBlocker.RefuseCopy
@@ -596,6 +601,7 @@ func (s *artifactServer) CopyItem(
 		m.GetToPath(),
 		false,
 		m.GetDryRun(),
+		m.GetCreateOnly(),
 	); err != nil {
 		return nil, err
 	}
@@ -616,6 +622,7 @@ func (s *artifactServer) MoveItem(
 		m.GetToPath(),
 		true,
 		m.GetDryRun(),
+		m.GetCreateOnly(),
 	); err != nil {
 		return nil, err
 	}

@@ -50,7 +50,7 @@ func TestBufferedRequestsWaitForTheBudget(t *testing.T) {
 		{
 			name: "npm unpublish of some versions",
 			serve: func(w http.ResponseWriter, r *http.Request, req npmRequest) {
-				h.npmUnpublish(w, r, req, "pkg")
+				h.npmUnpublish(w, r, req, "pkg", "1-a")
 			},
 		},
 		{

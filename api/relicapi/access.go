@@ -239,6 +239,7 @@ func codeOf(err error) *connect.Error {
 	case errors.Is(err, repository.ErrUpstream):
 		return connect.NewError(connect.CodeUnavailable, "remote repository upstream is unavailable").WithCause(err)
 	case errors.Is(err, repository.ErrRepositoryExists),
+		errors.Is(err, repository.ErrFileExists),
 		errors.Is(err, repository.ErrRepositoryKeyCaseConflict),
 		errors.Is(err, security.ErrExists),
 		errors.Is(err, policy.ErrExists),
