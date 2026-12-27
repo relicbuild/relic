@@ -335,7 +335,7 @@ func copyEntry(ctx context.Context, q database.Querier, plan *copyPlan, it Item,
 		now,
 		destination.Config.Immutable,
 		in.Move,
-		func() error {
+		func(bool) error {
 			if in.CreateOnly {
 				return fmt.Errorf("%s/%s %w", destination.Name, target, ErrFileExists)
 			}
@@ -693,7 +693,7 @@ func copyItem(
 	repoKey, target, user string,
 	now time.Time,
 	immutable, move bool,
-	permitOverwrite func() error,
+	permitOverwrite func(sameContent bool) error,
 ) error {
 	parent, name := SplitPath(target)
 	keepCreated := move

@@ -54,8 +54,14 @@ func TestPromoteAsksBeforeOverwritingATag(t *testing.T) {
 			`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:%s","size":%d},`+
 			`"layers":[]}`, digest, len(config))
 
-		if _, err := svc.PutManifest(ctx, repo, "app", "1.0", "application/vnd.oci.image.manifest.v1+json",
-			[]byte(manifest), "admin", nil); err != nil {
+		if _, err := svc.PutManifest(ctx, docker.PushInput{
+			Repository:  repo,
+			Image:       "app",
+			Reference:   "1.0",
+			ContentType: "application/vnd.oci.image.manifest.v1+json",
+			Manifest:    []byte(manifest),
+			User:        "admin",
+		}); err != nil {
 			t.Fatal(err)
 		}
 

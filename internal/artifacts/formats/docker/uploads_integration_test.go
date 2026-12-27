@@ -63,8 +63,14 @@ func TestExpireUploadsKeepsWhatManifestsReference(t *testing.T) {
 		`"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:%s","size":%d},`+
 		`"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":"sha256:%s","size":%d}]}`,
 		config, len(`{"architecture":"amd64","os":"linux"}`), layer, len("a layer the manifest uses"))
-	if _, err := svc.PutManifest(ctx, "docker-local", "app", "1.0", "application/vnd.oci.image.manifest.v1+json",
-		[]byte(manifest), "admin", nil); err != nil {
+	if _, err := svc.PutManifest(ctx, docker.PushInput{
+		Repository:  "docker-local",
+		Image:       "app",
+		Reference:   "1.0",
+		ContentType: "application/vnd.oci.image.manifest.v1+json",
+		Manifest:    []byte(manifest),
+		User:        "admin",
+	}); err != nil {
 		t.Fatal(err)
 	}
 

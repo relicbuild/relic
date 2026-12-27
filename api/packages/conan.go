@@ -454,6 +454,7 @@ func (h *Handler) conanUpload(
 		Body:       r.Body,
 		Size:       r.ContentLength,
 		User:       auth.FromContext(r.Context()).Name(),
+		Authorize:  h.authorizeOverwrite(r, target),
 		Expected: repository.Checksums{
 			SHA1: strings.ToLower(r.Header.Get("X-Checksum-Sha1")),
 		},

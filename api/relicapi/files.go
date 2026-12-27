@@ -113,6 +113,7 @@ func (d Dependencies) download(w http.ResponseWriter, r *http.Request, key, p st
 	h.Set("X-Checksum-Sha256", item.Checksums.SHA256)
 	h.Set("X-Checksum-Md5", item.Checksums.MD5)
 	h.Set("ETag", `"`+item.Checksums.SHA256+`"`)
+	h.Set("Cache-Control", "private, no-cache")
 	h.Set("Content-Type", "application/octet-stream")
 	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
 		"filename": item.Name,

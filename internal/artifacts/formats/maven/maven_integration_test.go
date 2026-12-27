@@ -171,3 +171,62 @@ func TestDeletingAVersionUpdatesTheMetadata(t *testing.T) {
 		t.Errorf("versions after deleting 2.0 = %v, want [1.0]", got)
 	}
 }
+
+func TestCalculatedMetadataMayBeUploadedAgain(t *testing.T) {
+	t.Parallel()
+
+	const plugin = `<plugins><plugin><prefix>demo</prefix><artifactId>lib</artifactId></plugin></plugins>`
+
+	tests := []struct {
+		name     string
+		metadata string
+	}{
+		{
+			name:     "with versions nobody published",
+			metadata: `<metadata><versioning><versions><version>9.9</version></versions></versioning></metadata>`,
+		},
+		{
+			name:     "with plugins",
+			metadata: `<metadata>` + plugin + `</metadata>`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			repos, _ := newMaven(t)
+
+			libs, err := repos.GetRepository(ctx, "libs")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			libs.Config.Immutable = true
+			if err := repos.UpdateRepository(ctx, libs); err != nil {
+				t.Fatal(err)
+			}
+
+			deployJar(t, repos, "1.0")
+
+			if _, err := repos.Deploy(ctx, repository.DeployInput{
+				Repository: "libs",
+				Path:       "org/example/lib/" + maven.MetadataFile,
+				Body:       strings.NewReader(tt.metadata),
+				User:       "publisher",
+				Calculated: true,
+				Authorize: func(string, bool) error {
+					return repository.ErrForbidden
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := versions(t, repos, "org/example/lib"); !slices.Equal(got, []string{
+				"1.0",
+			}) {
+				t.Errorf("versions = %v, want [1.0]", got)
+			}
+		})
+	}
+}

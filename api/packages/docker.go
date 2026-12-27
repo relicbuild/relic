@@ -399,19 +399,26 @@ func (h *Handler) dockerManifest(w http.ResponseWriter, r *http.Request, req doc
 			}
 		}
 
-		digest, err := h.docker.PutManifest(
-			r.Context(),
-			target,
-			req.image,
-			ref,
-			r.Header.Get("Content-Type"),
-			body,
-			auth.FromContext(r.Context()).Name(),
-			func(it repository.Item) bool {
+		permits, err := h.RepositoryPermits(r, target)
+		if err != nil {
+			h.dockerFail(w, r, err)
+			return
+		}
+
+		digest, err := h.docker.PutManifest(r.Context(), docker.PushInput{
+			Repository:  target,
+			Image:       req.image,
+			Reference:   ref,
+			ContentType: r.Header.Get("Content-Type"),
+			Manifest:    body,
+			User:        auth.FromContext(r.Context()).Name(),
+			CanRead: func(it repository.Item) bool {
 				servable, err := h.CanServe(r, it)
 				return err == nil && servable
 			},
-			from...)
+			Permits:     permits,
+			BlobSources: from,
+		})
 		if err != nil {
 			h.dockerFail(w, r, err)
 			return
@@ -980,7 +987,8 @@ func (h *Handler) dockerFail(w http.ResponseWriter, r *http.Request, err error) 
 		RegistryError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "repository does not accept pushes")
 	case errors.Is(err, repository.ErrTooLarge):
 		RegistryError(w, http.StatusRequestEntityTooLarge, "SIZE_INVALID", err.Error())
-	case errors.Is(err, repository.ErrHeld), errors.Is(err, repository.ErrImmutable):
+	case errors.Is(err, repository.ErrForbidden), errors.Is(err, repository.ErrHeld),
+		errors.Is(err, repository.ErrImmutable):
 		RegistryError(w, http.StatusForbidden, "DENIED", err.Error())
 	case errors.Is(err, repository.ErrQuotaExceeded):
 		RegistryError(w, http.StatusRequestEntityTooLarge, "DENIED", err.Error())

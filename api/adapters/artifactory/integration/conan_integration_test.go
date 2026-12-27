@@ -224,6 +224,80 @@ func TestConanRepository(t *testing.T) {
 		t.Errorf("download = %d %q", resp.StatusCode, got)
 	}
 
+	for _, c := range []call{
+		{
+			method: "PUT",
+			path:   "/artifactory/api/security/users/publisher",
+			body:   `{"email":"publisher@example.com","password":"Publisher-pass-1"}`,
+		},
+		{
+			method: "POST",
+			path:   "/artifactory/api/v2/security/permissions/conan-write",
+			body: `{"name":"conan-write","repo":{"repositories":["conan-local","conan"],` +
+				`"actions":{"users":{"publisher":["read","write"]}}}}`,
+		},
+	} {
+		if resp, body := do(t, srv, c); resp.StatusCode/100 != 2 {
+			t.Fatalf("%s %s = %d %s", c.method, c.path, resp.StatusCode, body)
+		}
+	}
+
+	for _, upload := range []struct {
+		name, file, content string
+		byChecksum          bool
+		want                int
+	}{
+		{
+			name:    "other content",
+			file:    "conanfile.py",
+			content: "from elsewhere",
+			want:    403,
+		},
+		{
+			name:       "other content by checksum",
+			file:       "conanfile.py",
+			content:    "export",
+			byChecksum: true,
+			want:       403,
+		},
+		{
+			name:    "the same content",
+			file:    "conanfile.py",
+			content: recipe["conanfile.py"],
+			want:    201,
+		},
+		{
+			name:    "a new file",
+			file:    "conan_sources.tgz",
+			content: "sources",
+			want:    201,
+		},
+	} {
+		headers := basicAuthHeader("publisher", "Publisher-pass-1")
+		headers["X-Checksum-Sha1"] = sha1Hex(upload.content)
+
+		if upload.byChecksum {
+			headers["X-Checksum-Deploy"] = "true"
+		}
+
+		if resp, body := do(t, srv, call{
+			method:  "PUT",
+			path:    ref + "/revisions/r1/files/" + upload.file,
+			body:    upload.content,
+			noAuth:  true,
+			headers: headers,
+		}); resp.StatusCode != upload.want {
+			t.Errorf("upload of %s without delete = %d %s, want %d", upload.name, resp.StatusCode, body, upload.want)
+		}
+	}
+
+	if _, got := do(t, srv, call{
+		method: "GET",
+		path:   ref + "/revisions/r1/files/conanfile.py",
+	}); got != recipe["conanfile.py"] {
+		t.Errorf("conanfile.py after the refused uploads = %q", got)
+	}
+
 	pkg := ref + "/revisions/r1/packages/pid1/revisions/p1/files/"
 	put(pkg+"conan_package.tgz", "binary")
 	put(pkg+"conaninfo.txt", "[settings]\nos=Linux\n")

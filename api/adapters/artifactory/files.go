@@ -97,7 +97,8 @@ func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 				Action: auth.ActionWrite,
 			},
 		}
-		if _, err := h.repos.Stat(r.Context(), t.Repo, t.Path); err == nil && !t.Dir {
+		if _, err := h.repos.Stat(r.Context(), t.Repo, t.Path); err == nil && !t.Dir &&
+			!h.packages.CalculatesMetadata(r, t.Repo, t.Path) {
 			checks = append(checks, packages.RepoCheck{
 				Repo:   t.Repo,
 				Path:   t.Path,
@@ -154,6 +155,28 @@ func (h *Handler) deploy(w http.ResponseWriter, r *http.Request, t packages.Targ
 		Props:      t.Props,
 		User:       user,
 		Expected:   parseChecksumHeaders(r.Header),
+		Calculated: h.packages.CalculatesMetadata(r, t.Repo, t.Path),
+		Authorize: func(p string, overwrite bool) error {
+			for _, a := range []auth.Action{
+				auth.ActionWrite,
+				auth.ActionDelete,
+			} {
+				if a == auth.ActionDelete && !overwrite {
+					continue
+				}
+
+				ok, err := h.packages.CanRepo(r, t.Repo, p, a)
+				if err != nil {
+					return err
+				}
+
+				if !ok {
+					return fmt.Errorf("%w: %s on %s/%s", repository.ErrForbidden, a, t.Repo, p)
+				}
+			}
+
+			return nil
+		},
 	}
 
 	var (
@@ -179,29 +202,6 @@ func (h *Handler) deploy(w http.ResponseWriter, r *http.Request, t packages.Targ
 			return
 		}
 	case strings.EqualFold(r.Header.Get("X-Explode-Archive"), "true"):
-		// Every entry is its own deploy: check each path, and delete
-		// permission where it overwrites.
-		in.Authorize = func(p string, overwrite bool) error {
-			for _, a := range []auth.Action{
-				auth.ActionWrite,
-				auth.ActionDelete,
-			} {
-				if a == auth.ActionDelete && !overwrite {
-					continue
-				}
-
-				ok, err := h.packages.CanRepo(r, in.Repository, p, a)
-				if err != nil {
-					return err
-				}
-
-				if !ok {
-					return fmt.Errorf("%w: %s on %s/%s", repository.ErrForbidden, a, in.Repository, p)
-				}
-			}
-
-			return nil
-		}
 		if _, err := h.repos.Explode(ctx, in); err != nil {
 			h.writeError(w, r, err)
 			return

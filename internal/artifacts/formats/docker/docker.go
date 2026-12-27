@@ -200,22 +200,34 @@ func tagFolder(image, ref string) string {
 // algorithm and hex joined by "__", since ":" is not safe in a path.
 func LayerName(hexDigest string) string { return "sha256__" + hexDigest }
 
-// PutManifest stores a manifest pushed to image under ref (a tag or a
-// digest) and links the blobs it references into its folder.
-func (s *Service) PutManifest(
-	ctx context.Context,
-	repoKey, image, ref, contentType string,
-	body []byte,
-	user string,
-	canRead func(repository.Item) bool,
-	from ...repository.Repository,
-) (string, error) {
+// PushInput is a manifest pushed to an image.
+type PushInput struct {
+	Repository, Image string
+	// Reference is a tag or a digest.
+	Reference   string
+	ContentType string
+	Manifest    []byte
+	User        string
+	// CanRead, when set, tells the blobs of other images the pusher may link.
+	CanRead func(repository.Item) bool
+	// Permits, when set, is the pusher's permission check for the image a
+	// push replaces.
+	Permits func(repoKey, path string, action auth.Action) bool
+	// BlobSources are further repositories whose blobs the manifest may name.
+	BlobSources []repository.Repository
+
+	cache bool
+}
+
+// PutManifest stores a pushed manifest and links the blobs it references
+// into its folder.
+func (s *Service) PutManifest(ctx context.Context, in PushInput) (string, error) {
 	var digest string
 
-	err := s.withImageLock(ctx, repoKey, image, func() error {
+	err := s.withImageLock(ctx, in.Repository, in.Image, func() error {
 		var err error
 
-		digest, err = s.putManifest(ctx, repoKey, image, ref, contentType, body, user, false, canRead, from)
+		digest, err = s.putManifest(ctx, in)
 
 		return err
 	})
@@ -229,15 +241,8 @@ func (s *Service) withImageLock(ctx context.Context, repoKey, image string, chan
 	return s.repos.WithLock(ctx, "docker-image:"+repoKey+"\x00"+image, change)
 }
 
-func (s *Service) putManifest(
-	ctx context.Context,
-	repoKey, image, ref, contentType string,
-	body []byte,
-	user string,
-	cache bool,
-	canRead func(repository.Item) bool,
-	from []repository.Repository,
-) (string, error) {
+func (s *Service) putManifest(ctx context.Context, in PushInput) (string, error) {
+	repoKey, image, ref, body, user := in.Repository, in.Image, in.Reference, in.Manifest, in.User
 	sum := sha256.Sum256(body)
 	hexSum := hex.EncodeToString(sum[:])
 
@@ -251,11 +256,20 @@ func (s *Service) putManifest(
 		return "", ErrManifestInvalid
 	}
 
-	mediaType := mediaTypeOf(contentType, doc)
+	mediaType := mediaTypeOf(in.ContentType, doc)
 	folder := tagFolder(image, ref)
 
-	if !cache && ValidTag(ref) {
-		if err := s.keepReplacedImage(ctx, repoKey, image, ref, hexSum, user); err != nil {
+	if !in.cache && ValidTag(ref) {
+		if err := s.prepareReplacement(ctx, replacement{
+			repository: repoKey,
+			image:      image,
+			tag:        ref,
+			mediaType:  mediaType,
+			hexDigest:  hexSum,
+			platforms:  doc.Manifests,
+			user:       user,
+			permits:    in.Permits,
+		}); err != nil {
 			return "", err
 		}
 	}
@@ -267,7 +281,7 @@ func (s *Service) putManifest(
 
 	var refs []descriptor
 
-	if !IsIndex(mediaType) && !cache {
+	if !IsIndex(mediaType) && !in.cache {
 		if doc.Config != nil {
 			refs = append(refs, *doc.Config)
 		}
@@ -290,7 +304,7 @@ func (s *Service) putManifest(
 		}
 
 		keep[LayerName(h)] = true
-		if err := s.link(ctx, repoKey, image, folder, h, user, false, canRead, from); err != nil {
+		if err := s.link(ctx, repoKey, image, folder, h, user, false, in.CanRead, in.BlobSources); err != nil {
 			return "", err
 		}
 	}
@@ -343,7 +357,7 @@ func (s *Service) putManifest(
 		}
 	}
 
-	in := repository.DeployInput{
+	manifest := repository.DeployInput{
 		Repository: repoKey,
 		Path:       folder + "/" + name,
 		Body:       bytes.NewReader(body),
@@ -355,15 +369,15 @@ func (s *Service) putManifest(
 	}
 
 	deploy := s.repos.Deploy
-	if cache {
+	if in.cache {
 		deploy = s.repos.Cache
 	}
 
-	if _, err := deploy(ctx, in); err != nil {
+	if _, err := deploy(ctx, manifest); err != nil {
 		return "", err
 	}
 
-	if cache {
+	if in.cache {
 		s.prune(ctx, repoKey, folder, nil, other)
 		return digest, nil
 	}
@@ -379,35 +393,58 @@ func (s *Service) putManifest(
 	return digest, nil
 }
 
-// keepReplacedImage keeps the image a tag holds available by digest when the
-// manifest with the digest newHexDigest is about to take its place.
-func (s *Service) keepReplacedImage(
-	ctx context.Context,
-	repoKey, image, tag, newHexDigest, user string,
-) error {
-	replaced, err := s.GetManifest(ctx, repoKey, image, tag)
-	if errors.Is(err, ErrManifestUnknown) || errors.Is(err, ErrManifestInvalid) {
+// replacement is the image that is about to take the place of a tag's image.
+type replacement struct {
+	repository, image, tag string
+	mediaType, hexDigest   string
+	platforms              []descriptor
+	user                   string
+	permits                func(repoKey, path string, action auth.Action) bool
+}
+
+// prepareReplacement refuses to replace the image of a tag without delete
+// permission or in an immutable repository. It keeps the replaced image by
+// digest only when a multi-platform image names it.
+func (s *Service) prepareReplacement(ctx context.Context, next replacement) error {
+	replaced, err := s.GetManifest(ctx, next.repository, next.image, next.tag)
+	if errors.Is(err, ErrManifestUnknown) {
 		return nil
 	}
 
-	if err != nil {
+	unreadable := errors.Is(err, ErrManifestInvalid)
+	if err != nil && !unreadable {
 		return err
 	}
 
-	if replaced.Item.Checksums.SHA256 == newHexDigest {
+	if !unreadable && replaced.Item.Checksums.SHA256 == next.hexDigest && replaced.MediaType == next.mediaType {
 		return nil
 	}
 
-	r, err := s.repos.GetRepository(ctx, repoKey)
+	folder := next.image + "/" + next.tag
+	if next.permits != nil && !next.permits(next.repository, folder, auth.ActionDelete) {
+		return fmt.Errorf("%w: replacing %s:%s needs delete permission", repository.ErrForbidden, next.image, next.tag)
+	}
+
+	r, err := s.repos.GetRepository(ctx, next.repository)
 	if err != nil {
 		return err
 	}
 
 	if r.Config.Immutable {
+		return fmt.Errorf("%w: %s/%s exists", repository.ErrImmutable, next.repository, folder)
+	}
+
+	if unreadable {
 		return nil
 	}
 
-	return s.keepByDigest(ctx, replaced.Item, image, user)
+	if slices.ContainsFunc(next.platforms, func(platform descriptor) bool {
+		return platform.Digest == replaced.Digest
+	}) {
+		return s.keepByDigest(ctx, replaced.Item, next.image, next.user)
+	}
+
+	return s.keepPlatformImage(ctx, replaced.Item, next.image, next.user)
 }
 
 // keepByDigest copies the tag folder of manifest to the folder of its digest,
@@ -442,7 +479,7 @@ func (s *Service) keepByDigest(ctx context.Context, manifest repository.Item, im
 	if err := s.repos.CopyAll(ctx, copies); errors.Is(err, repository.ErrQuotaExceeded) {
 		s.log.WarnContext(
 			ctx,
-			"no space to keep a replaced image by digest",
+			"no space to keep a platform image by digest",
 			"repo",
 			manifest.Repository,
 			"path",
@@ -1119,11 +1156,6 @@ type PromoteInput struct {
 	Permits func(repoKey, path string, action auth.Action) bool
 }
 
-func (in PromoteInput) permitsReplacing(targetTag string) bool {
-	return in.Permits == nil ||
-		in.Permits(in.TargetRepository, in.TargetImage+"/"+targetTag+"/"+ManifestFile, auth.ActionDelete)
-}
-
 // Promote copies or moves a tag (or, with no tag, every tag) of an image to
 // another repository, rewriting the manifests' docker.* properties.
 func (s *Service) Promote(ctx context.Context, in PromoteInput) error {
@@ -1160,6 +1192,11 @@ func (s *Service) Promote(ctx context.Context, in PromoteInput) error {
 				target: in.TargetImage + "/" + targetTag,
 				move:   !in.Copy,
 			},
+		}
+
+		blobFiles, err := s.blobFiles(ctx, m.Item)
+		if err != nil {
+			return err
 		}
 
 		if IsIndex(m.MediaType) {
@@ -1216,17 +1253,16 @@ func (s *Service) Promote(ctx context.Context, in PromoteInput) error {
 		}
 
 		if err := s.withImageLock(ctx, in.TargetRepository, in.TargetImage, func() error {
-			if in.permitsReplacing(targetTag) {
-				if err := s.keepReplacedImage(
-					ctx,
-					in.TargetRepository,
-					in.TargetImage,
-					targetTag,
-					m.Item.Checksums.SHA256,
-					in.User,
-				); err != nil {
-					return err
-				}
+			if err := s.prepareReplacement(ctx, replacement{
+				repository: in.TargetRepository,
+				image:      in.TargetImage,
+				tag:        targetTag,
+				mediaType:  m.MediaType,
+				hexDigest:  m.Item.Checksums.SHA256,
+				user:       in.User,
+				permits:    in.Permits,
+			}); err != nil {
+				return err
 			}
 
 			if !in.Copy {
@@ -1244,7 +1280,7 @@ func (s *Service) Promote(ctx context.Context, in PromoteInput) error {
 				replacedKind = ManifestFile
 			}
 
-			s.prune(ctx, in.TargetRepository, in.TargetImage+"/"+targetTag, nil, replacedKind)
+			s.prune(ctx, in.TargetRepository, in.TargetImage+"/"+targetTag, blobFiles, replacedKind)
 
 			return nil
 		}); err != nil {
@@ -1330,18 +1366,25 @@ func (s *Service) childFoldersOfOtherTags(ctx context.Context, repoKey, image, t
 	return folders, nil
 }
 
-func (s *Service) childFolders(ctx context.Context, index repository.Item) ([]string, error) {
-	rc, err := s.repos.Open(ctx, index, nil)
+// blobFiles returns the names of the config and layer files of manifest.
+func (s *Service) blobFiles(ctx context.Context, manifest repository.Item) (map[string]bool, error) {
+	doc, err := s.readManifest(ctx, manifest)
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		_ = rc.Close()
-	}()
 
-	var doc manifestDoc
-	if err := json.NewDecoder(io.LimitReader(rc, MaxManifestBytes)).Decode(&doc); err != nil {
-		return nil, ErrManifestInvalid
+	files := map[string]bool{}
+	for _, h := range doc.blobs() {
+		files[LayerName(h)] = true
+	}
+
+	return files, nil
+}
+
+func (s *Service) childFolders(ctx context.Context, index repository.Item) ([]string, error) {
+	doc, err := s.readManifest(ctx, index)
+	if err != nil {
+		return nil, err
 	}
 
 	var out []string

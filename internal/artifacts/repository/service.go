@@ -278,23 +278,27 @@ type DeployInput struct {
 	Path       string
 	Body       io.Reader
 	// Size is Body's length, 0 or -1 when unknown.
-	Size      int64
-	Expected  Checksums
-	Props     Properties
-	User      string
+	Size     int64
+	Expected Checksums
+	Props    Properties
+	User     string
+	// Authorize is asked with overwrite when Path holds other content.
 	Authorize func(path string, overwrite bool) error
+	// Calculated marks a file that Relic writes again after the deploy: it
+	// needs no permission to overwrite, also in an immutable repository.
+	Calculated bool
 	// CreateOnly refuses the deploy with ErrFileExists when a file is at Path.
 	CreateOnly bool
 
 	cache bool
 }
 
-func (in DeployInput) permitOverwrite() error {
+func (in DeployInput) permitOverwrite(sameContent bool) error {
 	if in.CreateOnly {
 		return fmt.Errorf("%s/%s %w", in.Repository, in.Path, ErrFileExists)
 	}
 
-	if in.Authorize == nil {
+	if in.Authorize == nil || in.Calculated || sameContent {
 		return nil
 	}
 
@@ -518,7 +522,7 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 			b,
 			in.User,
 			now,
-			r.Config.Immutable,
+			r.Config.Immutable && !in.Calculated,
 			in.permitOverwrite,
 		); err != nil {
 			return err
@@ -678,7 +682,7 @@ func upsertFile(
 	user string,
 	now time.Time,
 	immutable bool,
-	permitOverwrite func() error,
+	permitOverwrite func(sameContent bool) error,
 ) (recheck bool, err error) {
 	existing, err := q.GetItemForUpdate(
 		ctx,
@@ -694,7 +698,7 @@ func upsertFile(
 		return false, ErrConflict
 	case err == nil:
 		if permitOverwrite != nil {
-			if err := permitOverwrite(); err != nil {
+			if err := permitOverwrite(*existing.Sha256 == b.Sha256); err != nil {
 				return false, err
 			}
 		}

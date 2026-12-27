@@ -967,6 +967,13 @@ func TestRelicAPIArtifacts(t *testing.T) {
 		t.Errorf("download = %d %q", code, body)
 	}
 
+	if resp, _ := do(t, srv, call{
+		method: http.MethodGet,
+		path:   "/api/v1/files/libs/app/1.0/app.txt",
+	}); resp.Header.Get("Cache-Control") != "private, no-cache" {
+		t.Errorf("Cache-Control of a download = %q, want private, no-cache", resp.Header.Get("Cache-Control"))
+	}
+
 	if code, body := get(dev, "libs/app/1.0/app.txt", map[string]string{
 		"Range": "bytes=1-3",
 	}); code != 206 ||

@@ -4,6 +4,7 @@ package integration
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -12,7 +13,7 @@ import (
 	"relic/api/gen/relic/v1/relicv1connect"
 )
 
-func TestPromoteContainerImageNeedsDeleteToReplaceATag(t *testing.T) {
+func TestReplacingATagNeedsDelete(t *testing.T) {
 	t.Parallel()
 
 	srv := server(t)
@@ -109,8 +110,40 @@ func TestPromoteContainerImageNeedsDeleteToReplaceATag(t *testing.T) {
 		t.Errorf("adapter promotion over a tag without delete = %d %s, want 403", resp.StatusCode, body)
 	}
 
+	config := pushBlob(t, srv, "tagover-prod/team/app", "{}")
+	layer := pushBlob(t, srv, "tagover-prod/team/app", "pushed layer")
+	pushAsWriter := func(tag, body string) (int, string) {
+		t.Helper()
+
+		headers := basicAuthHeader("writer", "Writer-pass-123")
+		headers["Content-Type"] = "application/vnd.docker.distribution.manifest.v2+json"
+
+		resp, answer := do(t, srv, call{
+			method:  http.MethodPut,
+			path:    "/v2/tagover-prod/team/app/manifests/" + tag,
+			body:    body,
+			noAuth:  true,
+			headers: headers,
+		})
+
+		return resp.StatusCode, answer
+	}
+
+	if status, answer := pushAsWriter("stable", manifestJSON(config, layer)); status != http.StatusForbidden ||
+		!strings.Contains(answer, `"DENIED"`) {
+		t.Errorf("push over a tag without delete = %d %s, want 403 DENIED", status, answer)
+	}
+
+	if status, answer := pushAsWriter("stable", released); status != http.StatusCreated {
+		t.Errorf("push of the image the tag holds = %d %s, want 201", status, answer)
+	}
+
+	if status, answer := pushAsWriter("next", manifestJSON(config, layer)); status != http.StatusCreated {
+		t.Errorf("push to a new tag = %d %s, want 201", status, answer)
+	}
+
 	if got := manifest(); got != released {
-		t.Error("tagover-prod/team/app:stable changed after the refused promotions")
+		t.Error("tagover-prod/team/app:stable changed after the refused promotions and push")
 	}
 
 	if _, err := writer.PromoteContainerImage(t.Context(), &relicv1.PromoteContainerImageRequest{
