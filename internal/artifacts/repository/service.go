@@ -289,6 +289,18 @@ type DeployInput struct {
 	cache bool
 }
 
+func (in DeployInput) permitOverwrite() error {
+	if in.CreateOnly {
+		return fmt.Errorf("%w: %s/%s", ErrFileExists, in.Repository, in.Path)
+	}
+
+	if in.Authorize == nil {
+		return nil
+	}
+
+	return in.Authorize(in.Path, true)
+}
+
 // Deploy streams in.Body into the store and records it at in.Path.
 func (s *Service) Deploy(ctx context.Context, in DeployInput) (item Item, err error) {
 	ctx, span := telemetry.Tracer().
@@ -496,25 +508,6 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 	)
 
 	record := func(q database.Querier) error {
-		if in.Authorize != nil || in.CreateOnly {
-			existing, err := q.GetItemForUpdate(ctx, database.GetItemForUpdateParams{
-				RepoKey: in.Repository,
-				Path:    parent,
-				Name:    name,
-			})
-			if err == nil && existing.Type != TypeFolder {
-				if in.CreateOnly {
-					return fmt.Errorf("%w: %s/%s", ErrFileExists, in.Repository, in.Path)
-				}
-
-				if err := in.Authorize(in.Path, true); err != nil {
-					return err
-				}
-			} else if err != nil && !database.IsNoRows(err) {
-				return fmt.Errorf("lock %s/%s: %w", parent, name, err)
-			}
-		}
-
 		var err error
 		if recheck, err = upsertFile(
 			ctx,
@@ -526,6 +519,7 @@ func (s *Service) commitFile(ctx context.Context, in DeployInput, b database.Blo
 			in.User,
 			now,
 			r.Config.Immutable,
+			in.permitOverwrite,
 		); err != nil {
 			return err
 		}
@@ -684,6 +678,7 @@ func upsertFile(
 	user string,
 	now time.Time,
 	immutable bool,
+	permitOverwrite func() error,
 ) (recheck bool, err error) {
 	existing, err := q.GetItemForUpdate(
 		ctx,
@@ -698,6 +693,12 @@ func upsertFile(
 	case err == nil && existing.Type == TypeFolder:
 		return false, ErrConflict
 	case err == nil:
+		if permitOverwrite != nil {
+			if err := permitOverwrite(); err != nil {
+				return false, err
+			}
+		}
+
 		if immutable && *existing.Sha256 != b.Sha256 && user != SystemUser {
 			return false, fmt.Errorf("%w: %s/%s exists", ErrImmutable, repoKey, JoinPath(parent, name))
 		}

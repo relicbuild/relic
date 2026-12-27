@@ -710,7 +710,7 @@ func copyItem(
 			Md5:    it.Checksums.MD5,
 			Size:   it.Size,
 		}
-		if _, err := upsertFile(ctx, q, repoKey, parent, name, b, user, now, immutable); err != nil {
+		if _, err := upsertFile(ctx, q, repoKey, parent, name, b, user, now, immutable, nil); err != nil {
 			return err
 		}
 	}

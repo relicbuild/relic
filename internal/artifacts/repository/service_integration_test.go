@@ -1118,50 +1118,80 @@ func TestFilesWithPropertyListsAFileOnceForValuesInTwoCases(t *testing.T) {
 	}
 }
 
-func TestSimultaneousCreatesOfAFileStoreItOnce(t *testing.T) {
+func TestSimultaneousUploadsThatMayNotOverwriteStoreAFileOnce(t *testing.T) {
 	t.Parallel()
 
 	const files, uploads = 30, 6
 
-	s, _, _ := newTestService(t)
+	tests := []struct {
+		name    string
+		input   DeployInput
+		refusal error
+	}{
+		{
+			name: "uploads that only create",
+			input: DeployInput{
+				CreateOnly: true,
+			},
+			refusal: ErrFileExists,
+		},
+		{
+			name: "uploads without the delete permission",
+			input: DeployInput{
+				Authorize: func(_ string, overwrite bool) error {
+					if overwrite {
+						return ErrForbidden
+					}
 
-	for file := range files {
-		path := fmt.Sprintf("once/%d.txt", file)
+					return nil
+				},
+			},
+			refusal: ErrForbidden,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-		var (
-			wg      sync.WaitGroup
-			created atomic.Int64
-		)
+			s, _, _ := newTestService(t)
 
-		start := make(chan struct{})
+			for file := range files {
+				path := fmt.Sprintf("once/%d.txt", file)
 
-		for i := range uploads {
-			wg.Go(func() {
-				<-start
+				var (
+					wg      sync.WaitGroup
+					created atomic.Int64
+				)
 
-				_, err := s.Deploy(t.Context(), DeployInput{
-					Repository: "generic-local",
-					Path:       path,
-					Body:       strings.NewReader(fmt.Sprintf("%s by %d", path, i)),
-					User:       "admin",
-					CreateOnly: true,
-				})
+				start := make(chan struct{})
 
-				switch {
-				case err == nil:
-					created.Add(1)
-				case !errors.Is(err, ErrFileExists):
-					t.Errorf("upload %d of %s: %v", i, path, err)
+				for i := range uploads {
+					in := tt.input
+					in.Repository, in.Path, in.User = "generic-local", path, "admin"
+					in.Body = strings.NewReader(fmt.Sprintf("%s by %d", path, i))
+
+					wg.Go(func() {
+						<-start
+
+						_, err := s.Deploy(t.Context(), in)
+
+						switch {
+						case err == nil:
+							created.Add(1)
+						case !errors.Is(err, tt.refusal):
+							t.Errorf("upload %d of %s: %v", i, path, err)
+						}
+					})
 				}
-			})
-		}
 
-		close(start)
-		wg.Wait()
+				close(start)
+				wg.Wait()
 
-		if created.Load() != 1 {
-			t.Errorf("%d uploads created %s, want 1", created.Load(), path)
-		}
+				if created.Load() != 1 {
+					t.Errorf("%d uploads created %s, want 1", created.Load(), path)
+				}
+			}
+		})
 	}
 }
 
