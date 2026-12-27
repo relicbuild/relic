@@ -1,3 +1,0 @@
-allowBuilds:
-  esbuild: false # the binary comes from its platform package
-  workerd: false # the binary comes from its platform package

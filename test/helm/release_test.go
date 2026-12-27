@@ -62,6 +62,24 @@ func TestPublishedChartPullsItsReleaseImage(t *testing.T) {
 	}
 }
 
+func TestReleaseTagsTheImageWithItsTag(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []string{
+		"ghcr.io/${{ github.repository }}\n",
+		"type=semver,pattern={{raw}}\n",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("release.yml lacks %q, so ghcr.io/relicbuild/relic:<tag> may not exist", want)
+		}
+	}
+}
+
 var imageReference = regexp.MustCompile(`relicbuild/relic:([^\s"'` + "`" + `]+)`)
 
 func TestDocsPullTheReleasePlaceholder(t *testing.T) {

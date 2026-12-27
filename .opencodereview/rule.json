@@ -3,8 +3,7 @@
     "**/*_test.go",
     "web/test/**",
     "web/e2e/**",
-    "api/adapters/artifactory/compat/**/*.sh",
-    "deploy/cloudflare/test/**"
+    "api/adapters/artifactory/compat/**/*.sh"
   ],
   "exclude": [
     "api/gen/**",
@@ -29,11 +28,6 @@
     {
       "path": "web/{test,e2e}/**",
       "rule": "## Relic: read the project's documents before reporting\nRead these with `file_read` before a finding that depends on what the code is meant to do:\n- `AGENTS.md`: the repository map, the architecture rules, the standards and the table of generated code.\n- `web/layers/site/content/docs/`: what users are told Relic does. Settings are in `2.installation/6.configuration.md`, features in `3.guides/`, the CLI in `5.cli/`.\n\nBehaviour that one of these documents states as intended is not a defect. Report against it only when the code contradicts the document, and name the document and its section in the finding.\n\nProject facts:\n- Go 1.27: `new(expr)`, per-iteration loop variables and `for range n` are valid.\n- No code comments is the rule. Never ask for a comment or a docstring beyond the one-sentence doc comment on an exported identifier.\n- Generated files are never edited by hand (`AGENTS.md`, \"Generated code\"). Report the source, not the output.\n- Every query exists twice, in `queries/postgresql` and `queries/sqlite`, and every migration in both `migrations/` folders. A difference in behaviour between the two engines is a finding.\n- Integration tests carry the `integration` build tag and live in `_integration_test.go` files. A missing test beside the code is not a finding.\n- Relic has no production users yet: its own names are renamed outright, with no alias or compatibility shim.\n\n## This file: a web test\nVitest unit tests are in `web/test`, Playwright end-to-end tests in `web/e2e`. Judge whether the test makes sense: it asserts what a user or a caller sees, it would fail if that behaviour broke, and its name says what it proves. An end-to-end test is independent: it creates what it needs under a unique name, finds elements by role or label, waits on conditions and never for a fixed time, and leaves global settings as it found them (`AGENTS.md`, \"Web\" and \"Checks before calling work done\").",
-      "merge_system_rule": true
-    },
-    {
-      "path": "deploy/cloudflare/test/**",
-      "rule": "## Relic: read the project's documents before reporting\nRead these with `file_read` before a finding that depends on what the code is meant to do:\n- `AGENTS.md`: the repository map, the architecture rules, the standards and the table of generated code.\n- `web/layers/site/content/docs/`: what users are told Relic does. Settings are in `2.installation/6.configuration.md`, features in `3.guides/`, the CLI in `5.cli/`.\n\nBehaviour that one of these documents states as intended is not a defect. Report against it only when the code contradicts the document, and name the document and its section in the finding.\n\nProject facts:\n- Go 1.27: `new(expr)`, per-iteration loop variables and `for range n` are valid.\n- No code comments is the rule. Never ask for a comment or a docstring beyond the one-sentence doc comment on an exported identifier.\n- Generated files are never edited by hand (`AGENTS.md`, \"Generated code\"). Report the source, not the output.\n- Every query exists twice, in `queries/postgresql` and `queries/sqlite`, and every migration in both `migrations/` folders. A difference in behaviour between the two engines is a finding.\n- Integration tests carry the `integration` build tag and live in `_integration_test.go` files. A missing test beside the code is not a finding.\n- Relic has no production users yet: its own names are renamed outright, with no alias or compatibility shim.\n\n## This file: a web test\nA Vitest unit test. Judge whether the test makes sense: it asserts what a user or a caller sees, it would fail if that behaviour broke, and its name says what it proves. An end-to-end test is independent: it creates what it needs under a unique name, finds elements by role or label, waits on conditions and never for a fixed time, and leaves global settings as it found them (`AGENTS.md`, \"Web\" and \"Checks before calling work done\").",
       "merge_system_rule": true
     },
     {
