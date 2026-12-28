@@ -137,18 +137,15 @@ func (s *Service) fetchManifest(
 
 	s.repos.HostAnswered(r.Name, up.URL)
 
-	if _, err := s.putManifest(
-		ctx,
-		r.Name,
-		image,
-		ref,
-		mediaType,
-		body,
-		repository.SystemUser,
-		true,
-		nil,
-		nil,
-	); err != nil {
+	if _, err := s.putManifest(ctx, PushInput{
+		Repository:  r.Name,
+		Image:       image,
+		Reference:   ref,
+		ContentType: mediaType,
+		Manifest:    body,
+		User:        repository.SystemUser,
+		cache:       true,
+	}); err != nil {
 		return Manifest{}, err
 	}
 

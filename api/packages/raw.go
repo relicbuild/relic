@@ -62,7 +62,9 @@ func (h *Handler) deployRaw(w http.ResponseWriter, r *http.Request, m Mount, t T
 			Action: auth.ActionWrite,
 		},
 	}
-	if _, err := h.repos.Stat(ctx, t.Repo, t.Path); err == nil && !t.Dir {
+	calculated := h.maven.CalculatesMetadata(ctx, t.Repo, t.Path)
+
+	if _, err := h.repos.Stat(ctx, t.Repo, t.Path); err == nil && !t.Dir && !calculated {
 		checks = append(checks, RepoCheck{
 			Repo:   t.Repo,
 			Path:   t.Path,
@@ -101,22 +103,8 @@ func (h *Handler) deployRaw(w http.ResponseWriter, r *http.Request, m Mount, t T
 			Body:       r.Body,
 			Size:       r.ContentLength,
 			User:       user,
-			Authorize: func(itemPath string, overwrite bool) error {
-				if !overwrite {
-					return nil
-				}
-
-				canDelete, err := h.CanRepo(r, t.Repo, itemPath, auth.ActionDelete)
-				if err != nil {
-					return err
-				}
-
-				if !canDelete {
-					return fmt.Errorf("%w: overwriting %s needs delete permission", repository.ErrForbidden, itemPath)
-				}
-
-				return nil
-			},
+			Authorize:  h.authorizeOverwrite(r, t.Repo),
+			Calculated: calculated,
 			Expected: repository.Checksums{
 				SHA1:   r.Header.Get("X-Checksum-Sha1"),
 				MD5:    r.Header.Get("X-Checksum-Md5"),
@@ -141,4 +129,29 @@ func (h *Handler) deployRaw(w http.ResponseWriter, r *http.Request, m Mount, t T
 			"md5":    item.Checksums.MD5,
 		},
 	})
+}
+
+func (h *Handler) authorizeOverwrite(r *http.Request, repoKey string) func(itemPath string, overwrite bool) error {
+	return func(itemPath string, overwrite bool) error {
+		if !overwrite {
+			return nil
+		}
+
+		canDelete, err := h.CanRepo(r, repoKey, itemPath, auth.ActionDelete)
+		if err != nil {
+			return err
+		}
+
+		if !canDelete {
+			return fmt.Errorf("%w: overwriting %s needs delete permission", repository.ErrForbidden, itemPath)
+		}
+
+		return nil
+	}
+}
+
+// CalculatesMetadata reports whether Relic rewrites the file at path after
+// each upload, so that uploading it replaces nothing.
+func (h *Handler) CalculatesMetadata(r *http.Request, repoKey, path string) bool {
+	return h.maven.CalculatesMetadata(r.Context(), repoKey, path)
 }

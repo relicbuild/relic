@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"relic/internal/access/auth"
 	"relic/internal/artifacts/formats/docker"
 	"relic/internal/artifacts/repository"
 	"relic/internal/platform/database/databasetest"
@@ -88,8 +89,14 @@ func (r registry) imageManifest(repoKey, image, layer string) string {
 func (r registry) putManifest(repoKey, image, ref, mediaType, manifest string) {
 	r.t.Helper()
 
-	if _, err := r.svc.PutManifest(r.t.Context(), repoKey, image, ref, mediaType, []byte(manifest), "admin",
-		nil); err != nil {
+	if _, err := r.svc.PutManifest(r.t.Context(), docker.PushInput{
+		Repository:  repoKey,
+		Image:       image,
+		Reference:   ref,
+		ContentType: mediaType,
+		Manifest:    []byte(manifest),
+		User:        "admin",
+	}); err != nil {
 		r.t.Fatalf("push %s:%s: %v", image, ref, err)
 	}
 }
@@ -187,8 +194,14 @@ func TestSimultaneousPushesToATagLeaveACompleteImage(t *testing.T) {
 			wg.Go(func() {
 				<-start
 
-				if _, err := reg.svc.PutManifest(ctx, "docker-local", "app", ref, docker.MediaTypeOCIManifest,
-					[]byte(manifest), "admin", nil); err != nil {
+				if _, err := reg.svc.PutManifest(ctx, docker.PushInput{
+					Repository:  "docker-local",
+					Image:       "app",
+					Reference:   ref,
+					ContentType: docker.MediaTypeOCIManifest,
+					Manifest:    []byte(manifest),
+					User:        "admin",
+				}); err != nil {
 					t.Errorf("push %s: %v", ref, err)
 				}
 			})
@@ -243,7 +256,7 @@ func (r registry) imageIndex(manifest string) string {
 		`"platform":{"os":"linux","architecture":"amd64"}}]}`, sha256Hex(manifest), len(manifest))
 }
 
-func TestAReplacedImageStaysAvailableByDigest(t *testing.T) {
+func TestAReplacedImageIsGone(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -294,37 +307,141 @@ func TestAReplacedImageStaysAvailableByDigest(t *testing.T) {
 
 			tt.replace(reg)
 
-			reg.assertCompleteByDigest("docker-prod", "app", replaced, "the old layer")
-
-			if tags := reg.tags("docker-prod", "app"); slices.ContainsFunc(tags, func(tag string) bool {
-				return strings.HasPrefix(tag, "sha256")
-			}) {
-				t.Errorf("tags = %v, want no digests", tags)
-			}
-
-			if err := reg.svc.DeleteManifest(
-				t.Context(),
-				"docker-prod",
-				"app",
-				"sha256:"+sha256Hex(replaced),
-				"alice",
-			); err != nil {
-				t.Fatal(err)
-			}
-
 			if err := reg.manifestErr(
 				"docker-prod",
 				"app",
 				"sha256:"+sha256Hex(replaced),
 			); !errors.Is(err, docker.ErrManifestUnknown) {
-				t.Errorf("replaced image after its delete by digest = %v, want ErrManifestUnknown", err)
+				t.Errorf("replaced image = %v, want ErrManifestUnknown", err)
+			}
+
+			if _, err := reg.svc.Blob(
+				t.Context(),
+				"docker-prod",
+				"app",
+				sha256Hex("the old layer"),
+			); !errors.Is(err, docker.ErrBlobUnknown) {
+				t.Errorf("layer of the replaced image = %v, want ErrBlobUnknown", err)
 			}
 
 			if err := reg.manifestErr("docker-prod", "app", "1"); err != nil {
-				t.Errorf("app:1 after deleting the image it replaced: %v", err)
+				t.Errorf("app:1 after its image was replaced: %v", err)
 			}
 		})
 	}
+}
+
+func TestReplacingATagIsRefused(t *testing.T) {
+	t.Parallel()
+
+	onlyWrite := func(_, _ string, action auth.Action) bool {
+		return action != auth.ActionDelete
+	}
+
+	tests := []struct {
+		name      string
+		immutable bool
+		permits   func(repoKey, path string, action auth.Action) bool
+		want      error
+	}{
+		{
+			name:    "without delete permission",
+			permits: onlyWrite,
+			want:    repository.ErrForbidden,
+		},
+		{
+			name:      "in an immutable repository",
+			immutable: true,
+			want:      repository.ErrImmutable,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			reg := newRegistry(t, "docker-local", "docker-prod")
+			released := reg.pushImage("docker-prod", "app", "1", "the released layer")
+			other := reg.imageManifest("docker-prod", "app", "the other layer")
+			index := reg.imageIndex(released)
+
+			reg.putManifest("docker-local", "app", "1", docker.MediaTypeOCIIndex, reg.imageIndex(
+				reg.pushImage("docker-local", "app", "amd64", "the amd64 layer")))
+
+			prod, err := reg.repos.GetRepository(ctx, "docker-prod")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			prod.Config.Immutable = tt.immutable
+			if err := reg.repos.UpdateRepository(ctx, prod); err != nil {
+				t.Fatal(err)
+			}
+
+			push := func(tag, mediaType, manifest string) error {
+				_, err := reg.svc.PutManifest(ctx, docker.PushInput{
+					Repository:  "docker-prod",
+					Image:       "app",
+					Reference:   tag,
+					ContentType: mediaType,
+					Manifest:    []byte(manifest),
+					User:        "publisher",
+					Permits:     tt.permits,
+				})
+
+				return err
+			}
+
+			if err := push("1", docker.MediaTypeOCIManifest, other); !errors.Is(err, tt.want) {
+				t.Errorf("push of another image = %v, want %v", err, tt.want)
+			}
+
+			if err := push("1", docker.MediaTypeOCIIndex, index); !errors.Is(err, tt.want) {
+				t.Errorf("push of a multi-platform image = %v, want %v", err, tt.want)
+			}
+
+			if err := reg.svc.Promote(ctx, docker.PromoteInput{
+				SourceRepository: "docker-local",
+				TargetRepository: "docker-prod",
+				Image:            "app",
+				Tag:              "1",
+				Copy:             true,
+				User:             "publisher",
+				Permits:          tt.permits,
+			}); !errors.Is(err, tt.want) {
+				t.Errorf("promotion of a multi-platform image = %v, want %v", err, tt.want)
+			}
+
+			stored, err := reg.svc.GetManifest(ctx, "docker-prod", "app", "1")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if stored.Digest != "sha256:"+sha256Hex(released) {
+				t.Errorf("app:1 is %s after the refusals, want the released image", stored.Digest)
+			}
+
+			reg.assertCompleteByDigest("docker-prod", "app", released, "the released layer")
+
+			if err := push("1", docker.MediaTypeOCIManifest, released); err != nil {
+				t.Errorf("push of the same image: %v", err)
+			}
+
+			if err := push("2", docker.MediaTypeOCIManifest, released); err != nil {
+				t.Errorf("push to a new tag: %v", err)
+			}
+		})
+	}
+}
+
+func TestAnIndexKeepsTheImageOfTheTagItReplaces(t *testing.T) {
+	t.Parallel()
+
+	reg := newRegistry(t, "docker-local")
+	platformManifest := reg.pushImage("docker-local", "app", "1", "the layer")
+	reg.putManifest("docker-local", "app", "1", docker.MediaTypeOCIIndex, reg.imageIndex(platformManifest))
+
+	reg.assertCompleteByDigest("docker-local", "app", platformManifest, "the layer")
 }
 
 func TestPromotingAnImageOverAMultiPlatformTagReplacesIt(t *testing.T) {
@@ -369,6 +486,13 @@ func TestRemovingATagKeepsThePlatformImageAnotherTagNames(t *testing.T) {
 			},
 		},
 		{
+			name: "replaced by a push",
+			remove: func(reg registry) error {
+				reg.pushImage("docker-local", "app", "amd64", "the new layer")
+				return nil
+			},
+		},
+		{
 			name: "moved by a promotion",
 			remove: func(reg registry) error {
 				return reg.svc.Promote(reg.t.Context(), docker.PromoteInput{
@@ -393,8 +517,13 @@ func TestRemovingATagKeepsThePlatformImageAnotherTagNames(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if err := reg.manifestErr("docker-local", "app", "amd64"); !errors.Is(err, docker.ErrManifestUnknown) {
-				t.Errorf("app:amd64 = %v, want ErrManifestUnknown", err)
+			stored, err := reg.svc.GetManifest(t.Context(), "docker-local", "app", "amd64")
+			if err != nil && !errors.Is(err, docker.ErrManifestUnknown) {
+				t.Fatal(err)
+			}
+
+			if stored.Digest == "sha256:"+sha256Hex(platformManifest) {
+				t.Error("app:amd64 still holds the removed image")
 			}
 
 			reg.assertCompleteByDigest("docker-local", "app", platformManifest, "the layer")
@@ -402,12 +531,13 @@ func TestRemovingATagKeepsThePlatformImageAnotherTagNames(t *testing.T) {
 	}
 }
 
-func TestAPushSucceedsWithoutSpaceToKeepTheReplacedImage(t *testing.T) {
+func TestAPushSucceedsWithoutSpaceToKeepThePlatformImage(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
 	reg := newRegistry(t, "docker-local")
 	replaced := reg.pushImage("docker-local", "app", "1", strings.Repeat("old", 10_000))
+	reg.putManifest("docker-local", "app", "multi", docker.MediaTypeOCIIndex, reg.imageIndex(replaced))
 
 	limited, err := reg.repos.GetRepository(ctx, "docker-local")
 	if err != nil {

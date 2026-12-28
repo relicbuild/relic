@@ -306,3 +306,77 @@ func TestMavenRemoteMetadataRevalidation(t *testing.T) {
 		t.Errorf("upstream metadata hits = %d, want 2", n)
 	}
 }
+
+func TestMavenDeployNeedsNoDeletePermission(t *testing.T) {
+	t.Parallel()
+
+	srv := server(t)
+
+	for _, c := range []call{
+		{
+			method: http.MethodPut,
+			path:   "/artifactory/api/repositories/mvn-local",
+			body:   `{"rclass":"local","packageType":"maven"}`,
+		},
+		{
+			method: http.MethodPut,
+			path:   "/artifactory/api/repositories/files-local",
+			body:   `{"rclass":"local","packageType":"generic"}`,
+		},
+		{
+			method: http.MethodPut,
+			path:   "/artifactory/api/security/users/writer",
+			body:   `{"email":"writer@example.com","password":"Writer-pass-123"}`,
+		},
+		{
+			method: http.MethodPost,
+			path:   "/artifactory/api/v2/security/permissions/mvn-write",
+			body: `{"name":"mvn-write","repo":{"repositories":["mvn-local","files-local"],` +
+				`"actions":{"users":{"writer":["read","write"]}}}}`,
+		},
+	} {
+		if resp, body := do(t, srv, c); resp.StatusCode/100 != 2 {
+			t.Fatalf("%s %s = %d %s", c.method, c.path, resp.StatusCode, body)
+		}
+	}
+
+	put := func(path, body string, want int) {
+		t.Helper()
+
+		resp, answer := do(t, srv, call{
+			method:  http.MethodPut,
+			path:    path,
+			body:    body,
+			noAuth:  true,
+			headers: basicAuthHeader("writer", "Writer-pass-123"),
+		})
+		if resp.StatusCode != want {
+			t.Errorf("PUT %s = %d %s, want %d", path, resp.StatusCode, answer, want)
+		}
+	}
+
+	const metadata = `<metadata><versioning><versions><version>1.0</version></versions></versioning></metadata>`
+
+	for _, mount := range []string{
+		"/artifactory",
+		"/maven",
+	} {
+		lib := mount + "/mvn-local/org/acme" + mount + "/lib"
+
+		for _, version := range []string{
+			"1.0",
+			"1.1",
+			"2.0-SNAPSHOT",
+		} {
+			put(lib+"/"+version+"/lib-"+version+".jar", "jar "+version, http.StatusCreated)
+			put(lib+"/maven-metadata.xml", metadata, http.StatusCreated)
+			put(lib+"/maven-metadata.xml.sha1", "0", http.StatusCreated)
+		}
+
+		put(lib+"/2.0-SNAPSHOT/maven-metadata.xml", metadata, http.StatusCreated)
+		put(lib+"/1.0/lib-1.0.jar", "another jar", http.StatusForbidden)
+	}
+
+	put("/artifactory/files-local/a/maven-metadata.xml", metadata, http.StatusCreated)
+	put("/artifactory/files-local/a/maven-metadata.xml", metadata, http.StatusForbidden)
+}

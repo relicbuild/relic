@@ -130,12 +130,37 @@ func (s *Service) afterDelete(ctx context.Context, r repository.Repository, item
 
 	for _, dir := range dirs {
 		md, err := s.storedMetadata(ctx, r.Name, dir)
-		if err == nil && len(md.Plugins) == 0 {
+		if err == nil && !s.isGroupMetadata(ctx, r.Name, dir, md) {
 			stale = append(stale, dir)
 		}
 	}
 
 	return s.recalculate(ctx, r.Name, stale...)
+}
+
+// isGroupMetadata reports whether md, stored in dir, lists the plugins of a
+// group. Only a client writes that; the metadata of versions is calculated.
+func (s *Service) isGroupMetadata(ctx context.Context, repoKey, dir string, md Metadata) bool {
+	return len(md.Plugins) > 0 && !IsSnapshot(path.Base(dir)) && !s.holdsVersions(ctx, repoKey, dir)
+}
+
+func (s *Service) holdsVersions(ctx context.Context, repoKey, dir string) bool {
+	folders, err := s.children(ctx, repoKey, dir)
+	if err != nil {
+		return false
+	}
+
+	return slices.ContainsFunc(folders, func(folder repository.Item) bool {
+		if !folder.IsFolder() {
+			return false
+		}
+
+		files, err := s.repos.Children(ctx, folder)
+
+		return err == nil && slices.ContainsFunc(files, func(file repository.Item) bool {
+			return !file.IsFolder() && strings.HasPrefix(file.Name, path.Base(dir)+"-")
+		})
+	})
 }
 
 func (s *Service) storedMetadata(ctx context.Context, repoKey, dir string) (Metadata, error) {
@@ -245,7 +270,8 @@ func (s *Service) afterDeploy(ctx context.Context, r repository.Repository, item
 	}
 
 	if item.Name == MetadataFile {
-		if md, err := s.storedMetadata(ctx, r.Name, item.Parent); err == nil && len(md.Plugins) > 0 {
+		if md, err := s.storedMetadata(ctx, r.Name, item.Parent); err == nil &&
+			s.isGroupMetadata(ctx, r.Name, item.Parent, md) {
 			return nil
 		}
 
@@ -322,6 +348,11 @@ func (s *Service) writeArtifactMetadata(ctx context.Context, repoKey, groupPath,
 		}
 	}
 
+	stored, err := s.storedMetadata(ctx, repoKey, dir)
+	if err != nil && !errors.Is(err, repository.ErrNotFound) {
+		s.log.WarnContext(ctx, "replacing unreadable metadata", "repo", repoKey, "path", dir, "error", err)
+	}
+
 	return s.write(
 		ctx,
 		repoKey,
@@ -330,6 +361,7 @@ func (s *Service) writeArtifactMetadata(ctx context.Context, repoKey, groupPath,
 			GroupID:    strings.ReplaceAll(groupPath, "/", "."),
 			ArtifactID: artifactID,
 			Versioning: v,
+			Plugins:    stored.Plugins,
 		},
 	)
 }
@@ -572,6 +604,18 @@ func (s *Service) ServesMergedMetadata(ctx context.Context, repoKey, path string
 	r, err := s.repos.GetRepository(ctx, repoKey)
 
 	return err == nil && r.Class == "virtual" && isMavenType(r.Format)
+}
+
+// CalculatesMetadata reports whether p is the maven-metadata.xml of a local
+// repository, which is calculated again after each upload of it.
+func (s *Service) CalculatesMetadata(ctx context.Context, repoKey, p string) bool {
+	if path.Base(p) != MetadataFile || path.Dir(p) == "." {
+		return false
+	}
+
+	r, err := s.repos.GetRepository(ctx, repoKey)
+
+	return err == nil && r.Class == repository.ClassLocal && (r.Format == Format || r.Format == repository.FormatGradle)
 }
 
 // isMavenType reports whether repositories of type t have the Maven layout.
