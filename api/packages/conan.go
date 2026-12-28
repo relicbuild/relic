@@ -108,11 +108,11 @@ func (h *Handler) conanSearch(w http.ResponseWriter, r *http.Request, rp reposit
 	seen := map[string]bool{}
 	results := []string{}
 
-	for _, m := range h.conan.Members(r.Context(), rp) {
+	for _, m := range h.repos.Sources(r.Context(), rp) {
 		var refs []string
 
 		if m.Class == "remote" {
-			raw, err := h.conan.Upstream(r.Context(), m, "v2/conans/search?q="+url.QueryEscape(q.Get("q")))
+			raw, err := h.conan.Upstream(r.Context(), m.Repository, "v2/conans/search?q="+url.QueryEscape(q.Get("q")))
 
 			var v struct {
 				Results []string `json:"results"`
@@ -129,7 +129,8 @@ func (h *Handler) conanSearch(w http.ResponseWriter, r *http.Request, rp reposit
 		}
 
 		for _, ref := range refs {
-			if !seen[ref] {
+			name, _, _ := strings.Cut(ref, "/")
+			if !seen[ref] && !m.Hides(name) {
 				seen[ref] = true
 				results = append(results, ref)
 			}
@@ -225,7 +226,7 @@ func (h *Handler) conanLatest(
 ) {
 	var all []conan.Revision
 
-	for _, m := range h.conan.Members(r.Context(), rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, dir) {
 		if m.Class == "remote" {
 			raw, err := h.conan.Upstream(r.Context(), m, api)
 
@@ -265,7 +266,7 @@ func (h *Handler) conanRevisions(
 ) {
 	var lists [][]conan.Revision
 
-	for _, m := range h.conan.Members(r.Context(), rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, dir) {
 		if m.Class == "remote" {
 			if raw, err := h.conan.Upstream(r.Context(), m, api); err == nil {
 				if revs, err := conan.DecodeRevisions(raw); err == nil {
@@ -303,7 +304,7 @@ func (h *Handler) conanPackages(
 	ref conan.Ref,
 	rrev string,
 ) {
-	for _, m := range h.conan.Members(r.Context(), rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, ref.Dir()) {
 		if m.Class == "remote" {
 			if raw, err := h.conan.Upstream(r.Context(), m, api); err == nil && json.Valid(raw) {
 				writeVisibleKeys(w, r, m.Name, path.Join(ref.Dir(), rrev, "package"), raw)
@@ -328,7 +329,7 @@ func (h *Handler) conanPackages(
 }
 
 func (h *Handler) conanFiles(w http.ResponseWriter, r *http.Request, rp repository.Repository, api, dir string) {
-	for _, m := range h.conan.Members(r.Context(), rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, dir) {
 		if m.Class == "remote" {
 			if raw, err := h.conan.Upstream(r.Context(), m, api); err == nil && json.Valid(raw) {
 				var doc struct {
@@ -373,7 +374,7 @@ func (h *Handler) conanDownload(
 	rp repository.Repository,
 	api, storePath string,
 ) {
-	for _, m := range h.conan.Members(r.Context(), rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, storePath) {
 		var (
 			item repository.Item
 			err  error

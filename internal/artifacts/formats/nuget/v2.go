@@ -40,7 +40,7 @@ func (s *Service) V2Entries(ctx context.Context, r repository.Repository, id str
 
 	var order []string
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, id) {
 		if m.Class == "remote" {
 			versions, err := s.remoteVersions(ctx, m, lower)
 			if errors.Is(err, ErrNotFound) || errors.Is(err, repository.ErrUpstream) {

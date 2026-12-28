@@ -245,6 +245,7 @@ func packageCount(decoder *xml.Decoder) (int, error) {
 
 type packageID struct {
 	PkgID     string `xml:"pkgid,attr"`
+	Name      string `xml:"name"`
 	Checksums []struct {
 		PkgID string `xml:"pkgid,attr"`
 		Value string `xml:",chardata"`
@@ -266,7 +267,7 @@ func (p packageID) id() string {
 
 func hiddenPackages(
 	openPrimary func() (io.ReadCloser, error),
-	hide func(location string) bool,
+	hide func(name, location string) bool,
 ) (map[string]bool, error) {
 	body, err := openPrimary()
 	if err != nil {
@@ -300,7 +301,7 @@ func hiddenPackages(
 			return nil, err
 		}
 
-		if hide(p.Location.Href) {
+		if hide(p.Name, p.Location.Href) {
 			hidden[p.id()] = true
 		}
 	}

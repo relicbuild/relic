@@ -199,7 +199,7 @@ func (h *Handler) virtualMembers(ctx context.Context) func(string) []string {
 		}
 
 		var keys []string
-		for _, m := range h.packages.ReadRepos(ctx, rp) {
+		for _, m := range h.repos.Flatten(ctx, rp, "") {
 			keys = append(keys, m.Name)
 		}
 

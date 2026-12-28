@@ -1,13 +1,17 @@
 package gems
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,6 +80,181 @@ func TestSpecsIndexAfter(t *testing.T) {
 
 	if _, err := SpecsIndexAfter(bytes.NewReader([]byte("not gzip")), local); !errors.Is(err, ErrInvalidIndex) {
 		t.Errorf("an unreadable upstream index = %v, want ErrInvalidIndex", err)
+	}
+}
+
+func TestUpstreamSpecsLeaveOutHiddenGems(t *testing.T) {
+	t.Parallel()
+
+	const rubyDumpWithLinks = "BAhbClsISSIJYWNtZQY6BkVUVToRR2VtOjpWZXJzaW9uWwZJIgoxLjAuMAY7AFRJIglydWJ5BjsAVFsISSIJcmFjawY7AFRACEALWwhADVU7BlsGSSIKMy4wLjAGOwBUSSIJamF2YQY7AFRbCEAHQA9AElsISSIJcmFrZQY7AFRAD0AL" //nolint:gosec // G101: an index, not a credential
+
+	raw, err := base64.StdEncoding.DecodeString(rubyDumpWithLinks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upstream, err := gzipped(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	local := []Spec{
+		{
+			Name:     "acme",
+			Version:  "9.0.0",
+			Platform: "ruby",
+		},
+	}
+
+	for _, tc := range []struct {
+		name   string
+		specs  []Spec
+		hidden []string
+		want   []any
+	}{
+		{
+			name:  "the first gem",
+			specs: local,
+			hidden: []string{
+				"acme",
+			},
+			want: []any{
+				[]any{
+					"rack",
+					gemVersion("1.0.0"),
+					"ruby",
+				},
+				[]any{
+					"rack",
+					gemVersion("3.0.0"),
+					"java",
+				},
+				[]any{
+					"rake",
+					gemVersion("3.0.0"),
+					"ruby",
+				},
+				[]any{
+					"acme",
+					gemVersion("9.0.0"),
+					"ruby",
+				},
+			},
+		},
+		{
+			name: "without local gems",
+			hidden: []string{
+				"acme",
+				"rake",
+			},
+			want: []any{
+				[]any{
+					"rack",
+					gemVersion("1.0.0"),
+					"ruby",
+				},
+				[]any{
+					"rack",
+					gemVersion("3.0.0"),
+					"java",
+				},
+			},
+		},
+		{
+			name: "every gem",
+			hidden: []string{
+				"acme",
+				"rack",
+				"rake",
+			},
+			want: []any{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			hides := func(name string) bool {
+				return slices.Contains(tc.hidden, name)
+			}
+
+			entries, count, err := specsIndexEntries(bytes.NewReader(upstream))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			kept, err := newKeptEntries(entries, count, hides).count()
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			index, err := (&UpstreamSpecs{
+				ReadCloser: io.NopCloser(bytes.NewReader(upstream)),
+				hides:      hides,
+				kept:       kept,
+			}).With(tc.specs)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if _, err := index.WriteTo(&out); err != nil {
+				t.Fatal(err)
+			}
+
+			got := gunzipped(t, out.Bytes())
+			reader := &marshalReader{
+				r: bufio.NewReader(bytes.NewReader(got[2:])),
+			}
+
+			decoded, err := reader.value(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if fmt.Sprint(decoded) != fmt.Sprint(tc.want) {
+				t.Errorf("index = %v, want %v", decoded, tc.want)
+			}
+
+			assertRubyLoadsSpecsIndex(t, got, Marshal(tc.want))
+		})
+	}
+
+	for _, broken := range [][]byte{
+		raw[:len(raw)-3],
+		{
+			4,
+			8,
+			'[',
+			6,
+			'i',
+			6,
+		},
+		{
+			4,
+			8,
+			'[',
+			6,
+			'[',
+			6,
+			'@',
+			200,
+		},
+	} {
+		body, err := gzipped(broken)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		entries, count, err := specsIndexEntries(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := newKeptEntries(entries, count, func(string) bool {
+			return false
+		}).count(); !errors.Is(err, ErrInvalidIndex) {
+			t.Errorf("a broken index of %d bytes = %v, want ErrInvalidIndex", len(broken), err)
+		}
 	}
 }
 

@@ -74,6 +74,16 @@ func NewService(db *database.DB, repos *repository.Service, keySvc *signingkey.S
 		return strings.HasPrefix(path.Base(p), "Sources") ||
 			strings.Contains("/"+p, "/dists/") && !strings.Contains(p, "/by-hash/")
 	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		name, _, ok := strings.Cut(path.Base(p), "_")
+		if !ok {
+			return nil
+		}
+
+		return []string{
+			name,
+		}
+	})
 
 	return s
 }
@@ -145,11 +155,14 @@ func (d *Dist) Size() int64 {
 // virtual repository its members' (remote members' upstream indexes,
 // limited to the configured architectures).
 func (s *Service) Distribution(ctx context.Context, r repository.Repository, dist string) (*Dist, error) {
-	if r.Class != repository.ClassVirtual || repository.AnyRestricted(ctx, s.members(ctx, r, 0)) {
+	sources := s.repos.Sources(ctx, r)
+	if r.Class != repository.ClassVirtual || repository.AnyRestricted(ctx, sources) {
 		return s.buildDistribution(ctx, r, dist)
 	}
 
-	return s.indexes.Get(repository.Unfiltered(ctx), r.Name+"\x00"+dist, func(ctx context.Context) (*Dist, error) {
+	key := r.Name + "\x00" + dist + "\x00" + repository.SourcesKey(sources)
+
+	return s.indexes.Get(repository.Unfiltered(ctx), key, func(ctx context.Context) (*Dist, error) {
 		return s.buildDistribution(ctx, r, dist)
 	})
 }
@@ -195,7 +208,7 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 		modified  time.Time
 	)
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Sources(ctx, r) {
 		var (
 			ok      bool
 			changed time.Time
@@ -204,7 +217,7 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 		if m.Class == "remote" {
 			ok, changed, err = s.remoteParagraphs(ctx, m, dist, architectures(r), add)
 		} else {
-			ok, changed, err = s.localParagraphs(ctx, m, dist, add)
+			ok, changed, err = s.localParagraphs(ctx, m.Repository, dist, add)
 		}
 
 		if changed.After(modified) {
@@ -423,7 +436,7 @@ func (s *Service) localParagraphs(
 
 func (s *Service) remoteParagraphs(
 	ctx context.Context,
-	m repository.Repository,
+	m repository.Source,
 	dist string,
 	archs []string,
 	add func(comp, arch, p string),
@@ -474,7 +487,8 @@ func (s *Service) remoteParagraphs(
 
 				restricted := repository.Restricted(ctx, m.Name)
 				for _, p := range Paragraphs(plain) {
-					if restricted && !repository.Visible(ctx, m.Name, Field(p, "Filename")) {
+					if m.Hides(Field(p, "Package")) ||
+						restricted && !repository.Visible(ctx, m.Name, Field(p, "Filename")) {
 						continue
 					}
 
@@ -513,28 +527,6 @@ func architectures(r repository.Repository) []string {
 	}
 
 	return defaultArchitectures
-}
-
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
 }
 
 func listedValues(values []string) []string {

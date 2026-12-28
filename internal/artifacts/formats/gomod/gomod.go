@@ -47,6 +47,18 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return name == "list" || name == "@latest"
 	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		escaped, _, _ := strings.Cut(p, "/@")
+
+		mod, ok := ModulePath(escaped)
+		if !ok {
+			return nil
+		}
+
+		return []string{
+			mod,
+		}
+	})
 
 	return &Service{
 		repos: repos,

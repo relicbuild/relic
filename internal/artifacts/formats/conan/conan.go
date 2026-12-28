@@ -102,30 +102,19 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return strings.HasSuffix(name, jsonCacheSuffix)
 	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		segments := strings.Split(p, "/")
+		if len(segments) < 4 {
+			return nil
+		}
+
+		return segments[1:2]
+	})
 
 	return &Service{
 		repos: repos,
 		log:   log,
 	}
-}
-
-// Members lists the non-virtual repositories r resolves through.
-func (s *Service) Members(ctx context.Context, r repository.Repository) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil && m.Class != "virtual" {
-			out = append(out, m)
-		}
-	}
-
-	return out
 }
 
 func (s *Service) revisions(ctx context.Context, repoKey, dir, sub string) ([]Revision, error) {

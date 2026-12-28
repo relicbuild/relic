@@ -114,7 +114,7 @@ func (h *Handler) dockerReferrers(w http.ResponseWriter, r *http.Request, req do
 
 	var manifests []docker.Referrer
 
-	for _, member := range h.ReadRepos(r.Context(), rp) {
+	for _, member := range h.repos.Flatten(r.Context(), rp, req.image) {
 		found, err := h.docker.Referrers(r.Context(), member.Name, req.image, req.arg, artifactType)
 		if err != nil {
 			h.dockerFail(w, r, err)
@@ -229,60 +229,6 @@ func (h *Handler) dockerAllowed(w http.ResponseWriter, r *http.Request, repoKey,
 	return false
 }
 
-// ReadRepos lists the repositories a pull from rp searches, in order.
-func (h *Handler) ReadRepos(ctx context.Context, rp repository.Repository) []repository.Repository {
-	if rp.Class != "virtual" {
-		return []repository.Repository{
-			rp,
-		}
-	}
-
-	var out []repository.Repository
-
-	seen := map[string]bool{
-		rp.Name: true,
-	}
-
-	var walk func(repository.Repository, int)
-
-	walk = func(v repository.Repository, depth int) {
-		if depth >= repository.MaxVirtualDepth {
-			h.log.WarnContext(
-				ctx,
-				"virtual repository nesting is too deep to resolve",
-				"repository",
-				v.Name,
-				"limit",
-				repository.MaxVirtualDepth,
-			)
-
-			return
-		}
-
-		for _, m := range h.repos.Members(v) {
-			if seen[m] {
-				continue
-			}
-
-			seen[m] = true
-
-			mr, err := h.repos.GetRepository(ctx, m)
-			if err != nil {
-				continue
-			}
-
-			if mr.Class == "virtual" {
-				walk(mr, depth+1)
-			} else {
-				out = append(out, mr)
-			}
-		}
-	}
-	walk(rp, 0)
-
-	return out
-}
-
 func firstFound[T any](
 	ctx context.Context,
 	members []repository.Repository,
@@ -336,7 +282,7 @@ func (h *Handler) dockerManifest(w http.ResponseWriter, r *http.Request, req doc
 
 		m, err := firstFound(
 			r.Context(),
-			h.ReadRepos(r.Context(), rp),
+			h.repos.Flatten(r.Context(), rp, req.image),
 			docker.ErrManifestUnknown,
 			func(ctx context.Context, member repository.Repository) (docker.Manifest, error) {
 				return h.docker.Manifest(ctx, member, req.image, ref)
@@ -395,7 +341,7 @@ func (h *Handler) dockerManifest(w http.ResponseWriter, r *http.Request, req doc
 
 		if target != req.repo {
 			if ok, err := h.CanRepo(r, req.repo, req.image, auth.ActionRead); err == nil && ok {
-				from = h.ReadRepos(r.Context(), rp)
+				from = h.repos.Flatten(r.Context(), rp, req.image)
 			}
 		}
 
@@ -477,7 +423,7 @@ func (h *Handler) dockerBlob(w http.ResponseWriter, r *http.Request, req dockerR
 
 	item, err := firstFound(
 		r.Context(),
-		h.ReadRepos(r.Context(), rp),
+		h.repos.Flatten(r.Context(), rp, req.image),
 		docker.ErrBlobUnknown,
 		func(ctx context.Context, member repository.Repository) (repository.Item, error) {
 			return h.docker.BlobIn(ctx, member, req.image, hexDigest)
@@ -775,7 +721,7 @@ func (h *Handler) dockerTags(w http.ResponseWriter, r *http.Request, req dockerR
 
 	known := false
 
-	for _, member := range h.ReadRepos(r.Context(), rp) {
+	for _, member := range h.repos.Flatten(r.Context(), rp, req.image) {
 		image := req.image
 		if member.Class == "remote" {
 			image = docker.UpstreamImage(h.repos.UpstreamOf(member).URL, image)
@@ -926,13 +872,17 @@ func (h *Handler) readableImages(r *http.Request, only string) ([]string, error)
 			continue
 		}
 
-		for _, member := range h.ReadRepos(r.Context(), rp) {
+		for _, member := range h.repos.Sources(r.Context(), rp) {
 			images, err := h.docker.Images(r.Context(), member.Name)
 			if err != nil {
 				return nil, err
 			}
 
 			for _, image := range images {
+				if member.Hides(image) {
+					continue
+				}
+
 				if ok, err := h.CanRepo(r, rp.Name, image, auth.ActionRead); err != nil || !ok {
 					continue
 				}

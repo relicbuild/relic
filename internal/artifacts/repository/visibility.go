@@ -30,10 +30,10 @@ func Unfiltered(ctx context.Context) context.Context {
 	return context.WithValue(ctx, visibilityKey{}, nil)
 }
 
-// AnyRestricted reports whether ctx's filter may hide paths in any of repos.
-func AnyRestricted(ctx context.Context, repos []Repository) bool {
-	for _, r := range repos {
-		if Restricted(ctx, r.Name) {
+// AnyRestricted reports whether ctx's filter may hide paths in any of sources.
+func AnyRestricted(ctx context.Context, sources []Source) bool {
+	for _, s := range sources {
+		if Restricted(ctx, s.Name) {
 			return true
 		}
 	}

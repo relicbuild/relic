@@ -320,24 +320,6 @@ func hfTreeOid(p string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (h *Handler) hfMembers(r *http.Request, rp repository.Repository) []repository.Repository {
-	if rp.Class != "virtual" {
-		return []repository.Repository{
-			rp,
-		}
-	}
-
-	var out []repository.Repository
-
-	for _, m := range h.ReadRepos(r.Context(), rp) {
-		if m.Class != "virtual" {
-			out = append(out, m)
-		}
-	}
-
-	return out
-}
-
 func (h *Handler) hfRevision(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -374,7 +356,7 @@ func (h *Handler) hfRevisionFiles(
 ) (map[string]any, []map[string]any, error) {
 	lastErr := error(hf.ErrRepoNotFound)
 
-	for _, m := range h.hfMembers(r, rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		var all []map[string]any
 
 		if m.Class != "remote" {
@@ -465,7 +447,7 @@ func (h *Handler) hfWhoami(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) hfRefs(w http.ResponseWriter, r *http.Request, rp repository.Repository, kind hf.Kind, id string) {
 	lastErr := error(hf.ErrRepoNotFound)
 
-	for _, m := range h.hfMembers(r, rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		if m.Class == "remote" {
 			doc, err := h.hf.RemoteAPI(r.Context(), m, kind, id, "refs")
 			if err != nil {
@@ -515,7 +497,7 @@ func (h *Handler) hfCommits(
 ) {
 	lastErr := error(hf.ErrRepoNotFound)
 
-	for _, m := range h.hfMembers(r, rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		if m.Class == "remote" {
 			doc, err := h.hf.RemoteAPI(r.Context(), m, kind, id, "commits/"+rev)
 			if err != nil {
@@ -619,7 +601,7 @@ func (h *Handler) hfResolve(
 
 	lastErr := error(hf.ErrRepoNotFound)
 
-	for _, m := range h.hfMembers(r, rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		var item repository.Item
 
 		sha, err := rev, error(nil)

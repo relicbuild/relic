@@ -211,21 +211,16 @@ func (r Repository) Members() []string {
 
 // LocalOnly reports whether a virtual repository resolves name, a package
 // name or a path, from its local members only: a pattern matches the name,
-// or the path below it. A PyPI repository compares names as PEP 503
-// normalizes them.
+// or the path below it. Names compare as the format's clients compare them.
 func (r Repository) LocalOnly(name string) bool {
 	if r.Config.Virtual == nil || name == "" {
 		return false
 	}
 
-	if r.Format == FormatPyPI {
-		name = normalizedPyPIName(name)
-	}
+	name = r.Format.comparedName(name)
 
 	for _, p := range r.Config.Virtual.LocalOnlyPatterns {
-		if r.Format == FormatPyPI {
-			p = normalizedPyPIName(p)
-		}
+		p = r.Format.comparedName(p)
 
 		if auth.MatchesAntPattern(p, name) || auth.MatchesAntPattern(p+"/**", name) {
 			return true
@@ -237,8 +232,17 @@ func (r Repository) LocalOnly(name string) bool {
 
 var pypiSeparators = regexp.MustCompile(`[-_.]+`)
 
-func normalizedPyPIName(name string) string {
-	return strings.ToLower(pypiSeparators.ReplaceAllString(name, "-"))
+func (f Format) comparedName(name string) string {
+	switch f {
+	case FormatPyPI:
+		return strings.ToLower(pypiSeparators.ReplaceAllString(name, "-"))
+	case FormatCargo:
+		return strings.ToLower(strings.ReplaceAll(name, "_", "-"))
+	case FormatNuGet, FormatTerraform, FormatHuggingFace:
+		return strings.ToLower(name)
+	default:
+		return name
+	}
 }
 
 // Upstream returns a remote repository's upstream settings (zero for other

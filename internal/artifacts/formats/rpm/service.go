@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -46,6 +47,8 @@ const (
 
 const maxRepoMDBytes = 1 << 20
 
+var packageFile = regexp.MustCompile(`^(.+)-[^-]+-[^-]+\.[^.-]+\.rpm$`)
+
 // Service indexes and serves RPM repositories.
 type Service struct {
 	repos   *repository.Service
@@ -69,6 +72,14 @@ func NewService(repos *repository.Service, keySvc *signingkey.Service, log *slog
 	})
 	repos.RegisterHook(Format, s.indexPackage)
 	repos.RegisterMetadata(isRepodataFile)
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		match := packageFile.FindStringSubmatch(path.Base(p))
+		if match == nil {
+			return nil
+		}
+
+		return match[1:]
+	})
 
 	return s
 }
@@ -159,11 +170,14 @@ func ServesRepodata(r repository.Repository, root string) bool {
 // or for a virtual repository its members' packages and remote members'
 // upstream repodata.
 func (s *Service) Repodata(ctx context.Context, r repository.Repository, root string) (Repodata, error) {
-	if r.Class != repository.ClassVirtual || repository.AnyRestricted(ctx, s.members(ctx, r, 0)) {
+	sources := s.repos.Sources(ctx, r)
+	if r.Class != repository.ClassVirtual || repository.AnyRestricted(ctx, sources) {
 		return s.buildRepodata(ctx, r, root)
 	}
 
-	return s.indexes.Get(repository.Unfiltered(ctx), r.Name+"\x00"+root, func(ctx context.Context) (Repodata, error) {
+	key := r.Name + "\x00" + root + "\x00" + repository.SourcesKey(sources)
+
+	return s.indexes.Get(repository.Unfiltered(ctx), key, func(ctx context.Context) (Repodata, error) {
 		return s.buildRepodata(ctx, r, root)
 	})
 }
@@ -185,7 +199,7 @@ func (s *Service) buildRepodata(ctx context.Context, r repository.Repository, ro
 
 	seen := map[string]bool{}
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Sources(ctx, r) {
 		if m.Class == "remote" {
 			u, changed, ok, err := s.upstream(ctx, m, root)
 			if err != nil {
@@ -201,7 +215,7 @@ func (s *Service) buildRepodata(ctx context.Context, r repository.Repository, ro
 			continue
 		}
 
-		local, changed, err := s.entries(ctx, m, root)
+		local, changed, err := s.entries(ctx, m.Repository, root)
 		if err != nil {
 			return nil, err
 		}
@@ -290,7 +304,7 @@ type repoMDData struct {
 
 func (s *Service) upstream(
 	ctx context.Context,
-	m repository.Repository,
+	m repository.Source,
 	root string,
 ) (UpstreamMetadata, time.Time, bool, error) {
 	item, err := s.repos.Resolve(ctx, m.Name, path.Join(root, RepodataFolder, RepoMD))
@@ -331,9 +345,9 @@ func (s *Service) upstream(
 		return UpstreamMetadata{}, time.Time{}, false, fmt.Errorf("upstream %s lists no primary metadata", RepoMD)
 	}
 
-	if repository.Restricted(ctx, m.Name) {
-		if u.Hidden, err = hiddenPackages(u.Primary, func(location string) bool {
-			return !repository.Visible(ctx, m.Name, path.Join(root, location))
+	if repository.Restricted(ctx, m.Name) || m.HidesNames() {
+		if u.Hidden, err = hiddenPackages(u.Primary, func(name, location string) bool {
+			return m.Hides(name) || !repository.Visible(ctx, m.Name, path.Join(root, location))
 		}); err != nil {
 			return UpstreamMetadata{}, time.Time{}, false, fmt.Errorf("upstream primary: %w", err)
 		}
@@ -444,28 +458,6 @@ func decompressed(name string, rc io.ReadCloser) (io.ReadCloser, error) {
 	}
 
 	return rc, nil
-}
-
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil && m.Format == Format {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
 }
 
 // Sign returns repomd.xml.asc: repomd's detached signature by r's key pair.

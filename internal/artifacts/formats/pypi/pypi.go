@@ -142,6 +142,14 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return strings.HasSuffix(name, ".pypi.html")
 	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		file := path.Base(p)
+		if !strings.HasSuffix(file, ".whl") && withoutArchiveExtension(file) == file {
+			return nil
+		}
+
+		return projectCandidates(file)
+	})
 
 	s := &Service{
 		repos: repos,
