@@ -73,8 +73,24 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return name == "index.json"
 	})
+	repos.RegisterPackageNames(Format, packageNames)
 
 	return s
+}
+
+func packageNames(p string) []string {
+	if folder, _, ok := strings.Cut(p, "/"); ok {
+		return []string{
+			folder,
+		}
+	}
+
+	base, ok := strings.CutSuffix(strings.ToLower(p), ".nupkg")
+	if !ok {
+		return nil
+	}
+
+	return repository.NamesBeforeVersion(base, ".", versionRe)
 }
 
 // Nuspec is the part of a package manifest Relic reads.
@@ -255,28 +271,6 @@ func normalizeVersion(v string) string {
 	return out
 }
 
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
-}
-
 // Versions lists a package's versions (normalized, lower-cased) across r's
 // members, sorted.
 func (s *Service) Versions(ctx context.Context, r repository.Repository, id string) ([]string, error) {
@@ -288,7 +282,7 @@ func (s *Service) Versions(ctx context.Context, r repository.Repository, id stri
 		upstreamErr error
 	)
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, id) {
 		var (
 			vs  []string
 			err error
@@ -384,7 +378,7 @@ func (s *Service) localVersions(ctx context.Context, repoKey, id string) ([]stri
 func (s *Service) Package(ctx context.Context, r repository.Repository, id, version string) (repository.Item, error) {
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, id) {
 		var (
 			it  repository.Item
 			err error
@@ -582,9 +576,9 @@ func (s *Service) Search(
 	byID := map[string]*SearchResult{}
 	upstreamTotal := 0
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Sources(ctx, r) {
 		if m.Class == "remote" {
-			found, total, err := s.remoteSearch(ctx, m, q, skip+take)
+			found, total, err := s.remoteSearch(ctx, m.Repository, q, skip+take)
 			if err != nil {
 				s.log.WarnContext(ctx, "nuget: upstream search", "repo", m.Name, "error", err)
 			}
@@ -592,7 +586,9 @@ func (s *Service) Search(
 			upstreamTotal += total - len(found)
 
 			for _, res := range found {
-				addSearchResult(byID, res.ID, res.Versions...)
+				if !m.Hides(res.ID) {
+					addSearchResult(byID, res.ID, res.Versions...)
+				}
 			}
 		}
 
@@ -608,7 +604,7 @@ func (s *Service) Search(
 		}
 
 		for _, p := range stored {
-			if strings.Contains(strings.ToLower(p.id), q) {
+			if strings.Contains(strings.ToLower(p.id), q) && !m.Hides(p.id) {
 				addSearchResult(byID, p.id, p.version)
 			}
 		}

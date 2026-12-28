@@ -215,7 +215,7 @@ func (s *Service) Symbol(
 		return repository.Item{}, nil, ErrNotFound
 	}
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, "") {
 		items, err := s.repos.FilesWithProperty(ctx, m.Name, symbolKeyProperty, key)
 		if err != nil {
 			return repository.Item{}, nil, err

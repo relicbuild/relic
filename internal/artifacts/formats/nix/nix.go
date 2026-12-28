@@ -25,8 +25,9 @@ const CacheInfo = "StoreDir: /nix/store\nWantMassQuery: 1\nPriority: 40\n"
 const maxNarInfo = 1 << 20
 
 var (
-	narinfoRe = regexp.MustCompile(`^([0-9a-df-np-sv-z]{32})\.narinfo$`)
-	narRe     = regexp.MustCompile(`^nar/([A-Za-z0-9._+-]+)$`)
+	narinfoRe   = regexp.MustCompile(`^([0-9a-df-np-sv-z]{32})\.narinfo$`)
+	storePathRe = regexp.MustCompile(`^/[^-]+/[0-9a-z]{32}-(.+?)(-[^A-Za-z].*)?$`)
+	narRe       = regexp.MustCompile(`^nar/([A-Za-z0-9._+-]+)$`)
 )
 
 // ErrInvalid is returned for malformed uploads.
@@ -61,8 +62,12 @@ func storagePath(p string) string {
 // Resolve finds a cache file for r: its own, a remote's upstream (cached),
 // or a virtual's members' in order.
 func (s *Service) Resolve(ctx context.Context, r repository.Repository, p string) (repository.Item, error) {
-	for _, m := range s.members(ctx, r, 0) {
-		item, err := s.resolveIn(ctx, m, p)
+	for _, m := range s.repos.Sources(ctx, r) {
+		item, err := s.resolveIn(ctx, m.Repository, p)
+		if err == nil && m.HidesNames() && strings.HasSuffix(p, ".narinfo") {
+			err = s.checkName(ctx, m, item)
+		}
+
 		if err == nil {
 			return item, nil
 		}
@@ -73,6 +78,30 @@ func (s *Service) Resolve(ctx context.Context, r repository.Repository, p string
 	}
 
 	return repository.Item{}, repository.ErrNotFound
+}
+
+// checkName returns repository.ErrNotFound when source hides the package of the narinfo item.
+func (s *Service) checkName(ctx context.Context, source repository.Source, item repository.Item) error {
+	rc, err := s.repos.Open(ctx, item, nil)
+	if err != nil {
+		return err
+	}
+
+	defer func() {
+		_ = rc.Close()
+	}()
+
+	info, err := io.ReadAll(io.LimitReader(rc, maxNarInfo))
+	if err != nil {
+		return err
+	}
+
+	match := storePathRe.FindStringSubmatch(field(info, "StorePath"))
+	if match == nil || source.Hides(match[1]) || source.Hides(match[1]+match[2]) {
+		return repository.ErrNotFound
+	}
+
+	return nil
 }
 
 func (s *Service) resolveIn(ctx context.Context, m repository.Repository, p string) (repository.Item, error) {
@@ -174,26 +203,4 @@ func field(info []byte, key string) string {
 	}
 
 	return ""
-}
-
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
 }

@@ -15,6 +15,7 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -39,6 +40,8 @@ const (
 	maxIndexBytes  = 64 << 20
 	metaCacheLimit = 20000
 )
+
+var chartVersion = regexp.MustCompile(`^v?[0-9]+\.[0-9]+(\.[0-9]+)?([-+_].*)?$`)
 
 // ErrInvalidChart is returned for a .tgz without a readable Chart.yaml.
 var ErrInvalidChart = errors.New("not a Helm chart")
@@ -84,6 +87,14 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterHook(Format, s.indexChart)
 	repos.RegisterMetadata(func(name string) bool {
 		return name == IndexFile
+	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		base, ok := strings.CutSuffix(path.Base(p), ".tgz")
+		if !ok {
+			return nil
+		}
+
+		return repository.NamesBeforeVersion(base, "-", chartVersion)
 	})
 
 	return s
@@ -211,32 +222,10 @@ type Index struct {
 	Generated  string                      `yaml:"generated"`
 }
 
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
-}
-
 // BuildIndex returns r's index.yaml; callers whose visibility hides nothing
 // in r's members share one build per content of the members.
 func (s *Service) BuildIndex(ctx context.Context, r repository.Repository) ([]byte, error) {
-	members := s.members(ctx, r, 0)
+	members := s.repos.Sources(ctx, r)
 	if repository.AnyRestricted(ctx, members) {
 		sources, err := s.sources(ctx, members)
 		if err != nil {
@@ -259,13 +248,13 @@ func (s *Service) BuildIndex(ctx context.Context, r repository.Repository) ([]by
 }
 
 type memberIndex struct {
-	repo     repository.Repository
+	repo     repository.Source
 	upstream *repository.Item
 	charts   repository.FileSummary
 	err      error
 }
 
-func (s *Service) sources(ctx context.Context, members []repository.Repository) ([]memberIndex, error) {
+func (s *Service) sources(ctx context.Context, members []repository.Source) ([]memberIndex, error) {
 	out := make([]memberIndex, 0, len(members))
 
 	for _, m := range members {
@@ -303,7 +292,7 @@ func indexKey(sources []memberIndex) string {
 	digest := sha256.New()
 
 	for _, source := range sources {
-		_, _ = fmt.Fprintf(digest, "%s\x00%s\x00", source.repo.Name, source.repo.Upstream().URL)
+		_, _ = fmt.Fprintf(digest, "%s\x00%s\x00", source.repo.Key(), source.repo.Upstream().URL)
 
 		switch {
 		case source.err != nil:
@@ -355,7 +344,7 @@ func (s *Service) buildIndex(
 		case source.err != nil:
 			err = source.err
 		case source.upstream != nil:
-			entries, _, err = s.remoteEntries(ctx, source.repo, *source.upstream)
+			entries, _, err = s.remoteEntries(ctx, source.repo.Repository, *source.upstream)
 		default:
 			entries, err = s.chartEntries(ctx, source.repo.Name)
 		}
@@ -376,7 +365,7 @@ func (s *Service) buildIndex(
 			name, _ := e["name"].(string)
 
 			version, _ := e["version"].(string)
-			if name == "" || seen[name+"\x00"+version] {
+			if name == "" || seen[name+"\x00"+version] || source.repo.Hides(name) {
 				continue
 			}
 
@@ -546,7 +535,7 @@ func (s *Service) ForeignChart(ctx context.Context, r repository.Repository, p s
 		return repository.Item{}, repository.ErrNotFound
 	}
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, p) {
 		if m.Class != "remote" {
 			continue
 		}

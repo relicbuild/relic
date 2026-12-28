@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,6 +43,8 @@ var (
 var (
 	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 	versionRe = regexp.MustCompile(`^[0-9]+[0-9A-Za-z.-]*$`)
+
+	versionAndPlatform = regexp.MustCompile(`^[0-9]+(\.[0-9A-Za-z]+)*(-[A-Za-z][0-9A-Za-z_.-]*)?$`)
 
 	platformRe       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	dependencyNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -127,12 +130,33 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return name == "versions" || strings.HasSuffix(name, "specs.4.8.gz") || strings.HasPrefix(name, "info-")
 	})
+	repos.RegisterPackageNames(Format, packageNames)
 
 	return &Service{
 		repos: repos,
 		log:   log,
 		specs: map[string]Spec{},
 	}
+}
+
+func packageNames(p string) []string {
+	if name, ok := strings.CutPrefix(p, "info/"); ok {
+		return []string{
+			name,
+		}
+	}
+
+	file := path.Base(p)
+	for _, ext := range []string{
+		".gem",
+		".gemspec.rz",
+	} {
+		if fullName, ok := strings.CutSuffix(file, ext); ok {
+			return repository.NamesBeforeVersion(fullName, "-", versionAndPlatform)
+		}
+	}
+
+	return nil
 }
 
 // ReadSpec reads a .gem's metadata (a tar holding metadata.gz: YAML).
@@ -341,35 +365,13 @@ func (s *Service) Push(ctx context.Context, repoKey string, body []byte, user st
 	return spec, err
 }
 
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
-}
-
 // Locals returns the specs of every gem in r's local members.
 func (s *Service) Locals(ctx context.Context, r repository.Repository) ([]Spec, error) {
 	var out []Spec
 
 	seen := map[string]bool{}
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, "") {
 		if m.Class == "remote" {
 			continue
 		}
@@ -457,7 +459,7 @@ func (s *Service) spec(ctx context.Context, item repository.Item) (Spec, error) 
 func (s *Service) Gem(ctx context.Context, r repository.Repository, file string) (repository.Item, error) {
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, "gems/"+file) {
 		it, err := s.repos.Resolve(ctx, m.Name, "gems/"+file)
 		switch {
 		case err == nil && !it.IsFolder():
@@ -537,7 +539,7 @@ func (s *Service) Info(ctx context.Context, r repository.Repository, name string
 
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, name) {
 		if m.Class != "remote" {
 			continue
 		}
@@ -603,25 +605,25 @@ func (s *Service) Versions(
 ) (io.ReadCloser, error) {
 	lines := versionLines(locals, infos)
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Sources(ctx, r) {
 		if m.Class != "remote" {
 			continue
 		}
 
-		if repository.Restricted(ctx, m.Name) {
-			upstream, err := s.remoteFile(ctx, m, "versions", "versions")
+		if repository.Restricted(ctx, m.Name) || m.HidesNames() {
+			upstream, err := s.remoteFile(ctx, m.Repository, "versions", "versions")
 			if err != nil {
 				return nil, err
 			}
 
-			upstream = visibleVersions(ctx, m.Name, upstream)
+			upstream = visibleVersions(ctx, m, upstream)
 
 			return io.NopCloser(io.MultiReader(&newlineTerminated{
 				r: bytes.NewReader(upstream),
 			}, bytes.NewReader(lines))), nil
 		}
 
-		upstream, err := s.openRemoteFile(ctx, m, "versions", "versions")
+		upstream, err := s.openRemoteFile(ctx, m.Repository, "versions", "versions")
 		if err != nil {
 			return nil, err
 		}
@@ -683,7 +685,7 @@ func (t *newlineTerminated) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func visibleVersions(ctx context.Context, repoKey string, body []byte) []byte {
+func visibleVersions(ctx context.Context, source repository.Source, body []byte) []byte {
 	var b strings.Builder
 
 	header := true
@@ -696,14 +698,14 @@ func visibleVersions(ctx context.Context, repoKey string, body []byte) []byte {
 		}
 
 		f := strings.Fields(line)
-		if len(f) != 3 {
+		if len(f) != 3 || source.Hides(f[0]) {
 			continue
 		}
 
 		var kept []string
 
 		for v := range strings.SplitSeq(f[1], ",") {
-			if repository.Visible(ctx, repoKey, "gems/"+f[0]+"-"+strings.TrimPrefix(v, "-")+".gem") {
+			if repository.Visible(ctx, source.Name, "gems/"+f[0]+"-"+strings.TrimPrefix(v, "-")+".gem") {
 				kept = append(kept, v)
 			}
 		}
@@ -778,7 +780,7 @@ func (s *Service) remoteFile(ctx context.Context, r repository.Repository, p, ca
 func (s *Service) RemoteQuickSpec(ctx context.Context, r repository.Repository, file string) ([]byte, error) {
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, "quick/Marshal.4.8/"+file) {
 		if m.Class != "remote" {
 			continue
 		}
@@ -847,37 +849,46 @@ func SpecsIndexAfter(upstream io.Reader, specs []Spec) (io.WriterTo, error) {
 		}, nil
 	}
 
+	entries, count, err := specsIndexEntries(upstream)
+	if err != nil {
+		return nil, err
+	}
+
+	return &specsIndexStream{
+		entries: entries,
+		count:   count,
+		specs:   specs,
+	}, nil
+}
+
+func specsIndexEntries(upstream io.Reader) (entries *bufio.Reader, count int, err error) {
 	zr, err := gzip.NewReader(upstream)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidIndex, err)
+		return nil, 0, fmt.Errorf("%w: %w", ErrInvalidIndex, err)
 	}
 
 	raw := bufio.NewReader(io.LimitReader(zr, maxSpecsIndexBytes+1))
 	head, _ := raw.Peek(8)
 
-	entries, ok := bytes.CutPrefix(head, []byte{
+	start, ok := bytes.CutPrefix(head, []byte{
 		4,
 		8,
 		'[',
 	})
 	if !ok {
-		return nil, fmt.Errorf("%w: not an array", ErrInvalidIndex)
+		return nil, 0, fmt.Errorf("%w: not an array", ErrInvalidIndex)
 	}
 
-	count, rest, err := readInt(entries)
+	count, rest, err := readInt(start)
 	if err != nil || count < 0 {
-		return nil, fmt.Errorf("%w: entry count", ErrInvalidIndex)
+		return nil, 0, fmt.Errorf("%w: entry count", ErrInvalidIndex)
 	}
 
 	if _, err := raw.Discard(len(head) - len(rest)); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidIndex, err)
+		return nil, 0, fmt.Errorf("%w: %w", ErrInvalidIndex, err)
 	}
 
-	return &specsIndexStream{
-		entries: raw,
-		count:   count,
-		specs:   specs,
-	}, nil
+	return raw, count, nil
 }
 
 type verbatim struct {
@@ -967,14 +978,40 @@ func gzipped(raw []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// RemoteSpecsIndex opens a specs index file as r's first remote member's upstream serves it, or returns false
-// when r has no remote member or the caller may not see all of the remote.
+// UpstreamSpecs is a specs index file of a remote member, without the gems the member hides.
+type UpstreamSpecs struct {
+	io.ReadCloser
+
+	hides func(name string) bool
+	kept  int
+}
+
+// With returns the gzipped index with entries for specs after the upstream's.
+func (u *UpstreamSpecs) With(specs []Spec) (io.WriterTo, error) {
+	if u.hides == nil {
+		return SpecsIndexAfter(u, specs)
+	}
+
+	entries, count, err := specsIndexEntries(u)
+	if err != nil {
+		return nil, err
+	}
+
+	return &specsIndexStream{
+		entries: newKeptEntries(entries, count, u.hides),
+		count:   u.kept,
+		specs:   specs,
+	}, nil
+}
+
+// RemoteSpecsIndex opens a specs index file as r's first remote member's upstream serves it, or returns false when r
+// has no remote member or the caller may not see all of the remote.
 func (s *Service) RemoteSpecsIndex(
 	ctx context.Context,
 	r repository.Repository,
 	file string,
-) (io.ReadCloser, bool, error) {
-	for _, m := range s.members(ctx, r, 0) {
+) (*UpstreamSpecs, bool, error) {
+	for _, m := range s.repos.Sources(ctx, r) {
 		if m.Class != "remote" {
 			continue
 		}
@@ -983,15 +1020,46 @@ func (s *Service) RemoteSpecsIndex(
 			return nil, false, nil
 		}
 
-		body, err := s.openRemoteFile(ctx, m, file, file)
+		specs := &UpstreamSpecs{}
+
+		if m.HidesNames() {
+			kept, err := s.countKept(ctx, m, file)
+			if err != nil {
+				return nil, false, err
+			}
+
+			specs.hides, specs.kept = m.Hides, kept
+		}
+
+		body, err := s.openRemoteFile(ctx, m.Repository, file, file)
 		if err != nil {
 			return nil, false, err
 		}
 
-		return body, true, nil
+		specs.ReadCloser = body
+
+		return specs, true, nil
 	}
 
 	return nil, false, nil
+}
+
+func (s *Service) countKept(ctx context.Context, m repository.Source, file string) (int, error) {
+	body, err := s.openRemoteFile(ctx, m.Repository, file, file)
+	if err != nil {
+		return 0, err
+	}
+
+	defer func() {
+		_ = body.Close()
+	}()
+
+	entries, count, err := specsIndexEntries(body)
+	if err != nil {
+		return 0, err
+	}
+
+	return newKeptEntries(entries, count, m.Hides).count()
 }
 
 // QuickSpec is quick/Marshal.4.8/<full name>.gemspec.rz: a zlib-deflated

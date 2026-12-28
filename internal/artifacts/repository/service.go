@@ -47,6 +47,7 @@ type Service struct {
 	removalHooks  []RemovalHook
 	metadata      []func(name string) bool
 	metadataPaths map[Format]func(path string) bool
+	packageNames  map[Format]func(path string) []string
 	box           *sealing.Box
 	fetches       Coalescer[Item]
 	missed        expiringPaths

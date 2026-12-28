@@ -76,6 +76,21 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return strings.HasSuffix(name, infoCacheSuffix)
 	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		segments := strings.Split(p, "/")
+		if _, ok := ParseKind(segments[0]); !ok {
+			return nil
+		}
+
+		commit := slices.IndexFunc(segments, IsCommitSHA)
+		if commit < 0 {
+			return nil
+		}
+
+		return []string{
+			strings.Join(segments[1:commit], "/"),
+		}
+	})
 
 	return &Service{
 		repos: repos,

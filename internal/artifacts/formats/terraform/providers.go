@@ -46,6 +46,17 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return name == versionsCache
 	})
+	repos.RegisterPackageNames(repository.FormatTerraform, func(p string) []string {
+		segments := strings.Split(p, "/")
+		if len(segments) < 3 || !strings.Contains(segments[0], ".") {
+			return nil
+		}
+
+		return []string{
+			segments[1] + "/" + segments[2],
+			strings.Join(segments[:3], "/"),
+		}
+	})
 
 	return &Service{
 		repos: repos,
@@ -111,7 +122,7 @@ func (s *Service) Versions(ctx context.Context, r repository.Repository, a Addre
 		upstreamErr error
 	)
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, a.dir()) {
 		vs, err := s.memberVersions(ctx, m, a)
 		switch {
 		case errors.Is(err, ErrNotFound):
@@ -154,7 +165,7 @@ func (s *Service) Archives(
 ) (map[string]Archive, error) {
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, a.dir()) {
 		archives, err := s.memberArchives(ctx, m, a, version)
 		switch {
 		case err == nil && len(archives) > 0:
@@ -188,7 +199,7 @@ func (s *Service) Package(
 
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, a.dir()) {
 		var (
 			item repository.Item
 			err  error
@@ -546,26 +557,4 @@ func (s *Service) upstreamJSON(
 	}
 
 	return nil
-}
-
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
 }

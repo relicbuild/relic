@@ -57,7 +57,7 @@ func (s *Service) resolve(ctx context.Context, repoKey, path string, depth int, 
 		var upstreamErr error
 
 		for _, member := range r.Members() {
-			item, err := s.resolve(ctx, member, path, depth+1, localOnly || r.LocalOnly(path))
+			item, err := s.resolve(ctx, member, path, depth+1, localOnly || s.localOnly(r, path))
 			switch {
 			case err == nil:
 				return item, nil
@@ -661,44 +661,6 @@ func escapeSegments(p string) string {
 	}
 
 	return strings.Join(parts, "/")
-}
-
-// Flatten lists the repositories r resolves from, in order: r itself, or a
-// virtual repository's members with nested virtual repositories expanded.
-// Remote members are left out for a name (a package name or path, or "" for
-// none) a virtual repository on the way keeps to its local members.
-func (s *Service) Flatten(ctx context.Context, r Repository, name string) []Repository {
-	return s.flatten(ctx, r, name, 0, false)
-}
-
-func (s *Service) flatten(ctx context.Context, r Repository, name string, depth int, localOnly bool) []Repository {
-	switch {
-	case r.Class == ClassRemote && localOnly:
-		return nil
-	case r.Class != ClassVirtual:
-		return []Repository{
-			r,
-		}
-	case depth >= MaxVirtualDepth:
-		return nil
-	}
-
-	localOnly = localOnly || r.LocalOnly(name)
-
-	var out []Repository
-
-	for _, key := range r.Members() {
-		if m, err := s.GetRepository(ctx, key); err == nil {
-			out = append(out, s.flatten(ctx, m, name, depth+1, localOnly)...)
-		}
-	}
-
-	return out
-}
-
-// Members returns a virtual repository's member keys in resolution order.
-func (s *Service) Members(r Repository) []string {
-	return r.Members()
 }
 
 // DeployTarget returns where a deploy to repoKey lands: the repository

@@ -155,7 +155,7 @@ func (h *Handler) terraformVersions(
 ) (map[string]moduleVersion, error) {
 	out := map[string]moduleVersion{}
 
-	for _, m := range h.ReadRepos(r.Context(), rp) {
+	for _, m := range h.repos.Flatten(r.Context(), rp, folder) {
 		if err := h.storedModuleVersions(r, m.Name, folder, out); err != nil {
 			return nil, err
 		}

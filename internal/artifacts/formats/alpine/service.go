@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -28,6 +29,8 @@ const (
 	PropArch    = "apk.arch"
 )
 
+var packageFile = regexp.MustCompile(`^(.+)-[^-]+-r[0-9]+\.apk$`)
+
 // Service indexes and serves Alpine repositories.
 type Service struct {
 	repos *repository.Service
@@ -46,6 +49,14 @@ func NewService(repos *repository.Service, keySvc *signingkey.Service, log *slog
 	repos.RegisterHook(Format, s.indexPackage)
 	repos.RegisterMetadata(func(name string) bool {
 		return name == IndexFile
+	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		match := packageFile.FindStringSubmatch(path.Base(p))
+		if match == nil {
+			return nil
+		}
+
+		return match[1:]
 	})
 
 	return s
@@ -100,7 +111,7 @@ func (s *Service) Index(ctx context.Context, r repository.Repository, dir string
 
 	var memberErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Sources(ctx, r) {
 		list, changed, ok, err := s.memberStanzas(ctx, m, dir)
 		if err != nil {
 			if m.Class != repository.ClassRemote {
@@ -158,7 +169,7 @@ func (s *Service) Index(ctx context.Context, r repository.Repository, dir string
 
 func (s *Service) memberStanzas(
 	ctx context.Context,
-	m repository.Repository,
+	m repository.Source,
 	dir string,
 ) ([]string, time.Time, bool, error) {
 	if m.Class == "remote" {
@@ -181,13 +192,14 @@ func (s *Service) memberStanzas(
 		}()
 
 		list, err := Stanzas(rc)
-		if err != nil || !repository.Restricted(ctx, m.Name) {
+		if err != nil || !repository.Restricted(ctx, m.Name) && !m.HidesNames() {
 			return list, item.Modified, err == nil, err
 		}
 
 		visible := list[:0]
 		for _, st := range list {
-			if repository.Visible(ctx, m.Name, path.Join(dir, field(st, "P")+"-"+field(st, "V")+".apk")) {
+			name := field(st, "P")
+			if !m.Hides(name) && repository.Visible(ctx, m.Name, path.Join(dir, name+"-"+field(st, "V")+".apk")) {
 				visible = append(visible, st)
 			}
 		}
@@ -233,28 +245,6 @@ func (s *Service) memberStanzas(
 	}
 
 	return out, modified, true, nil
-}
-
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
 }
 
 func rewriteArch(stanza, arch string) string {

@@ -155,7 +155,7 @@ func (h *Handler) gemsSpecsIndex(
 		_ = upstream.Close()
 	}()
 
-	index, err := gems.SpecsIndexAfter(upstream, specs)
+	index, err := upstream.With(specs)
 	if h.gemsFail(w, r, err) {
 		return
 	}

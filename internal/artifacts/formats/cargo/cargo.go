@@ -62,6 +62,14 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterMetadata(func(name string) bool {
 		return strings.HasSuffix(name, indexCacheSuffix)
 	})
+	repos.RegisterPackageNames(Format, func(p string) []string {
+		segments := strings.Split(p, "/")
+		if len(segments) != 3 || segments[0] != "crates" {
+			return nil
+		}
+
+		return segments[1:2]
+	})
 
 	return &Service{
 		repos: repos,
@@ -617,28 +625,6 @@ func highestVersion(versions []localVersion) string {
 	return highest.line.Vers
 }
 
-func (s *Service) members(ctx context.Context, r repository.Repository, depth int) []repository.Repository {
-	if r.Class != "virtual" {
-		return []repository.Repository{
-			r,
-		}
-	}
-
-	if depth >= repository.MaxVirtualDepth {
-		return nil
-	}
-
-	var out []repository.Repository
-
-	for _, key := range s.repos.Members(r) {
-		if m, err := s.repos.GetRepository(ctx, key); err == nil {
-			out = append(out, s.members(ctx, m, depth+1)...)
-		}
-	}
-
-	return out
-}
-
 func (s *Service) virtualIndex(ctx context.Context, r repository.Repository, name string) ([]byte, error) {
 	var out bytes.Buffer
 
@@ -646,7 +632,7 @@ func (s *Service) virtualIndex(ctx context.Context, r repository.Repository, nam
 
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, name) {
 		body, err := s.Index(ctx, m, name)
 		switch {
 		case errors.Is(err, ErrNotFound):
@@ -691,7 +677,7 @@ func (s *Service) virtualCrate(
 ) (repository.Item, error) {
 	var upstreamErr error
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, name) {
 		item, err := s.Crate(ctx, m, name, version)
 		switch {
 		case err == nil:
@@ -722,7 +708,7 @@ func (s *Service) SearchRepositories(
 	hits := []SearchHit{}
 	seen := map[string]bool{}
 
-	for _, m := range s.members(ctx, r, 0) {
+	for _, m := range s.repos.Flatten(ctx, r, "") {
 		if m.Class != "local" {
 			continue
 		}
