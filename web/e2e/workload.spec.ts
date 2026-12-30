@@ -10,7 +10,7 @@ test('an administrator lets CI jobs of an organization sign in as a user', async
   await form.getByLabel('Audience').fill('relic')
   await form.getByLabel('Claims').fill('repository=acme/*\nref=refs/heads/main')
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(form.getByText('Choose the user the token is for')).toBeVisible()
+  await expect(form.getByText('Required', { exact: true })).toBeVisible()
 
   await form.getByText('Choose a user', { exact: true }).click()
   await page.getByRole('option', { name: 'admin', exact: true }).click()

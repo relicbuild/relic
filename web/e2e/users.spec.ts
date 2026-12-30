@@ -7,7 +7,7 @@ test('an administrator creates, edits and deletes a user', async ({ page }) => {
   await page.getByRole('button', { name: 'New user' }).click()
   const form = page.getByRole('dialog')
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(form.getByText('At least 8 characters')).toBeVisible()
+  await expect(form.getByText('Required', { exact: true })).toHaveCount(2)
 
   await form.getByLabel('Username').fill(name)
   await form.getByLabel('Email').fill(`${name}@example.test`)
