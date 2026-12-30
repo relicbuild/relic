@@ -10,10 +10,10 @@ const { scans } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[\w.-]+$/, 'Letters, digits, dot, dash and underscore only'),
+  name: requiredMatch(/^[\w.-]+$/, 'Invalid name'),
   kind: z.enum(['security', 'license']),
   description: z.string().optional(),
-  rule: z.string().min(1, 'Required'),
+  rule: requiredText(),
   matches: z.enum(['severity', 'malicious', 'secrets', 'liveSecrets', 'misconfigurations', 'endOfLife', 'unmaintained', 'condition']),
   condition: z.string().optional(),
   minSeverity: z.enum(['any', 'low', 'medium', 'high', 'critical']),
@@ -25,8 +25,8 @@ const schema = z.object({
   failBuild: z.boolean(),
   blockDownload: z.boolean(),
   blockUnscanned: z.boolean()
-}).refine(d => d.kind !== 'license' || d.licenses.length > 0, { path: ['licenses'], message: 'Name at least one license' })
-  .refine(d => d.kind !== 'security' || d.matches !== 'condition' || !!d.condition?.trim(), { path: ['condition'], message: 'Write the condition' })
+}).refine(d => d.kind !== 'license' || d.licenses.length > 0, { path: ['licenses'], message: requiredMessage })
+  .refine(d => d.kind !== 'security' || d.matches !== 'condition' || !!d.condition?.trim(), { path: ['condition'], message: requiredMessage })
 type Schema = z.output<typeof schema>
 
 const severityItems = (['low', 'medium', 'high', 'critical'] as const).map(s => ({ label: severityLabel(s), value: s }))
@@ -61,6 +61,8 @@ const state = reactive<Partial<Schema>>({
   blockDownload: existing?.blockDownload ?? false,
   blockUnscanned: existing?.blockUnscanned ?? false
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 watch(() => state.matches, (matches) => {
@@ -104,13 +106,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
   try {
     if (!props.policy && (await scans.listPolicies({})).policies.some(p => p.name === d.name)) {
-      throw new Error(`policy ${d.name} already exists`)
+      throw alreadyExists()
     }
     await scans.putPolicy({ policy })
     toast.add({ title: `Policy ${d.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the policy', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the policy', err)
   } finally {
     saving.value = false
   }
@@ -132,11 +134,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         severity: 'Vulnerabilities at or above the minimum severity violate the policy.',
         condition: 'Findings and issues the condition holds for violate the policy.'
       })[state.matches ?? 'severity']"
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="policy-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-4"
@@ -150,7 +154,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             :items="[{ label: 'Security', value: 'security' }, { label: 'License', value: 'license' }]"
           />
         </UFormField>
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="policy ? undefined : 'Letters, digits, dots, dashes and underscores'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!policy" class="w-full" />
         </UFormField>
         <UFormField name="description" label="Description">

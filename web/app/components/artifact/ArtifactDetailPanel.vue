@@ -6,7 +6,7 @@ const props = defineProps<{
   repo: string
   path: string
 }>()
-const emit = defineEmits<{ deleted: [path: string] }>()
+const emit = defineEmits<{ deleted: [path: string], copied: [] }>()
 
 const { artifacts, scans } = useRelic()
 const copy = useCopy()
@@ -86,8 +86,13 @@ async function remove() {
 
 async function copyTo(move: boolean) {
   const it = artifact.value?.item
-  if (it && await copyModal.open({ repo: it.repo, path: it.path, name: it.name, move }).result && move) {
+  if (!it || !(await copyModal.open({ repo: it.repo, path: it.path, name: it.name, move }).result)) {
+    return
+  }
+  if (move) {
     emit('deleted', it.path)
+  } else {
+    emit('copied')
   }
 }
 

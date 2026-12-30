@@ -304,9 +304,23 @@ spec: {class: local, format: debian, signingKey: deb-old, secondarySigningKey: d
 		t.Fatal(err)
 	}
 
-	keyring, _ := os.ReadFile(filepath.Join(root, "etc/apt/keyrings/relic-deb-rotating.asc"))
+	keyringPath := filepath.Join(root, "etc/apt/keyrings/relic-deb-rotating.asc")
+
+	keyring, _ := os.ReadFile(keyringPath)
 	if ring, err := openpgp.ReadArmoredKeyRing(bytes.NewReader(keyring)); err != nil || len(ring) != 2 {
 		t.Errorf("apt keyring of a repository with a secondary key holds %d keys, %v", len(ring), err)
+	}
+
+	if err := os.WriteFile(keyringPath, []byte("the keys before the change"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := setup("apt", "deb-rotating", "--distribution", "bookworm", "--write"); err != nil {
+		t.Errorf("apt setup after a key change = %v", err)
+	}
+
+	if replaced, _ := os.ReadFile(keyringPath); !bytes.Equal(replaced, keyring) {
+		t.Errorf("apt keyring after a key change = %q, want the repository's keys", replaced)
 	}
 
 	out, err = setup("go", "go-local", "--private", "git.example.com/*")

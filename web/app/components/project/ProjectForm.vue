@@ -23,13 +23,13 @@ const MiB = 1048576n
 const maxQuotaMiB = 8796093022207
 
 const memberSchema = z.object({
-  name: z.string().min(1, 'A user or group name'),
+  name: requiredText(),
   group: z.boolean(),
   role: z.enum(ProjectRole)
 })
 const schema = z.object({
-  key: z.string().regex(/^[a-z][a-z0-9]{1,31}$/, '2 to 32 lower-case letters and digits, starting with a letter')
-    .refine(k => !!props.project || !props.taken.includes(k), 'A project with this key exists'),
+  key: requiredMatch(/^[a-z][a-z0-9]{1,31}$/, 'Invalid key')
+    .refine(k => !!props.project || !props.taken.includes(k), alreadyExistsMessage),
   name: z.string(),
   description: z.string(),
   quotaMiB: z.number().int().min(0).max(maxQuotaMiB, 'At most 8 EiB'),
@@ -46,6 +46,8 @@ const state = reactive<Schema>({
   quotaMiB: sizeInUnits(p?.storageQuotaBytes ?? 0n, MiB),
   members: p?.members.map(m => ({ name: m.name, group: m.group, role: m.role })) ?? []
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'key')
 const saving = ref(false)
 
 function addMember() {
@@ -109,7 +111,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `Project ${d.key} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the project', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the project', err)
   } finally {
     saving.value = false
   }
@@ -120,18 +122,25 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="project ? (membersOnly ? `Members of ${project.key}` : `Edit project ${project.key}`) : 'New project'"
     description="Members get their role's actions on the repositories whose project is this key."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="project-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-5"
         @submit="onSubmit"
       >
         <template v-if="!membersOnly">
-          <UFormField name="key" label="Key" required>
+          <UFormField
+            name="key"
+            label="Key"
+            :help="project ? undefined : '2 to 32 lower-case letters and digits, starting with a letter'"
+            required
+          >
             <UInput v-model="state.key" :disabled="!!project" class="w-full font-mono" />
           </UFormField>
           <UFormField name="name" label="Name">
@@ -143,6 +152,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           <UFormField name="quotaMiB" label="Storage quota (MiB)" description="0 for no quota.">
             <UInputNumber
               v-model="state.quotaMiB"
+              allow-invalid
               :min="0"
               :max="maxQuotaMiB"
               class="w-full"

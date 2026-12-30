@@ -14,8 +14,8 @@ const { data, status, error, refresh } = await useAsyncData(
   { watch: [name, project] }
 )
 
-const page = ref(1)
-const pageSize = ref(50)
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
 const all = computed<ReleaseView[]>(() => data.value ?? [])
 
 const statusColors: Record<string, 'neutral' | 'success' | 'warning' | 'error'> = {

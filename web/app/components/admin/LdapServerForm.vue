@@ -12,10 +12,10 @@ const { ldap } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[\w.-]{1,64}$/, 'Letters, digits, "-", "_" or "."')
-    .refine(k => !!props.server || !props.taken.includes(k), 'An LDAP server with this name exists'),
+  name: requiredMatch(/^[\w.-]{1,64}$/, 'Invalid name')
+    .refine(k => !!props.server || !props.taken.includes(k), alreadyExistsMessage),
   enabled: z.boolean(),
-  url: z.string().regex(/^ldaps?:\/\/[^/\s]+(\/.*)?$/, 'ldap://host[:port]/<base DN> or ldaps://…'),
+  url: requiredMatch(/^ldaps?:\/\/[^/\s]+(\/.*)?$/, invalidUrlMessage),
   startTls: z.boolean(),
   userDnPattern: z.string(),
   search: z.object({
@@ -28,7 +28,7 @@ const schema = z.object({
   autoCreateUser: z.boolean(),
   emailAttribute: z.string()
 }).refine(s => s.userDnPattern.includes('{0}') || s.search.filter.includes('{0}'), {
-  message: 'Set a user DN pattern or a search filter, with {0} for the user name',
+  message: 'User DN pattern or search filter with {0} required',
   path: ['userDnPattern']
 })
 type Schema = z.output<typeof schema>
@@ -50,6 +50,8 @@ const state = reactive<Schema>({
   autoCreateUser: s?.autoCreateUser ?? true,
   emailAttribute: s?.emailAttribute ?? 'mail'
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 const body = () => ({ ...state, search: { ...state.search } })
@@ -61,7 +63,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `LDAP server ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the LDAP server', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the LDAP server', err)
   } finally {
     saving.value = false
   }
@@ -88,18 +90,25 @@ async function test() {
   <USlideover
     :title="server ? `Edit LDAP server ${server.name}` : 'New LDAP server'"
     description="Users not known to Relic sign in against this LDAP server."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="ldap-server-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-5"
         @submit="onSubmit"
       >
         <div class="grid grid-cols-2 gap-4">
-          <UFormField name="name" label="Name" required>
+          <UFormField
+            name="name"
+            label="Name"
+            :help="server ? undefined : 'Up to 64 letters, digits, dots, dashes and underscores'"
+            required
+          >
             <UInput v-model="state.name" :disabled="!!server" class="w-full" />
           </UFormField>
           <UFormField name="emailAttribute" label="Email attribute">

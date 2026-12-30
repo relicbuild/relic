@@ -27,10 +27,10 @@ const formats = [
 ]
 
 const schema = z.object({
-  name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, 'Letters, digits, ".", "_" or "-"')
-    .refine(n => !!props.webhook || !props.taken.includes(n), 'A webhook with this name exists'),
-  url: z.string().regex(/^https?:\/\/\S+$/, 'An http or https URL'),
-  events: z.array(z.string()).min(1, 'Choose at least one event'),
+  name: requiredMatch(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, 'Invalid name')
+    .refine(n => !!props.webhook || !props.taken.includes(n), alreadyExistsMessage),
+  url: requiredHttpUrl(),
+  events: z.array(z.string()).min(1),
   format: z.enum(WebhookFormat),
   enabled: z.boolean(),
   description: z.string(),
@@ -48,6 +48,8 @@ const state = reactive<Schema>({
   description: w?.description ?? '',
   secret: ''
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -55,13 +57,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
   try {
     if (!props.webhook && await exists(() => webhooks.getWebhook({ name: d.name }))) {
-      throw new Error(`webhook ${d.name} already exists`)
+      throw alreadyExists()
     }
     await webhooks.putWebhook({ webhook: { ...d } })
     toast.add({ title: `Webhook ${d.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the webhook', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the webhook', err)
   } finally {
     saving.value = false
   }
@@ -72,17 +74,24 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="webhook ? `Edit webhook ${webhook.name}` : 'New webhook'"
     description="Relic posts the events you choose to this URL, and retries failed deliveries."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="webhook-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-5"
         @submit="onSubmit"
       >
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="webhook ? undefined : 'Up to 64 letters, digits, dots, dashes and underscores'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!webhook" class="w-full" />
         </UFormField>
         <UFormField name="url" label="URL" required>

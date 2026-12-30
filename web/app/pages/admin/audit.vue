@@ -7,16 +7,16 @@ import { auditEventView, auditOutcomeOf } from '~/utils/mappers'
 definePageMeta({ layout: 'dashboard' })
 
 const { audit } = useRelic()
-const page = ref(1)
-const pageSize = ref(50)
-const actorSearch = ref('')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const actorSearch = useAddressParameter('actor', '')
 const actor = useDebounced(actorSearch)
-const actionSearch = ref('')
+const actionSearch = useAddressParameter('action', '')
 const action = useDebounced(actionSearch)
-const targetSearch = ref('')
+const targetSearch = useAddressParameter('target', '')
 const target = useDebounced(targetSearch)
-const outcome = ref<'all' | AuditOutcomeName>('all')
-const period = ref('7d')
+const outcome = useAddressParameter<'all' | AuditOutcomeName>('outcome', 'all')
+const period = useAddressParameter('period', '7d')
 
 const periods = [
   { label: 'Last 24 hours', value: '1d' },

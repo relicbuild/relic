@@ -189,6 +189,7 @@ const searchGroups = computed(() => [{
       v-model:open="searchOpen"
       v-model:search-term="searchTerm"
       :groups="searchGroups"
+      :fuse="{ fuseOptions: { tokenMatch: 'all' } }"
       :loading="foundStatus === 'pending'"
       title="Search"
       description="Pages, repositories and artifacts"

@@ -7,7 +7,7 @@ definePageMeta({ layout: 'dashboard' })
 
 const { policyDecisions } = useRelic()
 
-const kind = ref<PolicyDecisionKind>(PolicyDecisionKind.UNSPECIFIED)
+const kind = useAddressParameter<PolicyDecisionKind>('kind', PolicyDecisionKind.UNSPECIFIED)
 const kindItems = [
   { label: 'All', value: PolicyDecisionKind.UNSPECIFIED },
   { label: 'Downloads', value: PolicyDecisionKind.DOWNLOAD },

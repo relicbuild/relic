@@ -8,9 +8,9 @@ const { releases } = useRelic()
 const { data, status, error, refresh } = await useAsyncData('releases', async () =>
   (await releases.listReleases({})).releases.map(releaseView))
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
 watch(search, () => {
   page.value = 1
 })

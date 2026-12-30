@@ -653,7 +653,12 @@ func (s *scanServer) CreateIgnoreRule(
 	ctx context.Context,
 	req *relicv1.CreateIgnoreRuleRequest,
 ) (*relicv1.CreateIgnoreRuleResponse, error) {
-	r, err := s.d.ScanPolicies.CreateIgnoreRule(ctx, ignoreRuleOf(req.GetRule()), auth.FromContext(ctx).Name())
+	rule := ignoreRuleOf(req.GetRule())
+	if rule.Expires != nil && !rule.Expires.After(time.Now()) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "expires must be in the future")
+	}
+
+	r, err := s.d.ScanPolicies.CreateIgnoreRule(ctx, rule, auth.FromContext(ctx).Name())
 	if err != nil {
 		return nil, err
 	}

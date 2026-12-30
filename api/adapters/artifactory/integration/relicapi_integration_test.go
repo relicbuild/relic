@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	relicv1 "relic/api/gen/relic/v1"
 	"relic/api/gen/relic/v1/relicv1connect"
@@ -1934,6 +1935,21 @@ func TestRelicAPIScan(t *testing.T) {
 		rule.GetRule().GetPackages()[0] != "pkg:maven/org.apache/log4j@2.14.1" ||
 		rule.GetRule().GetBuilds()[0].GetNumber() != "7" {
 		t.Fatalf("ignore rule = %v %v", rule, err)
+	}
+
+	if _, err := scans.CreateIgnoreRule(
+		ctx,
+		&relicv1.CreateIgnoreRuleRequest{
+			Rule: &relicv1.IgnoreRule{
+				Notes: "expired",
+				Cves: []string{
+					"CVE-2020-8203",
+				},
+				Expires: timestamppb.New(time.Now().Add(-time.Hour)),
+			},
+		},
+	); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("ignore rule that expired an hour ago = %v, want InvalidArgument", err)
 	}
 
 	if _, b := do(

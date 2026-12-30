@@ -9,7 +9,7 @@ const { waivers } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  days: z.number().int().min(1, 'At least a day').max(365, 'At most a year'),
+  days: z.number().int().min(1).max(365),
   note: z.string()
 })
 type Schema = z.output<typeof schema>
@@ -37,6 +37,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <UModal
     :title="approve ? 'Approve the waiver' : 'Reject the waiver'"
     :description="`${waiver.requestedBy}: ${waiver.reason}`"
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
@@ -53,7 +54,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           label="Days"
           description="The ignore rule expires after them."
         >
-          <UInputNumber v-model="state.days" :min="1" :max="365" />
+          <UInputNumber
+            v-model="state.days"
+            allow-invalid
+            :min="1"
+            :max="365"
+          />
         </UFormField>
         <UFormField name="note" label="Note" hint="Optional">
           <UTextarea v-model="state.note" autoresize class="w-full" />

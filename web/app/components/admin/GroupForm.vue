@@ -9,7 +9,7 @@ const { security } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[\w.-]{1,64}$/, 'Letters, digits, dot, dash and underscore only'),
+  name: requiredMatch(/^[\w.-]{1,64}$/, 'Invalid name'),
   description: z.string(),
   defaultForNewUsers: z.boolean(),
   admin: z.boolean(),
@@ -26,19 +26,21 @@ const state = reactive<Partial<Schema>>({
   viewer: props.group?.viewer ?? false,
   members: props.group?.members ?? []
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
   try {
     if (!props.group && await exists(() => security.getGroup({ name: event.data.name }))) {
-      throw new Error(`group ${event.data.name} already exists`)
+      throw alreadyExists()
     }
     await security.putGroup({ group: event.data })
     toast.add({ title: `Group ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the group', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the group', err)
   } finally {
     saving.value = false
   }
@@ -46,16 +48,26 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 </script>
 
 <template>
-  <USlideover :title="group ? `Edit ${group.name}` : 'New group'" :close="{ onClick: () => emit('close', false) }">
+  <USlideover
+    :title="group ? `Edit ${group.name}` : 'New group'"
+    :content="{ onOpenAutoFocus: focusFirstField }"
+    :close="{ onClick: () => emit('close', false) }"
+  >
     <template #body>
       <UForm
         id="group-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
       >
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="group ? undefined : 'Up to 64 letters, digits, dots, dashes and underscores'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!group" class="w-full" />
         </UFormField>
         <UFormField name="description" label="Description">

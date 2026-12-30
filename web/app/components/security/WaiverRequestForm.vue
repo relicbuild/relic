@@ -7,12 +7,12 @@ const { waivers } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  reason: z.string().min(1, 'Say why the findings do not apply'),
+  reason: requiredText(),
   vulnerabilities: z.array(z.string()),
-  pkg: z.string().regex(/^(|pkg:[a-z0-9.+-]+\/[^?#]+)$/, 'Use a package URL, e.g. pkg:npm/lodash@4.17.15'),
+  pkg: z.string().regex(/^(|pkg:[a-z0-9.+-]+\/[^?#]+)$/, 'Invalid package URL'),
   licenses: z.array(z.string())
 }).refine(d => d.vulnerabilities.length > 0 || d.pkg !== '' || d.licenses.length > 0, {
-  message: 'Give vulnerabilities, a package or licenses',
+  message: 'Vulnerability, package or license required',
   path: ['vulnerabilities']
 })
 type Schema = z.output<typeof schema>
@@ -46,6 +46,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     title="Request a waiver"
     description="Administrators approve it for a number of days, as an ignore rule, or reject it."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>

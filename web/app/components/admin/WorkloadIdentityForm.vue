@@ -15,19 +15,19 @@ const toast = useToast()
 
 const claimLine = /^\s*([^=\s]+)\s*=\s*(\S.*?)\s*$/
 const ruleSchema = z.object({
-  claims: z.string().refine(text => text.split('\n').filter(l => l.trim()).length > 0 && text.split('\n').filter(l => l.trim()).every(l => claimLine.test(l)), 'One claim=pattern per line, at least one'),
-  user: z.string().min(1, 'Choose the user the token is for'),
+  claims: requiredText().refine(text => text.split('\n').filter(l => l.trim()).every(l => claimLine.test(l)), 'Invalid claim'),
+  user: z.string().min(1),
   groups: z.array(z.string())
 })
 const schema = z.object({
-  name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'Lower-case letters, digits, ".", "_" or "-"')
-    .refine(n => !!props.identity || !props.taken.includes(n), 'A workload identity with this name exists'),
+  name: requiredMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'Invalid name')
+    .refine(n => !!props.identity || !props.taken.includes(n), alreadyExistsMessage),
   enabled: z.boolean(),
-  issuer: z.string().regex(/^https?:\/\/\S+$/, 'The issuer URL, for example https://token.actions.githubusercontent.com'),
-  audience: z.string().min(1, 'The audience the tokens name'),
+  issuer: requiredHttpUrl(),
+  audience: requiredText(),
   jwks: z.string(),
-  tokenLifetimeMinutes: z.number().int().min(0).max(60),
-  rules: z.array(ruleSchema).min(1, 'Add a rule')
+  tokenLifetimeMinutes: z.number().int().min(1).max(60),
+  rules: z.array(ruleSchema).min(1)
 })
 type Schema = z.output<typeof schema>
 
@@ -47,6 +47,7 @@ const state = reactive<Schema>({
 })
 const saving = ref(false)
 const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 
 function addRule() {
   state.rules.push({ claims: '', user: '', groups: [] })
@@ -86,7 +87,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `Workload identity ${d.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the workload identity', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the workload identity', err)
   } finally {
     saving.value = false
   }
@@ -97,6 +98,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="identity ? `Edit workload identity ${identity.name}` : 'New workload identity'"
     description="CI jobs exchange OIDC tokens from this issuer for short-lived Relic tokens."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
@@ -113,6 +115,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             name="name"
             label="Name"
             description="The provider name CI passes."
+            :help="identity ? undefined : 'Up to 64 lower-case letters, digits, dots, dashes and underscores'"
             required
           >
             <UInput v-model="state.name" :disabled="!!identity" class="w-full" />
@@ -120,6 +123,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           <UFormField name="tokenLifetimeMinutes" label="Token lifetime (minutes)" description="60 at most.">
             <UInputNumber
               v-model="state.tokenLifetimeMinutes"
+              allow-invalid
               :min="1"
               :max="60"
               class="w-full"

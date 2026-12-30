@@ -13,7 +13,7 @@ const requestForm = overlay.create(SecurityWaiverRequestForm)
 const decision = overlay.create(SecurityWaiverDecisionModal)
 const confirm = overlay.create(ConfirmModal)
 
-const statusFilter = ref<WaiverStatus>(WaiverStatus.UNSPECIFIED)
+const statusFilter = useAddressParameter<WaiverStatus>('status', WaiverStatus.UNSPECIFIED)
 const statusItems = [
   { label: 'All', value: WaiverStatus.UNSPECIFIED },
   { label: 'Pending', value: WaiverStatus.PENDING },
@@ -21,8 +21,8 @@ const statusItems = [
   { label: 'Rejected', value: WaiverStatus.REJECTED }
 ]
 
-const page = ref(1)
-const pageSize = ref(50)
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
 watch(statusFilter, () => {
   page.value = 1
 })

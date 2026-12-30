@@ -61,11 +61,11 @@ const lastRun: Record<ReplicationView['lastStatus'], { label: string, color: 'ne
   failed: { label: 'Failed', color: 'error' }
 }
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const lastStatus = ref('all')
-const enabled = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const lastStatus = useAddressParameter('lastStatus', 'all')
+const enabled = useAddressParameter('enabled', 'all')
 watch([search, lastStatus, enabled], () => {
   page.value = 1
 })

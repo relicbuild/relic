@@ -107,6 +107,11 @@ export function isAlreadyExists(error: unknown): boolean {
   return connectErrorOf(error).code === Code.AlreadyExists
 }
 
+// alreadyExists is the failure of a call that would replace something.
+export function alreadyExists(): ConnectError {
+  return new ConnectError('Already exists', Code.AlreadyExists)
+}
+
 // iso renders a timestamp as the ISO string the format helpers take.
 export function toIsoDate(ts?: Timestamp): string {
   return ts ? timestampDate(ts).toISOString() : ''

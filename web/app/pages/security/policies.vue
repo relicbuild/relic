@@ -69,11 +69,11 @@ function summary(p: Policy): string {
   }).join('; ')
 }
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const type = ref('all')
-const action = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const type = useAddressParameter('type', 'all')
+const action = useAddressParameter('action', 'all')
 watch([search, type, action], () => paging())
 const all = computed<Policy[]>(() => policies.value ?? [])
 const rows = computed(() => {
@@ -192,7 +192,7 @@ const columns: TableColumn<Policy>[] = [
           <span class="text-sm">{{ summary(row.original) }}</span>
         </template>
         <template #actions-cell="{ row }">
-          <div class="flex justify-end gap-1">
+          <div class="flex items-center justify-end gap-1">
             <UButton
               v-if="row.original.rules.length === 1 && row.original.rules[0]?.cvssFrom === undefined"
               icon="i-lucide-pencil"
@@ -201,6 +201,7 @@ const columns: TableColumn<Policy>[] = [
               aria-label="Edit"
               @click="edit(row.original)"
             />
+            <span v-else class="text-xs text-muted">Edit with <code>relic apply</code></span>
             <UButton
               icon="i-lucide-trash"
               color="error"

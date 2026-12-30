@@ -70,3 +70,29 @@ test('the search lists a repository created after the dashboard opened', async (
 
   await api(request, 'RepositoryService/DeleteRepository', { name })
 })
+
+test('the repository form names what is wrong and the list keeps its filter', async ({ page, request }) => {
+  const name = unique('ui-form')
+  await api(request, 'RepositoryService/CreateRepository', { repository: { name, class: 'REPOSITORY_CLASS_LOCAL', format: 'FORMAT_GENERIC' } })
+
+  await page.goto('/repositories')
+  await page.getByRole('button', { name: 'New repository' }).click()
+  const form = page.getByRole('dialog', { name: 'New repository' })
+  const field = form.getByLabel('Name', { exact: false }).first()
+  await expect(field).toBeFocused()
+  await field.press('Enter')
+  await expect(form.getByText('Required', { exact: true })).toBeVisible()
+  await field.fill(name.toUpperCase())
+  await field.press('Enter')
+  await expect(form.getByText('Already exists', { exact: true })).toBeVisible()
+  await form.getByRole('button', { name: 'Cancel' }).click()
+
+  const filter = page.getByPlaceholder('Key, description or upstream…')
+  await filter.fill(name)
+  await page.getByRole('link', { name }).click()
+  await expect(page).toHaveURL(new RegExp(`/repositories/${name}`))
+  await page.goBack()
+  await expect(filter).toHaveValue(name)
+
+  await api(request, 'RepositoryService/DeleteRepository', { name })
+})

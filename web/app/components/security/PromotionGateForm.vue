@@ -9,10 +9,10 @@ const { promotionGates } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/, 'Letters, digits, ".", "_", "+" or "-"')
-    .refine(n => !!props.gate || !props.taken.includes(n), 'A gate with this name exists'),
-  environment: z.string().min(1, 'The environment the gate guards'),
-  condition: z.string().min(1, 'A CEL condition that must be true'),
+  name: requiredMatch(/^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/, 'Invalid name')
+    .refine(n => !!props.gate || !props.taken.includes(n), alreadyExistsMessage),
+  environment: requiredText(),
+  condition: requiredText(),
   description: z.string()
 })
 type Schema = z.output<typeof schema>
@@ -23,6 +23,8 @@ const state = reactive<Schema>({
   condition: props.gate?.condition ?? 'signed && scan.critical == 0',
   description: props.gate?.description ?? ''
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -32,7 +34,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `Gate ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the gate', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the gate', err)
   } finally {
     saving.value = false
   }
@@ -43,17 +45,24 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="gate ? `Edit gate ${gate.name}` : 'New promotion gate'"
     description="Promotions to the environment are refused unless the condition holds."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="promotion-gate-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
       >
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="gate ? undefined : 'Up to 128 letters, digits, dots, dashes, underscores and plus signs'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!gate" class="w-full" />
         </UFormField>
         <UFormField name="environment" label="Environment" required>

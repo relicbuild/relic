@@ -9,11 +9,11 @@ const { security } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[\w.@-]{1,64}$/, 'Letters, digits and . _ @ - only'),
-  email: z.union([z.literal(''), z.email('Invalid email')]),
+  name: requiredMatch(/^[\w.@-]{1,64}$/, 'Invalid username'),
+  email: z.union([z.literal(''), z.email()]),
   password: props.user
-    ? z.union([z.literal(''), z.string().min(8, 'At least 8 characters')])
-    : z.string().min(8, 'At least 8 characters'),
+    ? z.union([z.literal(''), z.string().min(8)])
+    : z.string().min(8),
   admin: z.boolean(),
   viewer: z.boolean(),
   disabled: z.boolean(),
@@ -30,13 +30,15 @@ const state = reactive<Partial<Schema>>({
   disabled: props.user?.disabled ?? false,
   groups: props.user?.groups ?? []
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
   try {
     if (!props.user && await exists(() => security.getUser({ name: event.data.name }))) {
-      throw new Error(`user ${event.data.name} already exists`)
+      throw alreadyExists()
     }
     const { name, password, ...settings } = event.data
     await security.putUser({
@@ -48,7 +50,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `User ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the user', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the user', err)
   } finally {
     saving.value = false
   }
@@ -56,16 +58,27 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 </script>
 
 <template>
-  <USlideover :title="user ? `Edit ${user.name}` : 'New user'" :close="{ onClick: () => emit('close', false) }">
+  <USlideover
+    :title="user ? `Edit ${user.name}` : 'New user'"
+    :content="{ onOpenAutoFocus: focusFirstField }"
+    :close="{ onClick: () => emit('close', false) }"
+  >
     <template #body>
       <UForm
         id="user-form"
+        ref="form"
+        novalidate
         :schema="schema"
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
       >
-        <UFormField name="name" label="Username" required>
+        <UFormField
+          name="name"
+          label="Username"
+          :help="user ? undefined : 'Up to 64 letters, digits, dots, dashes, underscores and @'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!user" class="w-full" />
         </UFormField>
         <UFormField name="email" label="Email">
@@ -76,6 +89,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           label="Password"
           :required="!user"
           :hint="user ? 'Leave empty to keep' : undefined"
+          help="At least 8 characters"
         >
           <UInput
             v-model="state.password"

@@ -21,12 +21,12 @@ const directions = [
 const directionOf = { push: ReplicationDirection.PUSH, pull: ReplicationDirection.PULL, federated: ReplicationDirection.FEDERATED }
 
 const schema = z.object({
-  repository: z.string().min(1, 'Choose a repository'),
+  repository: z.string().min(1),
   direction: z.enum(ReplicationDirection),
-  targetUrl: z.url({ protocol: /^https?$/, error: 'An http or https URL of the target repository' }),
+  targetUrl: requiredHttpUrl(),
   username: z.string(),
   password: z.string(),
-  schedule: z.string().refine(v => v.trim().startsWith('@') || v.trim().split(/\s+/).length === 5, 'Five fields: minute, hour, day of month, month and day of week'),
+  schedule: requiredText().refine(v => v.startsWith('@') || v.split(/\s+/).length === 5, 'Invalid schedule'),
   enabled: z.boolean(),
   onChange: z.boolean(),
   syncDeletes: z.boolean(),
@@ -70,6 +70,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="replication ? `Edit replication of ${replication.repository}` : 'New replication'"
     description="Copy a local repository's content to or from a repository on another server."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>

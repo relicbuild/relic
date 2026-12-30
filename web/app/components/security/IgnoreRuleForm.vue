@@ -10,13 +10,18 @@ const { scans } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  notes: z.string().min(1, 'Say why the risk is accepted'),
+  notes: requiredText(),
   cves: z.array(z.string()),
-  pkg: z.string().regex(/^(|pkg:[a-z0-9.+-]+\/[^@?#]+)$/, 'Use a package URL without a version, e.g. pkg:npm/lodash'),
-  version: z.string().regex(/^[^@?#\s]*$/, 'A version without "@", "?", "#" or spaces').optional(),
+  pkg: z.string().regex(/^(|pkg:[a-z0-9.+-]+\/[^@?#]+)$/, 'Invalid package URL'),
+  version: z.string().regex(/^[^@?#\s]*$/, 'Invalid version').optional(),
   watches: z.array(z.string()),
-  expires: z.string().regex(/^(|\d{4}-\d{2}-\d{2})$/, 'Use YYYY-MM-DD')
-}).refine(d => d.cves.length > 0 || d.pkg !== '', { message: 'Give CVEs or a package', path: ['cves'] })
+  expires: z.string().superRefine((date, ctx) => {
+    const message = expiryDateMessage(date)
+    if (message) {
+      ctx.addIssue({ code: 'custom', message })
+    }
+  })
+}).refine(d => d.cves.length > 0 || d.pkg !== '', { message: 'CVE or package required', path: ['cves'] })
 type Schema = z.output<typeof schema>
 
 const state = reactive<Partial<Schema>>({ notes: '', cves: [], pkg: '', version: '', watches: [], expires: '' })
@@ -48,6 +53,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     title="New ignore rule"
     description="Matching violations are ignored, and do not fail builds or block downloads."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>

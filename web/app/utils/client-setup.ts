@@ -36,9 +36,19 @@ function userinfo(value: string): string {
   return /^<\w+>$/.test(value) ? value : encodeURIComponent(value)
 }
 
+export interface SigningKey {
+  name: string
+  publicKey: string
+}
+
+// signsIndexes reports whether clients need Relic's own key to trust a repository's package lists.
+export function signsIndexes(repo: Repository): boolean {
+  return ['alpine', 'debian'].includes(formatName(repo.format)) && repo.class !== RepositoryClass.REMOTE
+}
+
 // clientSetupSnippets returns package-manager configuration for a repository
-// from the endpoints the server reports for it.
-export function clientSetupSnippets(repo: Repository, endpoints: GetClientEndpointsResponse, user: string, token: string): ClientSetupSnippet[] {
+// from the endpoints and the signing keys the server reports for it.
+export function clientSetupSnippets(repo: Repository, endpoints: GetClientEndpointsResponse, user: string, token: string, signingKeys: SigningKey[] = []): ClientSetupSnippet[] {
   const pm = endpoints.packageManager
   const cr = endpoints.containerRegistry
   const registryHost = cr.split('/')[0] ?? ''
@@ -76,14 +86,19 @@ export function clientSetupSnippets(repo: Repository, endpoints: GetClientEndpoi
       out.push({ title: 'huggingface_hub', code: `export HF_ENDPOINT=${pm}\nexport HF_TOKEN=${token}` })
       break
     case 'alpine':
+      out.push(...signingKeys.map(key => ({ title: `/etc/apk/keys/${key.name}.rsa.pub`, code: key.publicKey.trimEnd() })))
       out.push({ title: '/etc/apk/repositories', code: `${withCredentials(pm, user, token).replace(/\/$/, '')}/<branch>/main` })
       break
-    case 'debian':
-      out.push({ title: `/etc/apt/sources.list.d/relic-${repo.name}.list`, code: `deb ${pm} <distribution> main` })
+    case 'debian': {
+      const keyrings = signingKeys.map((key, i) => ({ title: `/etc/apt/keyrings/relic-${repo.name}${i ? `-${i + 1}` : ''}.asc`, code: key.publicKey.trimEnd() }))
+      const signedBy = keyrings.length ? `[signed-by=${keyrings.map(k => k.title).join()}] ` : ''
+      out.push(...keyrings)
+      out.push({ title: `/etc/apt/sources.list.d/relic-${repo.name}.list`, code: `deb ${signedBy}${pm} <distribution> main` })
       out.push({ title: `/etc/apt/auth.conf.d/relic-${repo.name}.conf`, code: `machine ${pm} login ${user} password ${token}` })
       break
+    }
     case 'nix':
-      out.push({ title: '~/.config/nix/nix.conf', code: `extra-substituters = ${pm}\nnetrc-file = /home/<you>/.netrc` })
+      out.push({ title: '~/.config/nix/nix.conf', code: `extra-substituters = ${pm}\nextra-trusted-public-keys = <key name>:<public key>\nnetrc-file = /home/<you>/.netrc` })
       out.push({ title: '~/.netrc', code: `machine ${hostOf(pm)} login ${user} password ${token}` })
       break
     case 'gitlfs':

@@ -28,11 +28,11 @@ async function revoke(t: AccessToken) {
 
 const expired = (t: AccessToken) => !!t.expires && new Date(toIsoDate(t.expires)) < new Date()
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const user = ref('all')
-const state = ref('active')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const user = useAddressParameter('user', 'all')
+const state = useAddressParameter('state', 'active')
 watch([search, user, state], () => {
   page.value = 1
 })

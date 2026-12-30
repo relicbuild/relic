@@ -14,7 +14,7 @@ const { data: environments, error: environmentsError, refresh: refreshEnvironmen
 })
 
 const schema = z.object({
-  environment: z.string().min(1, 'Choose an environment'),
+  environment: requiredText(),
   include: z.array(z.string())
 })
 type Schema = z.output<typeof schema>
@@ -46,6 +46,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <UModal
     :title="`Promote ${name}/${version}`"
     description="Relic copies each artifact into one local repository assigned to the environment: the only one, else the first of the artifact's format, else the first generic one. The promotion gates must allow it."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>

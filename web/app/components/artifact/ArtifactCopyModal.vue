@@ -24,8 +24,8 @@ async function uploadableTargets(): Promise<string[]> {
 const { data: targets, status, error, refresh } = useAsyncData(`copy-targets:${props.repo}`, uploadableTargets, { default: () => [] })
 
 const schema = z.object({
-  toRepository: z.string().min(1, 'Choose a repository'),
-  toPath: z.string().min(1, 'Give the path inside the repository')
+  toRepository: z.string().min(1),
+  toPath: requiredText()
 })
 type Schema = z.output<typeof schema>
 const state = reactive<Partial<Schema>>({ toRepository: '', toPath: props.path })
@@ -59,6 +59,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <UModal
     :title="`${move ? 'Move' : 'Copy'} ${name}`"
     :description="`From ${repo}/${path}`"
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
     :ui="{ footer: 'justify-end' }"
   >
