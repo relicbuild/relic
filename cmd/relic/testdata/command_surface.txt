@@ -30,6 +30,7 @@ command relic auth status
 command relic auth token
 command relic auth token create
 command relic auth token list
+command relic auth token refresh
 command relic auth token revoke
 command relic build
 command relic build add-dependencies
@@ -272,6 +273,7 @@ default relic artifact lfs clean --git-dir "."
 default relic artifact lfs clean --output "text"
 default relic artifact lfs clean --refs "[refs/remotes/**]"
 default relic artifact lfs clean --verbose "false"
+default relic artifact lfs clean --yes "false"
 default relic artifact mv --dry-run "false"
 default relic artifact props delete --recursive "false"
 default relic artifact props get --output "text"
@@ -313,6 +315,8 @@ default relic auth token create --user ""
 default relic auth token list --include-revoked "false"
 default relic auth token list --output "text"
 default relic auth token list --user ""
+default relic auth token refresh --output "text"
+default relic auth token refresh --refresh-token-stdin "false"
 default relic build --config ""
 default relic build --context ""
 default relic build --token ""
@@ -1039,6 +1043,7 @@ flag relic artifact lfs clean --git-dir string
 flag relic artifact lfs clean --output string
 flag relic artifact lfs clean --refs stringSlice
 flag relic artifact lfs clean --verbose bool
+flag relic artifact lfs clean --yes bool
 flag relic artifact mv --dry-run bool
 flag relic artifact props delete --recursive bool
 flag relic artifact props get --output string
@@ -1080,6 +1085,8 @@ flag relic auth token create --user string
 flag relic auth token list --include-revoked bool
 flag relic auth token list --output string
 flag relic auth token list --user string
+flag relic auth token refresh --output string
+flag relic auth token refresh --refresh-token-stdin bool
 flag relic build --config string
 flag relic build --context string
 flag relic build --token string
@@ -1910,6 +1917,7 @@ optional relic artifact lfs clean --git-dir
 optional relic artifact lfs clean --output
 optional relic artifact lfs clean --refs
 optional relic artifact lfs clean --verbose
+optional relic artifact lfs clean --yes
 optional relic artifact mv --dry-run
 optional relic artifact props delete --recursive
 optional relic artifact props get --output
@@ -1951,6 +1959,8 @@ optional relic auth token create --user
 optional relic auth token list --include-revoked
 optional relic auth token list --output
 optional relic auth token list --user
+optional relic auth token refresh --output
+optional relic auth token refresh --refresh-token-stdin
 optional relic build --config
 optional relic build --context
 optional relic build --token
@@ -2645,6 +2655,7 @@ shorthand relic apply --filename -f
 shorthand relic artifact download --output -o
 shorthand relic artifact lfs clean --output -o
 shorthand relic artifact lfs clean --verbose -v
+shorthand relic artifact lfs clean --yes -y
 shorthand relic artifact props delete --recursive -r
 shorthand relic artifact props get --output -o
 shorthand relic artifact props set --recursive -r
@@ -2656,6 +2667,7 @@ shorthand relic auth login --user -u
 shorthand relic auth status --output -o
 shorthand relic auth token create --output -o
 shorthand relic auth token list --output -o
+shorthand relic auth token refresh --output -o
 shorthand relic build get --output -o
 shorthand relic build list --output -o
 shorthand relic build promote --output -o

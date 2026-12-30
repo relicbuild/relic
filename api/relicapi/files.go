@@ -82,6 +82,12 @@ func (d Dependencies) download(w http.ResponseWriter, r *http.Request, key, p st
 		return
 	}
 
+	d.serveItem(w, r, item)
+}
+
+func (d Dependencies) serveItem(w http.ResponseWriter, r *http.Request, item repository.Item) {
+	ctx := r.Context()
+
 	if d.DownloadBlocker != nil {
 		decision, err := d.DownloadBlocker.Check(ctx, item.Repository, item.Path(), item.Checksums.SHA256)
 		if err != nil {

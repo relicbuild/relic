@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file relic/v1/build.proto.
  */
 export const file_relic_v1_build: GenFile = /*@__PURE__*/
-  fileDesc("ChRyZWxpYy92MS9idWlsZC5wcm90bxIIcmVsaWMudjEiRwoFQnVpbGQSDAoEbmFtZRgBIAEoCRIwCgxsYXN0X3N0YXJ0ZWQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiQKEUxpc3RCdWlsZHNSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkiNQoSTGlzdEJ1aWxkc1Jlc3BvbnNlEh8KBmJ1aWxkcxgBIAMoCzIPLnJlbGljLnYxLkJ1aWxkIkcKCEJ1aWxkUnVuEg4KBm51bWJlchgBIAEoCRIrCgdzdGFydGVkGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJDChJHZXRCdWlsZFJ1blJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBm51bWJlchgDIAEoCSJkCg1CdWlsZEFydGlmYWN0EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgR0eXBlGAMgASgJEgwKBHNoYTEYBCABKAkSDgoGc2hhMjU2GAUgASgJEgsKA21kNRgGIAEoCSJmCg9CdWlsZERlcGVuZGVuY3kSCgoCaWQYASABKAkSDAoEdHlwZRgCIAEoCRIMCgRzaGExGAMgASgJEg4KBnNoYTI1NhgEIAEoCRIOCgZzY29wZXMYBSADKAkSCwoDbWQ1GAYgASgJIoQBCgtCdWlsZE1vZHVsZRIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEioKCWFydGlmYWN0cxgDIAMoCzIXLnJlbGljLnYxLkJ1aWxkQXJ0aWZhY3QSLwoMZGVwZW5kZW5jaWVzGAQgAygLMhkucmVsaWMudjEuQnVpbGREZXBlbmRlbmN5IjoKCVZjc1NvdXJjZRILCgN1cmwYASABKAkSEAoIcmV2aXNpb24YAiABKAkSDgoGYnJhbmNoGAMgASgJIq8CChNHZXRCdWlsZFJ1blJlc3BvbnNlEgwKBG5hbWUYASABKAkSDgoGbnVtYmVyGAIgASgJEisKB3N0YXJ0ZWQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg0KBWFnZW50GAQgASgJEiAKA3ZjcxgFIAMoCzITLnJlbGljLnYxLlZjc1NvdXJjZRImCgdtb2R1bGVzGAYgAygLMhUucmVsaWMudjEuQnVpbGRNb2R1bGUSQQoKcHJvcGVydGllcxgHIAMoCzItLnJlbGljLnYxLkdldEJ1aWxkUnVuUmVzcG9uc2UuUHJvcGVydGllc0VudHJ5GjEKD1Byb3BlcnRpZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIjUKFExpc3RCdWlsZFJ1bnNSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSDAoEbmFtZRgCIAEoCSI5ChVMaXN0QnVpbGRSdW5zUmVzcG9uc2USIAoEcnVucxgBIAMoCzISLnJlbGljLnYxLkJ1aWxkUnVuIm8KFkRlbGV0ZUJ1aWxkUnVuc1JlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIMCgRuYW1lGAIgASgJEg8KB251bWJlcnMYAyADKAkSCwoDYWxsGAQgASgIEhgKEGRlbGV0ZV9hcnRpZmFjdHMYBSABKAgiGQoXRGVsZXRlQnVpbGRSdW5zUmVzcG9uc2UipgEKGkFwcGx5QnVpbGRSZXRlbnRpb25SZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSDAoEbmFtZRgCIAEoCRIQCghtYXhfcnVucxgDIAEoBRIvCgttaW5fc3RhcnRlZBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEa2VlcBgFIAMoCRIYChBkZWxldGVfYXJ0aWZhY3RzGAYgASgIIh0KG0FwcGx5QnVpbGRSZXRlbnRpb25SZXNwb25zZSL5AgoWUHJvbW90ZUJ1aWxkUnVuUmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEgwKBG5hbWUYAiABKAkSDgoGbnVtYmVyGAMgASgJEg4KBnN0YXR1cxgEIAEoCRIPCgdjb21tZW50GAUgASgJEhkKEXNvdXJjZV9yZXBvc2l0b3J5GAYgASgJEhkKEXRhcmdldF9yZXBvc2l0b3J5GAcgASgJEhQKDGRlcGVuZGVuY2llcxgIIAEoCBIMCgRjb3B5GAkgASgIEhEKCWZhaWxfZmFzdBgKIAEoCBIPCgdkcnlfcnVuGAsgASgIEkQKCnByb3BlcnRpZXMYDCADKAsyMC5yZWxpYy52MS5Qcm9tb3RlQnVpbGRSdW5SZXF1ZXN0LlByb3BlcnRpZXNFbnRyeRpLCg9Qcm9wZXJ0aWVzRW50cnkSCwoDa2V5GAEgASgJEicKBXZhbHVlGAIgASgLMhgucmVsaWMudjEuUHJvcGVydHlWYWx1ZXM6AjgBIi8KEFByb21vdGlvbk1lc3NhZ2USDQoFbGV2ZWwYASABKAkSDAoEdGV4dBgCIAEoCSJHChdQcm9tb3RlQnVpbGRSdW5SZXNwb25zZRIsCghtZXNzYWdlcxgBIAMoCzIaLnJlbGljLnYxLlByb21vdGlvbk1lc3NhZ2UixwIKEVB1Ymxpc2hlZEJ1aWxkUnVuEgwKBG5hbWUYASABKAkSDgoGbnVtYmVyGAIgASgJEisKB3N0YXJ0ZWQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFnZW50X25hbWUYBCABKAkSFQoNYWdlbnRfdmVyc2lvbhgFIAEoCRIgCgN2Y3MYBiADKAsyEy5yZWxpYy52MS5WY3NTb3VyY2USJgoHbW9kdWxlcxgHIAMoCzIVLnJlbGljLnYxLkJ1aWxkTW9kdWxlEj8KCnByb3BlcnRpZXMYCCADKAsyKy5yZWxpYy52MS5QdWJsaXNoZWRCdWlsZFJ1bi5Qcm9wZXJ0aWVzRW50cnkaMQoPUHJvcGVydGllc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiUwoWUHVibGlzaEJ1aWxkUnVuUmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEigKA3J1bhgCIAEoCzIbLnJlbGljLnYxLlB1Ymxpc2hlZEJ1aWxkUnVuIhkKF1B1Ymxpc2hCdWlsZFJ1blJlc3BvbnNlMqMHCgxCdWlsZFNlcnZpY2USYwoKTGlzdEJ1aWxkcxIbLnJlbGljLnYxLkxpc3RCdWlsZHNSZXF1ZXN0GhwucmVsaWMudjEuTGlzdEJ1aWxkc1Jlc3BvbnNlIhqItRgCgtPkkwIQEg4vYXBpL3YxL2J1aWxkcxKHAQoPUHVibGlzaEJ1aWxkUnVuEiAucmVsaWMudjEuUHVibGlzaEJ1aWxkUnVuUmVxdWVzdBohLnJlbGljLnYxLlB1Ymxpc2hCdWlsZFJ1blJlc3BvbnNlIi+ItRgCgtPkkwIlOgNydW4iHi9hcGkvdjEvYnVpbGRzL3tydW4ubmFtZX0vcnVucxJ7CgtHZXRCdWlsZFJ1bhIcLnJlbGljLnYxLkdldEJ1aWxkUnVuUmVxdWVzdBodLnJlbGljLnYxLkdldEJ1aWxkUnVuUmVzcG9uc2UiL4i1GAKC0+STAiUSIy9hcGkvdjEvYnVpbGRzL3tuYW1lfS9ydW5zL3tudW1iZXJ9EngKDUxpc3RCdWlsZFJ1bnMSHi5yZWxpYy52MS5MaXN0QnVpbGRSdW5zUmVxdWVzdBofLnJlbGljLnYxLkxpc3RCdWlsZFJ1bnNSZXNwb25zZSImiLUYAoLT5JMCHBIaL2FwaS92MS9idWlsZHMve25hbWV9L3J1bnMSfgoPRGVsZXRlQnVpbGRSdW5zEiAucmVsaWMudjEuRGVsZXRlQnVpbGRSdW5zUmVxdWVzdBohLnJlbGljLnYxLkRlbGV0ZUJ1aWxkUnVuc1Jlc3BvbnNlIiaItRgCgtPkkwIcKhovYXBpL3YxL2J1aWxkcy97bmFtZX0vcnVucxKXAQoTQXBwbHlCdWlsZFJldGVudGlvbhIkLnJlbGljLnYxLkFwcGx5QnVpbGRSZXRlbnRpb25SZXF1ZXN0GiUucmVsaWMudjEuQXBwbHlCdWlsZFJldGVudGlvblJlc3BvbnNlIjOItRgCgtPkkwIpOgEqIiQvYXBpL3YxL2J1aWxkcy97bmFtZX06YXBwbHlSZXRlbnRpb24SkgEKD1Byb21vdGVCdWlsZFJ1bhIgLnJlbGljLnYxLlByb21vdGVCdWlsZFJ1blJlcXVlc3QaIS5yZWxpYy52MS5Qcm9tb3RlQnVpbGRSdW5SZXNwb25zZSI6iLUYAoLT5JMCMDoBKiIrL2FwaS92MS9idWlsZHMve25hbWV9L3J1bnMve251bWJlcn06cHJvbW90ZWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp, file_relic_v1_artifact, file_relic_v1_options]);
+  fileDesc("ChRyZWxpYy92MS9idWlsZC5wcm90bxIIcmVsaWMudjEiRwoFQnVpbGQSDAoEbmFtZRgBIAEoCRIwCgxsYXN0X3N0YXJ0ZWQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIiQKEUxpc3RCdWlsZHNSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkiNQoSTGlzdEJ1aWxkc1Jlc3BvbnNlEh8KBmJ1aWxkcxgBIAMoCzIPLnJlbGljLnYxLkJ1aWxkIkcKCEJ1aWxkUnVuEg4KBm51bWJlchgBIAEoCRIrCgdzdGFydGVkGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJDChJHZXRCdWlsZFJ1blJlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBm51bWJlchgDIAEoCSJkCg1CdWlsZEFydGlmYWN0EgwKBG5hbWUYASABKAkSDAoEcGF0aBgCIAEoCRIMCgR0eXBlGAMgASgJEgwKBHNoYTEYBCABKAkSDgoGc2hhMjU2GAUgASgJEgsKA21kNRgGIAEoCSJmCg9CdWlsZERlcGVuZGVuY3kSCgoCaWQYASABKAkSDAoEdHlwZRgCIAEoCRIMCgRzaGExGAMgASgJEg4KBnNoYTI1NhgEIAEoCRIOCgZzY29wZXMYBSADKAkSCwoDbWQ1GAYgASgJIoQBCgtCdWlsZE1vZHVsZRIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEioKCWFydGlmYWN0cxgDIAMoCzIXLnJlbGljLnYxLkJ1aWxkQXJ0aWZhY3QSLwoMZGVwZW5kZW5jaWVzGAQgAygLMhkucmVsaWMudjEuQnVpbGREZXBlbmRlbmN5IjoKCVZjc1NvdXJjZRILCgN1cmwYASABKAkSEAoIcmV2aXNpb24YAiABKAkSDgoGYnJhbmNoGAMgASgJIoABCg5CdWlsZFByb21vdGlvbhIOCgZzdGF0dXMYASABKAkSDwoHY29tbWVudBgCIAEoCRISCgpyZXBvc2l0b3J5GAMgASgJEgwKBHVzZXIYBCABKAkSKwoHY3JlYXRlZBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAi3QIKE0dldEJ1aWxkUnVuUmVzcG9uc2USDAoEbmFtZRgBIAEoCRIOCgZudW1iZXIYAiABKAkSKwoHc3RhcnRlZBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFYWdlbnQYBCABKAkSIAoDdmNzGAUgAygLMhMucmVsaWMudjEuVmNzU291cmNlEiYKB21vZHVsZXMYBiADKAsyFS5yZWxpYy52MS5CdWlsZE1vZHVsZRJBCgpwcm9wZXJ0aWVzGAcgAygLMi0ucmVsaWMudjEuR2V0QnVpbGRSdW5SZXNwb25zZS5Qcm9wZXJ0aWVzRW50cnkSLAoKcHJvbW90aW9ucxgIIAMoCzIYLnJlbGljLnYxLkJ1aWxkUHJvbW90aW9uGjEKD1Byb3BlcnRpZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIjUKFExpc3RCdWlsZFJ1bnNSZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSDAoEbmFtZRgCIAEoCSI5ChVMaXN0QnVpbGRSdW5zUmVzcG9uc2USIAoEcnVucxgBIAMoCzISLnJlbGljLnYxLkJ1aWxkUnVuIm8KFkRlbGV0ZUJ1aWxkUnVuc1JlcXVlc3QSDwoHcHJvamVjdBgBIAEoCRIMCgRuYW1lGAIgASgJEg8KB251bWJlcnMYAyADKAkSCwoDYWxsGAQgASgIEhgKEGRlbGV0ZV9hcnRpZmFjdHMYBSABKAgiGQoXRGVsZXRlQnVpbGRSdW5zUmVzcG9uc2UipgEKGkFwcGx5QnVpbGRSZXRlbnRpb25SZXF1ZXN0Eg8KB3Byb2plY3QYASABKAkSDAoEbmFtZRgCIAEoCRIQCghtYXhfcnVucxgDIAEoBRIvCgttaW5fc3RhcnRlZBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEa2VlcBgFIAMoCRIYChBkZWxldGVfYXJ0aWZhY3RzGAYgASgIIh0KG0FwcGx5QnVpbGRSZXRlbnRpb25SZXNwb25zZSL5AgoWUHJvbW90ZUJ1aWxkUnVuUmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEgwKBG5hbWUYAiABKAkSDgoGbnVtYmVyGAMgASgJEg4KBnN0YXR1cxgEIAEoCRIPCgdjb21tZW50GAUgASgJEhkKEXNvdXJjZV9yZXBvc2l0b3J5GAYgASgJEhkKEXRhcmdldF9yZXBvc2l0b3J5GAcgASgJEhQKDGRlcGVuZGVuY2llcxgIIAEoCBIMCgRjb3B5GAkgASgIEhEKCWZhaWxfZmFzdBgKIAEoCBIPCgdkcnlfcnVuGAsgASgIEkQKCnByb3BlcnRpZXMYDCADKAsyMC5yZWxpYy52MS5Qcm9tb3RlQnVpbGRSdW5SZXF1ZXN0LlByb3BlcnRpZXNFbnRyeRpLCg9Qcm9wZXJ0aWVzRW50cnkSCwoDa2V5GAEgASgJEicKBXZhbHVlGAIgASgLMhgucmVsaWMudjEuUHJvcGVydHlWYWx1ZXM6AjgBIi8KEFByb21vdGlvbk1lc3NhZ2USDQoFbGV2ZWwYASABKAkSDAoEdGV4dBgCIAEoCSJHChdQcm9tb3RlQnVpbGRSdW5SZXNwb25zZRIsCghtZXNzYWdlcxgBIAMoCzIaLnJlbGljLnYxLlByb21vdGlvbk1lc3NhZ2UixwIKEVB1Ymxpc2hlZEJ1aWxkUnVuEgwKBG5hbWUYASABKAkSDgoGbnVtYmVyGAIgASgJEisKB3N0YXJ0ZWQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmFnZW50X25hbWUYBCABKAkSFQoNYWdlbnRfdmVyc2lvbhgFIAEoCRIgCgN2Y3MYBiADKAsyEy5yZWxpYy52MS5WY3NTb3VyY2USJgoHbW9kdWxlcxgHIAMoCzIVLnJlbGljLnYxLkJ1aWxkTW9kdWxlEj8KCnByb3BlcnRpZXMYCCADKAsyKy5yZWxpYy52MS5QdWJsaXNoZWRCdWlsZFJ1bi5Qcm9wZXJ0aWVzRW50cnkaMQoPUHJvcGVydGllc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiUwoWUHVibGlzaEJ1aWxkUnVuUmVxdWVzdBIPCgdwcm9qZWN0GAEgASgJEigKA3J1bhgCIAEoCzIbLnJlbGljLnYxLlB1Ymxpc2hlZEJ1aWxkUnVuIhkKF1B1Ymxpc2hCdWlsZFJ1blJlc3BvbnNlMqMHCgxCdWlsZFNlcnZpY2USYwoKTGlzdEJ1aWxkcxIbLnJlbGljLnYxLkxpc3RCdWlsZHNSZXF1ZXN0GhwucmVsaWMudjEuTGlzdEJ1aWxkc1Jlc3BvbnNlIhqItRgCgtPkkwIQEg4vYXBpL3YxL2J1aWxkcxKHAQoPUHVibGlzaEJ1aWxkUnVuEiAucmVsaWMudjEuUHVibGlzaEJ1aWxkUnVuUmVxdWVzdBohLnJlbGljLnYxLlB1Ymxpc2hCdWlsZFJ1blJlc3BvbnNlIi+ItRgCgtPkkwIlOgNydW4iHi9hcGkvdjEvYnVpbGRzL3tydW4ubmFtZX0vcnVucxJ7CgtHZXRCdWlsZFJ1bhIcLnJlbGljLnYxLkdldEJ1aWxkUnVuUmVxdWVzdBodLnJlbGljLnYxLkdldEJ1aWxkUnVuUmVzcG9uc2UiL4i1GAKC0+STAiUSIy9hcGkvdjEvYnVpbGRzL3tuYW1lfS9ydW5zL3tudW1iZXJ9EngKDUxpc3RCdWlsZFJ1bnMSHi5yZWxpYy52MS5MaXN0QnVpbGRSdW5zUmVxdWVzdBofLnJlbGljLnYxLkxpc3RCdWlsZFJ1bnNSZXNwb25zZSImiLUYAoLT5JMCHBIaL2FwaS92MS9idWlsZHMve25hbWV9L3J1bnMSfgoPRGVsZXRlQnVpbGRSdW5zEiAucmVsaWMudjEuRGVsZXRlQnVpbGRSdW5zUmVxdWVzdBohLnJlbGljLnYxLkRlbGV0ZUJ1aWxkUnVuc1Jlc3BvbnNlIiaItRgCgtPkkwIcKhovYXBpL3YxL2J1aWxkcy97bmFtZX0vcnVucxKXAQoTQXBwbHlCdWlsZFJldGVudGlvbhIkLnJlbGljLnYxLkFwcGx5QnVpbGRSZXRlbnRpb25SZXF1ZXN0GiUucmVsaWMudjEuQXBwbHlCdWlsZFJldGVudGlvblJlc3BvbnNlIjOItRgCgtPkkwIpOgEqIiQvYXBpL3YxL2J1aWxkcy97bmFtZX06YXBwbHlSZXRlbnRpb24SkgEKD1Byb21vdGVCdWlsZFJ1bhIgLnJlbGljLnYxLlByb21vdGVCdWlsZFJ1blJlcXVlc3QaIS5yZWxpYy52MS5Qcm9tb3RlQnVpbGRSdW5SZXNwb25zZSI6iLUYAoLT5JMCMDoBKiIrL2FwaS92MS9idWlsZHMve25hbWV9L3J1bnMve251bWJlcn06cHJvbW90ZWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp, file_relic_v1_artifact, file_relic_v1_options]);
 
 /**
  * Build is a build name and its latest run.
@@ -281,6 +281,49 @@ export const VcsSourceSchema: GenMessage<VcsSource> = /*@__PURE__*/
   messageDesc(file_relic_v1_build, 8);
 
 /**
+ * BuildPromotion is a status a promotion recorded on a build run.
+ *
+ * @generated from message relic.v1.BuildPromotion
+ */
+export type BuildPromotion = Message<"relic.v1.BuildPromotion"> & {
+  /**
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string comment = 2;
+   */
+  comment: string;
+
+  /**
+   * repository is the target the files went to; empty for a status only.
+   *
+   * @generated from field: string repository = 3;
+   */
+  repository: string;
+
+  /**
+   * user is who promoted the run.
+   *
+   * @generated from field: string user = 4;
+   */
+  user: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created = 5;
+   */
+  created?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message relic.v1.BuildPromotion.
+ * Use `create(BuildPromotionSchema)` to create a new message.
+ */
+export const BuildPromotionSchema: GenMessage<BuildPromotion> = /*@__PURE__*/
+  messageDesc(file_relic_v1_build, 9);
+
+/**
  * @generated from message relic.v1.GetBuildRunResponse
  */
 export type GetBuildRunResponse = Message<"relic.v1.GetBuildRunResponse"> & {
@@ -320,6 +363,13 @@ export type GetBuildRunResponse = Message<"relic.v1.GetBuildRunResponse"> & {
    * @generated from field: map<string, string> properties = 7;
    */
   properties: { [key: string]: string };
+
+  /**
+   * promotions are the run's promotions, oldest first.
+   *
+   * @generated from field: repeated relic.v1.BuildPromotion promotions = 8;
+   */
+  promotions: BuildPromotion[];
 };
 
 /**
@@ -327,7 +377,7 @@ export type GetBuildRunResponse = Message<"relic.v1.GetBuildRunResponse"> & {
  * Use `create(GetBuildRunResponseSchema)` to create a new message.
  */
 export const GetBuildRunResponseSchema: GenMessage<GetBuildRunResponse> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 9);
+  messageDesc(file_relic_v1_build, 10);
 
 /**
  * @generated from message relic.v1.ListBuildRunsRequest
@@ -349,7 +399,7 @@ export type ListBuildRunsRequest = Message<"relic.v1.ListBuildRunsRequest"> & {
  * Use `create(ListBuildRunsRequestSchema)` to create a new message.
  */
 export const ListBuildRunsRequestSchema: GenMessage<ListBuildRunsRequest> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 10);
+  messageDesc(file_relic_v1_build, 11);
 
 /**
  * @generated from message relic.v1.ListBuildRunsResponse
@@ -366,7 +416,7 @@ export type ListBuildRunsResponse = Message<"relic.v1.ListBuildRunsResponse"> & 
  * Use `create(ListBuildRunsResponseSchema)` to create a new message.
  */
 export const ListBuildRunsResponseSchema: GenMessage<ListBuildRunsResponse> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 11);
+  messageDesc(file_relic_v1_build, 12);
 
 /**
  * @generated from message relic.v1.DeleteBuildRunsRequest
@@ -407,7 +457,7 @@ export type DeleteBuildRunsRequest = Message<"relic.v1.DeleteBuildRunsRequest"> 
  * Use `create(DeleteBuildRunsRequestSchema)` to create a new message.
  */
 export const DeleteBuildRunsRequestSchema: GenMessage<DeleteBuildRunsRequest> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 12);
+  messageDesc(file_relic_v1_build, 13);
 
 /**
  * @generated from message relic.v1.DeleteBuildRunsResponse
@@ -420,7 +470,7 @@ export type DeleteBuildRunsResponse = Message<"relic.v1.DeleteBuildRunsResponse"
  * Use `create(DeleteBuildRunsResponseSchema)` to create a new message.
  */
 export const DeleteBuildRunsResponseSchema: GenMessage<DeleteBuildRunsResponse> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 13);
+  messageDesc(file_relic_v1_build, 14);
 
 /**
  * @generated from message relic.v1.ApplyBuildRetentionRequest
@@ -468,7 +518,7 @@ export type ApplyBuildRetentionRequest = Message<"relic.v1.ApplyBuildRetentionRe
  * Use `create(ApplyBuildRetentionRequestSchema)` to create a new message.
  */
 export const ApplyBuildRetentionRequestSchema: GenMessage<ApplyBuildRetentionRequest> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 14);
+  messageDesc(file_relic_v1_build, 15);
 
 /**
  * @generated from message relic.v1.ApplyBuildRetentionResponse
@@ -481,7 +531,7 @@ export type ApplyBuildRetentionResponse = Message<"relic.v1.ApplyBuildRetentionR
  * Use `create(ApplyBuildRetentionResponseSchema)` to create a new message.
  */
 export const ApplyBuildRetentionResponseSchema: GenMessage<ApplyBuildRetentionResponse> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 15);
+  messageDesc(file_relic_v1_build, 16);
 
 /**
  * @generated from message relic.v1.PromoteBuildRunRequest
@@ -543,12 +593,16 @@ export type PromoteBuildRunRequest = Message<"relic.v1.PromoteBuildRunRequest"> 
   copy: boolean;
 
   /**
+   * fail_fast stops at the first file that cannot be promoted instead of
+   * listing them all.
+   *
    * @generated from field: bool fail_fast = 10;
    */
   failFast: boolean;
 
   /**
-   * dry_run reports what would happen and changes nothing.
+   * dry_run reports what would happen and changes nothing. Files that cannot
+   * be promoted are messages of level error.
    *
    * @generated from field: bool dry_run = 11;
    */
@@ -567,7 +621,7 @@ export type PromoteBuildRunRequest = Message<"relic.v1.PromoteBuildRunRequest"> 
  * Use `create(PromoteBuildRunRequestSchema)` to create a new message.
  */
 export const PromoteBuildRunRequestSchema: GenMessage<PromoteBuildRunRequest> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 16);
+  messageDesc(file_relic_v1_build, 17);
 
 /**
  * PromotionMessage is one line of a promotion's report.
@@ -593,7 +647,7 @@ export type PromotionMessage = Message<"relic.v1.PromotionMessage"> & {
  * Use `create(PromotionMessageSchema)` to create a new message.
  */
 export const PromotionMessageSchema: GenMessage<PromotionMessage> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 17);
+  messageDesc(file_relic_v1_build, 18);
 
 /**
  * @generated from message relic.v1.PromoteBuildRunResponse
@@ -610,7 +664,7 @@ export type PromoteBuildRunResponse = Message<"relic.v1.PromoteBuildRunResponse"
  * Use `create(PromoteBuildRunResponseSchema)` to create a new message.
  */
 export const PromoteBuildRunResponseSchema: GenMessage<PromoteBuildRunResponse> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 18);
+  messageDesc(file_relic_v1_build, 19);
 
 /**
  * PublishedBuildRun is a build run as a CI tool publishes it.
@@ -666,7 +720,7 @@ export type PublishedBuildRun = Message<"relic.v1.PublishedBuildRun"> & {
  * Use `create(PublishedBuildRunSchema)` to create a new message.
  */
 export const PublishedBuildRunSchema: GenMessage<PublishedBuildRun> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 19);
+  messageDesc(file_relic_v1_build, 20);
 
 /**
  * @generated from message relic.v1.PublishBuildRunRequest
@@ -690,7 +744,7 @@ export type PublishBuildRunRequest = Message<"relic.v1.PublishBuildRunRequest"> 
  * Use `create(PublishBuildRunRequestSchema)` to create a new message.
  */
 export const PublishBuildRunRequestSchema: GenMessage<PublishBuildRunRequest> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 20);
+  messageDesc(file_relic_v1_build, 21);
 
 /**
  * @generated from message relic.v1.PublishBuildRunResponse
@@ -703,7 +757,7 @@ export type PublishBuildRunResponse = Message<"relic.v1.PublishBuildRunResponse"
  * Use `create(PublishBuildRunResponseSchema)` to create a new message.
  */
 export const PublishBuildRunResponseSchema: GenMessage<PublishBuildRunResponse> = /*@__PURE__*/
-  messageDesc(file_relic_v1_build, 21);
+  messageDesc(file_relic_v1_build, 22);
 
 /**
  * BuildService reads published build information.
@@ -734,7 +788,8 @@ export const BuildService: GenService<{
     output: typeof PublishBuildRunResponseSchema;
   },
   /**
-   * GetBuildRun returns one build run's published information.
+   * GetBuildRun returns one build run's published information and its
+   * promotions.
    *
    * @generated from rpc relic.v1.BuildService.GetBuildRun
    */
@@ -775,9 +830,11 @@ export const BuildService: GenService<{
     output: typeof ApplyBuildRetentionResponseSchema;
   },
   /**
-   * PromoteRun records a status on a run and copies or moves its artifacts
-   * (and optionally dependencies) to a target repository. It needs write
-   * permission on the build and on the target.
+   * PromoteBuildRun records a status on a run and copies or moves its
+   * artifacts (and optionally dependencies) to a target repository. It needs
+   * write permission on the build and on the target. When one file cannot be
+   * promoted, it fails, changes nothing and records no status; the error's
+   * details hold a PromoteBuildRunResponse that lists the files.
    *
    * @generated from rpc relic.v1.BuildService.PromoteBuildRun
    */

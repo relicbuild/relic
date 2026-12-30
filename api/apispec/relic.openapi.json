@@ -701,6 +701,36 @@
         "additionalProperties": false,
         "description": "BuildModule is one module of a build run."
       },
+      "relic.v1.BuildPromotion": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "status"
+          },
+          "comment": {
+            "type": "string",
+            "title": "comment"
+          },
+          "repository": {
+            "type": "string",
+            "title": "repository",
+            "description": "repository is the target the files went to; empty for a status only."
+          },
+          "user": {
+            "type": "string",
+            "title": "user",
+            "description": "user is who promoted the run."
+          },
+          "created": {
+            "title": "created",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "BuildPromotion",
+        "additionalProperties": false,
+        "description": "BuildPromotion is a status a promotion recorded on a build run."
+      },
       "relic.v1.BuildRun": {
         "type": "object",
         "properties": {
@@ -759,7 +789,7 @@
           "repository": {
             "type": "string",
             "title": "repository",
-            "description": "repository is where the package would come from; empty checks the\n malicious catalog and every active watch."
+            "description": "repository is where the package would come from; empty checks the\n malicious catalog and the active watches of every repository the caller\n may read."
           }
         },
         "title": "CheckPackageRequest",
@@ -1252,7 +1282,7 @@
           },
           "scope": {
             "title": "scope",
-            "description": "scope is the user's own rights when unset. Only administrators may ask\n for an admin scope or groups they are not in.",
+            "description": "scope is the user's own rights when unset. Only administrators may ask\n for an admin scope or groups they are not in. A groups scope names at\n least one group.",
             "$ref": "#/components/schemas/relic.v1.TokenScope"
           },
           "project": {
@@ -1268,7 +1298,7 @@
           "refreshable": {
             "type": "boolean",
             "title": "refreshable",
-            "description": "refreshable also issues a refresh token, which exchanges the access token\n for a new one when it expires."
+            "description": "refreshable also issues a refresh token, which RefreshToken exchanges for\n a new access token."
           }
         },
         "title": "CreateTokenRequest",
@@ -2309,7 +2339,7 @@
         "properties": {
           "archive": {
             "title": "archive",
-            "description": "archive is the stored archive; download it from /api/v1/files/.",
+            "description": "archive is the stored archive; download it from\n /api/v1/releases/\u003cname\u003e/versions/\u003cversion\u003e/archive.",
             "$ref": "#/components/schemas/relic.v1.Item"
           }
         },
@@ -2654,6 +2684,14 @@
               "type": "string",
               "title": "value"
             }
+          },
+          "promotions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/relic.v1.BuildPromotion"
+            },
+            "title": "promotions",
+            "description": "promotions are the run's promotions, oldest first."
           }
         },
         "title": "GetBuildRunResponse",
@@ -4590,6 +4628,14 @@
             },
             "title": "risks",
             "description": "risks are the components' operational risks."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/relic.v1.PlatformScan"
+            },
+            "title": "platforms",
+            "description": "platforms are the images of a multi-platform image. The status is then\n the worst of the stored ones, and the findings, issues and risks are\n theirs together."
           }
         },
         "title": "ItemScan",
@@ -6227,7 +6273,8 @@
           },
           "policy": {
             "type": "string",
-            "title": "policy"
+            "title": "policy",
+            "description": "policy, watch and rule name what refuses the package, for viewers and\n administrators only."
           },
           "watch": {
             "type": "string",
@@ -6360,6 +6407,48 @@
         },
         "title": "PingWebhookResponse",
         "additionalProperties": false
+      },
+      "relic.v1.PlatformScan": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string",
+            "title": "platform",
+            "description": "platform is the operating system and architecture, such as linux/arm64."
+          },
+          "path": {
+            "type": "string",
+            "title": "path",
+            "description": "path is the image's folder in the repository."
+          },
+          "status": {
+            "title": "status",
+            "description": "status is SCAN_STATUS_NONE for an image the repository does not store.",
+            "$ref": "#/components/schemas/relic.v1.ScanStatus"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason"
+          },
+          "components": {
+            "type": "integer",
+            "title": "components",
+            "format": "int32"
+          },
+          "counts": {
+            "type": "object",
+            "title": "counts",
+            "additionalProperties": {
+              "type": "integer",
+              "title": "value",
+              "format": "int32"
+            },
+            "description": "counts counts the findings by severity."
+          }
+        },
+        "title": "PlatformScan",
+        "additionalProperties": false,
+        "description": "PlatformScan is the scan of one image of a multi-platform image."
       },
       "relic.v1.Policy": {
         "type": "object",
@@ -6975,12 +7064,13 @@
           },
           "failFast": {
             "type": "boolean",
-            "title": "fail_fast"
+            "title": "fail_fast",
+            "description": "fail_fast stops at the first file that cannot be promoted instead of\n listing them all."
           },
           "dryRun": {
             "type": "boolean",
             "title": "dry_run",
-            "description": "dry_run reports what would happen and changes nothing."
+            "description": "dry_run reports what would happen and changes nothing. Files that cannot\n be promoted are messages of level error."
           },
           "properties": {
             "type": "object",
@@ -7811,6 +7901,43 @@
           "REALM_SSO"
         ],
         "description": "Realm is where a user's credentials are checked."
+      },
+      "relic.v1.RefreshTokenRequest": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "title": "refresh_token"
+          }
+        },
+        "title": "RefreshTokenRequest",
+        "additionalProperties": false
+      },
+      "relic.v1.RefreshTokenResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "title": "access_token"
+          },
+          "expiresIn": {
+            "type": "string",
+            "title": "expires_in",
+            "format": "int64",
+            "description": "expires_in is in seconds; 0 never expires."
+          },
+          "scope": {
+            "title": "scope",
+            "$ref": "#/components/schemas/relic.v1.TokenScope"
+          },
+          "refreshToken": {
+            "type": "string",
+            "title": "refresh_token",
+            "description": "refresh_token replaces the one sent, which no longer works."
+          }
+        },
+        "title": "RefreshTokenResponse",
+        "additionalProperties": false
       },
       "relic.v1.RegistryEntry": {
         "type": "object",
@@ -10299,30 +10426,41 @@
         }
       }
     },
-    "/api/v1/repositories": {
+    "/api/v1/items": {
       "get": {
         "tags": [
-          "RepositoryService"
+          "ArtifactService"
         ],
-        "summary": "ListRepositories",
-        "description": "ListRepositories returns the repositories the caller may read.",
-        "operationId": "RepositoryService_ListRepositories",
+        "summary": "SearchItems",
+        "description": "SearchItems finds files by name in the repositories the caller may read.",
+        "operationId": "ArtifactService_SearchItems",
         "parameters": [
           {
-            "name": "class",
+            "name": "name",
             "in": "query",
-            "description": "class and format filter the list when set.",
+            "description": "name is matched against file names (substring, case-insensitive).",
             "schema": {
-              "title": "class",
-              "$ref": "#/components/schemas/relic.v1.RepositoryClass"
+              "type": "string",
+              "title": "name"
             }
           },
           {
-            "name": "format",
+            "name": "repository",
             "in": "query",
+            "description": "repository limits the search to one repository when set; a virtual\n repository is searched through its members.",
             "schema": {
-              "title": "format",
-              "$ref": "#/components/schemas/relic.v1.Format"
+              "type": "string",
+              "title": "repository"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "limit caps the results per repository; 0 means 100.",
+            "schema": {
+              "type": "integer",
+              "title": "limit",
+              "format": "int32"
             }
           }
         ],
@@ -10342,47 +10480,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.ListRepositoriesResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "RepositoryService"
-        ],
-        "summary": "CreateRepository",
-        "description": "CreateRepository creates a repository. Administrators may, and a\n project's admins in their project.",
-        "operationId": "RepositoryService_CreateRepository",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "title": "repository",
-                "$ref": "#/components/schemas/relic.v1.Repository"
-              }
-            }
-          }
-        },
-        "responses": {
-          "default": {
-            "description": "An unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/google.rpc.Status"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/relic.v1.CreateRepositoryResponse"
+                  "$ref": "#/components/schemas/relic.v1.SearchItemsResponse"
                 }
               }
             }
@@ -10396,7 +10494,7 @@
           "BuildService"
         ],
         "summary": "GetBuildRun",
-        "description": "GetBuildRun returns one build run's published information.",
+        "description": "GetBuildRun returns one build run's published information and its\n promotions.",
         "operationId": "BuildService_GetBuildRun",
         "parameters": [
           {
@@ -10516,7 +10614,7 @@
           "BuildService"
         ],
         "summary": "PromoteBuildRun",
-        "description": "PromoteRun records a status on a run and copies or moves its artifacts\n (and optionally dependencies) to a target repository. It needs write\n permission on the build and on the target.",
+        "description": "PromoteBuildRun records a status on a run and copies or moves its\n artifacts (and optionally dependencies) to a target repository. It needs\n write permission on the build and on the target. When one file cannot be\n promoted, it fails, changes nothing and records no status; the error's\n details hold a PromoteBuildRunResponse that lists the files.",
         "operationId": "BuildService_PromoteBuildRun",
         "parameters": [
           {
@@ -10579,12 +10677,13 @@
                   },
                   "failFast": {
                     "type": "boolean",
-                    "title": "fail_fast"
+                    "title": "fail_fast",
+                    "description": "fail_fast stops at the first file that cannot be promoted instead of\n listing them all."
                   },
                   "dryRun": {
                     "type": "boolean",
                     "title": "dry_run",
-                    "description": "dry_run reports what would happen and changes nothing."
+                    "description": "dry_run reports what would happen and changes nothing. Files that cannot\n be promoted are messages of level error."
                   },
                   "properties": {
                     "type": "object",
@@ -11140,24 +11239,25 @@
         }
       }
     },
-    "/api/v1/cleanup-policies:preview": {
-      "post": {
+    "/api/v1/repositories/{name}": {
+      "get": {
         "tags": [
-          "CleanupService"
+          "RepositoryService"
         ],
-        "summary": "PreviewCleanupPolicy",
-        "description": "PreviewCleanupPolicy lists what a policy selects now, without moving\n anything; the policy need not be stored.",
-        "operationId": "CleanupService_PreviewCleanupPolicy",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/relic.v1.PreviewCleanupPolicyRequest"
-              }
+        "summary": "GetRepository",
+        "description": "GetRepository returns one repository the caller may read.",
+        "operationId": "RepositoryService_GetRepository",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
           "default": {
             "description": "An unexpected error response.",
@@ -11174,7 +11274,48 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.PreviewCleanupPolicyResponse"
+                  "$ref": "#/components/schemas/relic.v1.GetRepositoryResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "RepositoryService"
+        ],
+        "summary": "DeleteRepository",
+        "description": "DeleteRepository deletes a repository and everything in it.\n Administrators may, and a project's admins in their project.",
+        "operationId": "RepositoryService_DeleteRepository",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.DeleteRepositoryResponse"
                 }
               }
             }
@@ -11613,53 +11754,13 @@
         }
       }
     },
-    "/api/v1/groups/{group.name}": {
-      "put": {
+    "/api/v1/replications": {
+      "get": {
         "tags": [
-          "SecurityService"
+          "ReplicationService"
         ],
-        "summary": "PutGroup",
-        "description": "PutGroup creates or replaces a group and its members.",
-        "operationId": "SecurityService_PutGroup",
-        "parameters": [
-          {
-            "name": "group.name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "name"
-            }
-          },
-          {
-            "name": "updateMask",
-            "in": "query",
-            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "expected",
-            "in": "query",
-            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
-            "schema": {
-              "type": "string",
-              "title": "expected",
-              "format": "byte"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "title": "group",
-                "$ref": "#/components/schemas/relic.v1.Group"
-              }
-            }
-          }
-        },
+        "summary": "ListReplications",
+        "operationId": "ReplicationService_ListReplications",
         "responses": {
           "default": {
             "description": "An unexpected error response.",
@@ -11676,76 +11777,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.PutGroupResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "SecurityService"
-        ],
-        "summary": "PutGroup",
-        "description": "PutGroup creates or replaces a group and its members.",
-        "operationId": "SecurityService_PutGroup2",
-        "parameters": [
-          {
-            "name": "group.name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "name"
-            }
-          },
-          {
-            "name": "updateMask",
-            "in": "query",
-            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "expected",
-            "in": "query",
-            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
-            "schema": {
-              "type": "string",
-              "title": "expected",
-              "format": "byte"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "title": "group",
-                "$ref": "#/components/schemas/relic.v1.Group"
-              }
-            }
-          }
-        },
-        "responses": {
-          "default": {
-            "description": "An unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/google.rpc.Status"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/relic.v1.PutGroupResponse"
+                  "$ref": "#/components/schemas/relic.v1.ListReplicationsResponse"
                 }
               }
             }
@@ -12319,41 +12351,30 @@
         }
       }
     },
-    "/api/v1/items": {
+    "/api/v1/repositories": {
       "get": {
         "tags": [
-          "ArtifactService"
+          "RepositoryService"
         ],
-        "summary": "SearchItems",
-        "description": "SearchItems finds files by name in the repositories the caller may read.",
-        "operationId": "ArtifactService_SearchItems",
+        "summary": "ListRepositories",
+        "description": "ListRepositories returns the repositories the caller may read.",
+        "operationId": "RepositoryService_ListRepositories",
         "parameters": [
           {
-            "name": "name",
+            "name": "class",
             "in": "query",
-            "description": "name is matched against file names (substring, case-insensitive).",
+            "description": "class and format filter the list when set.",
             "schema": {
-              "type": "string",
-              "title": "name"
+              "title": "class",
+              "$ref": "#/components/schemas/relic.v1.RepositoryClass"
             }
           },
           {
-            "name": "repository",
+            "name": "format",
             "in": "query",
-            "description": "repository limits the search to one repository when set; a virtual\n repository is searched through its members.",
             "schema": {
-              "type": "string",
-              "title": "repository"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "limit caps the results per repository; 0 means 100.",
-            "schema": {
-              "type": "integer",
-              "title": "limit",
-              "format": "int32"
+              "title": "format",
+              "$ref": "#/components/schemas/relic.v1.Format"
             }
           }
         ],
@@ -12373,7 +12394,47 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.SearchItemsResponse"
+                  "$ref": "#/components/schemas/relic.v1.ListRepositoriesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "RepositoryService"
+        ],
+        "summary": "CreateRepository",
+        "description": "CreateRepository creates a repository. Administrators may, and a\n project's admins in their project.",
+        "operationId": "RepositoryService_CreateRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "repository",
+                "$ref": "#/components/schemas/relic.v1.Repository"
+              }
+            }
+          }
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.CreateRepositoryResponse"
                 }
               }
             }
@@ -13050,7 +13111,7 @@
           "ScanService"
         ],
         "summary": "CheckPackage",
-        "description": "CheckPackage says whether a package version may be used: not a known\n malicious package, offered by the repository's npm or PyPI metadata\n (which leaves out versions cooling down, quarantined or blocked), and\n with no stored finding that a blocking rule of the watches covering the\n repository refuses.",
+        "description": "CheckPackage says whether a package version may be used: not a known\n malicious package, offered by the repository's npm or PyPI metadata\n (which leaves out versions cooling down, quarantined or blocked), and\n with no stored finding that a blocking rule of the watches covering the\n repository refuses. A virtual repository counts the watches of the\n members the package can come from and the caller may read.",
         "operationId": "ScanService_CheckPackage",
         "parameters": [
           {
@@ -13065,7 +13126,7 @@
           {
             "name": "repository",
             "in": "query",
-            "description": "repository is where the package would come from; empty checks the\n malicious catalog and every active watch.",
+            "description": "repository is where the package would come from; empty checks the\n malicious catalog and the active watches of every repository the caller\n may read.",
             "schema": {
               "type": "string",
               "title": "repository"
@@ -13645,25 +13706,24 @@
         }
       }
     },
-    "/api/v1/repositories/{name}": {
-      "get": {
+    "/api/v1/policies:preview": {
+      "post": {
         "tags": [
-          "RepositoryService"
+          "PolicyDecisionService"
         ],
-        "summary": "GetRepository",
-        "description": "GetRepository returns one repository the caller may read.",
-        "operationId": "RepositoryService_GetRepository",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "name"
+        "summary": "PreviewPolicy",
+        "description": "PreviewPolicy lists the scanned files whose stored findings a policy\n would violate, without storing the policy.",
+        "operationId": "PolicyDecisionService_PreviewPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/relic.v1.PreviewPolicyRequest"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
           "default": {
             "description": "An unexpected error response.",
@@ -13680,48 +13740,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.GetRepositoryResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "RepositoryService"
-        ],
-        "summary": "DeleteRepository",
-        "description": "DeleteRepository deletes a repository and everything in it.\n Administrators may, and a project's admins in their project.",
-        "operationId": "RepositoryService_DeleteRepository",
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "name"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "An unexpected error response.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/google.rpc.Status"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/relic.v1.DeleteRepositoryResponse"
+                  "$ref": "#/components/schemas/relic.v1.PreviewPolicyResponse"
                 }
               }
             }
@@ -14672,13 +14691,42 @@
         }
       }
     },
-    "/api/v1/replications": {
+    "/api/v1/releases/{name}/versions/{version}": {
       "get": {
         "tags": [
-          "ReplicationService"
+          "ReleaseService"
         ],
-        "summary": "ListReplications",
-        "operationId": "ReplicationService_ListReplications",
+        "summary": "GetRelease",
+        "description": "GetRelease returns one release version with its artifacts.",
+        "operationId": "ReleaseService_GetRelease",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "version"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "title": "project"
+            }
+          }
+        ],
         "responses": {
           "default": {
             "description": "An unexpected error response.",
@@ -14695,7 +14743,65 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.ListReplicationsResponse"
+                  "$ref": "#/components/schemas/relic.v1.GetReleaseResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ReleaseService"
+        ],
+        "summary": "DeleteRelease",
+        "description": "DeleteRelease deletes a release version and its stored files.",
+        "operationId": "ReleaseService_DeleteRelease",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "name"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "version"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "title": "project"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.DeleteReleaseResponse"
                 }
               }
             }
@@ -15006,7 +15112,7 @@
           "ReleaseService"
         ],
         "summary": "ExportRelease",
-        "description": "ExportRelease writes a version's archive (its artifacts and signed\n manifest) to the release repository and returns the stored item;\n download it from /api/v1/files/.",
+        "description": "ExportRelease writes a version's archive (its artifacts and signed\n manifest) to the release repository and returns the stored item. Download\n it with GET /api/v1/releases/\u003cname\u003e/versions/\u003cversion\u003e/archive, which\n needs the same write permission on the release.",
         "operationId": "ReleaseService_ExportRelease",
         "parameters": [
           {
@@ -15244,17 +15350,17 @@
         }
       }
     },
-    "/api/v1/releases/{name}/versions/{version}": {
-      "get": {
+    "/api/v1/groups/{group.name}": {
+      "put": {
         "tags": [
-          "ReleaseService"
+          "SecurityService"
         ],
-        "summary": "GetRelease",
-        "description": "GetRelease returns one release version with its artifacts.",
-        "operationId": "ReleaseService_GetRelease",
+        "summary": "PutGroup",
+        "description": "PutGroup creates or replaces a group and its members.",
+        "operationId": "SecurityService_PutGroup",
         "parameters": [
           {
-            "name": "name",
+            "name": "group.name",
             "in": "path",
             "required": true,
             "schema": {
@@ -15263,23 +15369,34 @@
             }
           },
           {
-            "name": "version",
-            "in": "path",
-            "required": true,
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
-              "type": "string",
-              "title": "version"
+              "type": "string"
             }
           },
           {
-            "name": "project",
+            "name": "expected",
             "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
             "schema": {
               "type": "string",
-              "title": "project"
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "group",
+                "$ref": "#/components/schemas/relic.v1.Group"
+              }
+            }
+          }
+        },
         "responses": {
           "default": {
             "description": "An unexpected error response.",
@@ -15296,23 +15413,23 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.GetReleaseResponse"
+                  "$ref": "#/components/schemas/relic.v1.PutGroupResponse"
                 }
               }
             }
           }
         }
       },
-      "delete": {
+      "patch": {
         "tags": [
-          "ReleaseService"
+          "SecurityService"
         ],
-        "summary": "DeleteRelease",
-        "description": "DeleteRelease deletes a release version and its stored files.",
-        "operationId": "ReleaseService_DeleteRelease",
+        "summary": "PutGroup",
+        "description": "PutGroup creates or replaces a group and its members.",
+        "operationId": "SecurityService_PutGroup2",
         "parameters": [
           {
-            "name": "name",
+            "name": "group.name",
             "in": "path",
             "required": true,
             "schema": {
@@ -15321,23 +15438,34 @@
             }
           },
           {
-            "name": "version",
-            "in": "path",
-            "required": true,
+            "name": "updateMask",
+            "in": "query",
+            "description": "update_mask names the fields to change; the others stay as they are. PATCH\n fills it from the fields in the body. Without it every field is replaced.",
             "schema": {
-              "type": "string",
-              "title": "version"
+              "type": "string"
             }
           },
           {
-            "name": "project",
+            "name": "expected",
             "in": "query",
+            "description": "expected is the item as the caller read it, as a binary message, and empty\n when there was none. The call fails with ABORTED when a field in\n update_mask has changed since, and with ALREADY_EXISTS when an item exists\n and none was expected.",
             "schema": {
               "type": "string",
-              "title": "project"
+              "title": "expected",
+              "format": "byte"
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "group",
+                "$ref": "#/components/schemas/relic.v1.Group"
+              }
+            }
+          }
+        },
         "responses": {
           "default": {
             "description": "An unexpected error response.",
@@ -15354,7 +15482,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.DeleteReleaseResponse"
+                  "$ref": "#/components/schemas/relic.v1.PutGroupResponse"
                 }
               }
             }
@@ -15491,19 +15619,19 @@
         }
       }
     },
-    "/api/v1/policies:preview": {
+    "/api/v1/cleanup-policies:preview": {
       "post": {
         "tags": [
-          "PolicyDecisionService"
+          "CleanupService"
         ],
-        "summary": "PreviewPolicy",
-        "description": "PreviewPolicy lists the scanned files whose stored findings a policy\n would violate, without storing the policy.",
-        "operationId": "PolicyDecisionService_PreviewPolicy",
+        "summary": "PreviewCleanupPolicy",
+        "description": "PreviewCleanupPolicy lists what a policy selects now, without moving\n anything; the policy need not be stored.",
+        "operationId": "CleanupService_PreviewCleanupPolicy",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/relic.v1.PreviewPolicyRequest"
+                "$ref": "#/components/schemas/relic.v1.PreviewCleanupPolicyRequest"
               }
             }
           },
@@ -15525,7 +15653,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/relic.v1.PreviewPolicyResponse"
+                  "$ref": "#/components/schemas/relic.v1.PreviewCleanupPolicyResponse"
                 }
               }
             }
@@ -17562,7 +17690,7 @@
           "ScanService"
         ],
         "summary": "GetItemScan",
-        "description": "GetItemScan returns the scan of a file the caller may read (for an image\n folder, its manifest's).",
+        "description": "GetItemScan returns the scan of a file the caller may read. For an image\n folder it is its manifest's, and for a multi-platform image those of the\n stored platform images together. A folder without an image is an invalid\n argument.",
         "operationId": "ScanService_GetItemScan",
         "parameters": [
           {
@@ -18083,6 +18211,48 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/relic.v1.RevokeTokenResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tokens:refresh": {
+      "post": {
+        "tags": [
+          "SecurityService"
+        ],
+        "summary": "RefreshToken",
+        "description": "RefreshToken exchanges the refresh token of a refreshable access token for\n a new pair with the same scope and lifetime, and revokes the old pair. The\n refresh token is the credential: the call needs no other.",
+        "operationId": "SecurityService_RefreshToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/relic.v1.RefreshTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "An unexpected error response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.rpc.Status"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/relic.v1.RefreshTokenResponse"
                 }
               }
             }

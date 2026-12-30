@@ -42,7 +42,7 @@ describe('detail page tabs', () => {
         }))
         return mountSuspended(BuildRun, { route: '/builds/app/7' })
       },
-      labels: ['Artifacts', 'Dependencies', 'Details']
+      labels: ['Artifacts', 'Dependencies', 'Promotions', 'Details']
     }
   ])('shows the $name tabs as icons on a phone and keeps their labels for screen readers', async ({ mount, labels }) => {
     const page = await mount()
@@ -54,5 +54,25 @@ describe('detail page tabs', () => {
       expect(trigger.find('[data-slot="leadingIcon"]').exists()).toBe(true)
       expect(trigger.find('[data-slot="label"]').classes()).toEqual(expect.arrayContaining(['sr-only', 'sm:not-sr-only']))
     }
+  })
+
+  it('shows where a build run was promoted, newest first', async () => {
+    vi.spyOn(useRelic().builds, 'getBuildRun').mockResolvedValue(create(GetBuildRunResponseSchema, {
+      name: 'app',
+      number: '7',
+      promotions: [
+        { status: 'staged', repository: 'libs-staging', user: 'ci', created: { seconds: 1790000000n } },
+        { status: 'released', comment: 'approved', repository: 'libs-release', user: 'alice', created: { seconds: 1790003600n } }
+      ]
+    }))
+    const page = await mountSuspended(BuildRun, { route: '/builds/app/7' })
+
+    const promotions = page.findAll('[data-slot="trigger"]').find(trigger => trigger.text().includes('Promotions'))!
+    await promotions.trigger('mousedown', { button: 0 })
+
+    const rows = page.findAll('tbody tr').map(row => row.text())
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatch(/released.*libs-release.*alice.*approved/s)
+    expect(rows[1]).toMatch(/staged.*libs-staging.*ci/s)
   })
 })

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -61,10 +62,7 @@ func httpError(resp *http.Response) error {
 }
 
 func uploadCmd(g *globals) *cobra.Command {
-	var (
-		build    buildRunFlag
-		moduleID string
-	)
+	var pf publishFlags
 
 	cmd := &cobra.Command{
 		Use:   "upload <file> <repository>/<path>",
@@ -77,7 +75,7 @@ func uploadCmd(g *globals) *cobra.Command {
 			"  relic artifact upload target/app.jar libs-local/org/app/1.0/app.jar --build app/42",
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeTargetArg(g, 1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			target := args[1]
 			if strings.HasSuffix(target, "/") {
 				target += filepath.Base(args[0])
@@ -107,22 +105,22 @@ func uploadCmd(g *globals) *cobra.Command {
 				return err
 			}
 
-			var props url.Values
-			if build.value != "" {
-				if props, err = g.buildProperties(build.value); err != nil {
-					return err
-				}
+			props, err := pf.properties(g)
+			if err != nil {
+				return err
 			}
+
+			defer func() {
+				err = errors.Join(err, pf.forgetUnusedRun(g))
+			}()
 
 			item, err := c.put(cmd.Context(), repo, p, f, st.Size(), props)
 			if err != nil {
 				return err
 			}
 
-			if build.value != "" {
-				if err := g.addArtifact(build.value, moduleID, item); err != nil {
-					return err
-				}
+			if err := pf.record(g, item); err != nil {
+				return err
 			}
 
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s/%s %s\n", repo, p, item.GetChecksums().GetSha256())
@@ -130,8 +128,8 @@ func uploadCmd(g *globals) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().Var(&build, "build", "record the file as an artifact of this build run, <name>/<number>")
-	cmd.Flags().StringVar(&moduleID, "module", "", "the build module it belongs to (default: the build's name)")
+	cmd.Flags().Var(&pf.build, "build", "record the file as an artifact of this build run, <name>/<number>")
+	cmd.Flags().StringVar(&pf.module, "module", "", "the build module it belongs to (default: the build's name)")
 
 	return cmd
 }

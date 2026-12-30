@@ -336,10 +336,7 @@ func TestLfsClean(t *testing.T) {
 		t.Errorf("dry run deleted: %v", err)
 	}
 
-	out, err = relic(
-		t,
-		config,
-		"",
+	clean := []string{
 		"artifact",
 		"lfs",
 		"clean",
@@ -347,9 +344,30 @@ func TestLfsClean(t *testing.T) {
 		work,
 		"--refs",
 		"refs/heads/*",
+	}
+
+	if out, err := relic(t, config, "", clean...); err == nil || !strings.Contains(err.Error(), "pass --yes") {
+		t.Errorf("clean without an answer = %q %v, want an error naming --yes", out, err)
+	}
+
+	if out, err := relic(t, config, "n\n", clean...); err != nil || strings.Contains(out, "deleted 1") {
+		t.Errorf("clean answered with no = %q %v", out, err)
+	}
+
+	if _, err := relic(
+		t,
+		config,
+		"",
+		"artifact",
+		"download",
+		"lfs-objects/objects/bb/bb/"+drop,
 		"-o",
-		"json",
-	)
+		"-",
+	); err != nil {
+		t.Errorf("a clean that was not confirmed deleted: %v", err)
+	}
+
+	out, err = relic(t, config, "", append(clean, "--yes", "-o", "json")...)
 	if err != nil || !strings.Contains(out, drop) || strings.Contains(out, keep) {
 		t.Errorf("clean = %q %v", out, err)
 	}

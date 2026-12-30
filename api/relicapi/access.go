@@ -205,6 +205,7 @@ var notFound = []error{
 	scan.ErrNoScan,
 	cvecatalog.ErrUnknown,
 	buildinfo.ErrNotFound,
+	buildinfo.ErrNoArtifactInSource,
 	release.ErrNotFound,
 	release.ErrGateNotFound,
 	evidence.ErrKeyNotFound,

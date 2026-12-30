@@ -3,7 +3,10 @@
 package integration
 
 import (
+	"cmp"
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -166,6 +169,220 @@ func TestRelicAPIBuildScan(t *testing.T) {
 
 	if !watches["w2"] {
 		t.Errorf("build decisions %v lack the second watch", recorded.GetDecisions())
+	}
+}
+
+func TestPromotionOverBothAPIsNeedsEveryFile(t *testing.T) {
+	t.Parallel()
+
+	srv := server(t)
+
+	for _, repo := range []string{
+		"dev-local",
+		"prod-local",
+	} {
+		do(t, srv, call{
+			method: "PUT",
+			path:   "/artifactory/api/repositories/" + repo,
+			body:   `{"rclass":"local","packageType":"generic"}`,
+		})
+	}
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/security/users/ci",
+		body:   `{"email":"ci@example.com","password":"Ci-pass-12345"}`,
+	})
+	do(t, srv, call{
+		method: "POST",
+		path:   "/artifactory/api/v2/security/permissions/ci",
+		body: `{"name":"ci",
+			"repo":{"repositories":["dev-local","prod-local"],"actions":{"users":{"ci":["read","write"]}}},
+			"build":{"include-patterns":["app/**"],"repositories":["artifactory-build-info"],"actions":{"users":{"ci":["read","write"]}}}}`,
+	})
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/dev-local/app.jar",
+		body:   "jar",
+	})
+
+	if resp, got := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/build",
+		body: `{"version":"1.0.1","name":"app","number":"1","started":"2026-09-23T10:00:00.000+0000",
+			"modules":[{"id":"app","artifacts":[{"name":"app.jar","path":"app.jar","sha1":"` + sha1Hex("jar") + `"}]}]}`,
+	}); resp.StatusCode != 204 {
+		t.Fatalf("publish = %d %s", resp.StatusCode, got)
+	}
+
+	ctx := t.Context()
+	builds := relicv1connect.NewBuildServiceClient(apiClient(relicHTTP("ci", "Ci-pass-12345"), srv.URL))
+
+	_, err := builds.PromoteBuildRun(ctx, &relicv1.PromoteBuildRunRequest{
+		Name:             "app",
+		Number:           "1",
+		TargetRepository: "prod-local",
+		Status:           "released",
+	})
+	if code(err) != connect.CodePermissionDenied {
+		t.Errorf("promotion without delete permission = %v, want PermissionDenied", err)
+	}
+
+	for _, tt := range []struct {
+		name string
+		body string
+		want int
+		text string
+	}{
+		{
+			name: "failing fast",
+			body: `{"targetRepo":"prod-local","status":"released","failFast":true}`,
+			want: http.StatusForbidden,
+			text: "permission denied",
+		},
+		{
+			name: "going on after a failure",
+			body: `{"targetRepo":"prod-local","status":"released","failFast":false}`,
+			want: http.StatusOK,
+			text: `"level": "WARNING"`,
+		},
+		{
+			name: "failing fast on a source without the artifacts",
+			body: `{"sourceRepo":"other-local","targetRepo":"prod-local","status":"released","failFast":true}`,
+			want: http.StatusNotFound,
+			text: "the source repository holds no artifact of the build: other-local",
+		},
+		{
+			name: "going on after a source without the artifacts",
+			body: `{"sourceRepo":"other-local","targetRepo":"prod-local","status":"released","failFast":false}`,
+			want: http.StatusOK,
+			text: `"level": "WARNING"`,
+		},
+	} {
+		resp, got := do(t, srv, call{
+			method:  "POST",
+			path:    "/artifactory/api/build/promote/app/1",
+			body:    tt.body,
+			noAuth:  true,
+			headers: basicAuthHeader("ci", "Ci-pass-12345"),
+		})
+		if resp.StatusCode != tt.want || !strings.Contains(got, tt.text) {
+			t.Errorf("%s = %d %s, want %d with %s", tt.name, resp.StatusCode, got, tt.want, tt.text)
+		}
+	}
+
+	run := func() []*relicv1.BuildPromotion {
+		t.Helper()
+
+		r, err := builds.GetBuildRun(ctx, &relicv1.GetBuildRunRequest{
+			Name:   "app",
+			Number: "1",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return r.GetPromotions()
+	}
+
+	if got := run(); len(got) != 0 {
+		t.Errorf("promotions that promoted nothing recorded %v", got)
+	}
+
+	if _, err := builds.PromoteBuildRun(ctx, &relicv1.PromoteBuildRunRequest{
+		Name:             "app",
+		Number:           "1",
+		TargetRepository: "prod-local",
+		Status:           "released",
+		Comment:          "tested",
+		Copy:             true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := run(); len(got) != 1 || got[0].GetStatus() != "released" || got[0].GetComment() != "tested" ||
+		got[0].GetRepository() != "prod-local" || got[0].GetUser() != "ci" || got[0].GetCreated().AsTime().IsZero() {
+		t.Errorf("promotions = %v, want the released one of ci", got)
+	}
+}
+
+func TestRESTErrorsHaveNumericCodes(t *testing.T) {
+	t.Parallel()
+
+	srv := server(t)
+
+	for _, tt := range []struct {
+		name   string
+		method string
+		path   string
+		token  string
+		status int
+		code   int
+	}{
+		{
+			name:   "no credentials",
+			path:   "/api/v1/repositories",
+			status: http.StatusUnauthorized,
+			code:   16,
+		},
+		{
+			name:   "a wrong token",
+			path:   "/api/v1/repositories",
+			token:  "bad",
+			status: http.StatusUnauthorized,
+			code:   16,
+		},
+		{
+			name:   "a wrong token for a file",
+			path:   "/api/v1/files/libs/a.txt",
+			token:  "bad",
+			status: http.StatusUnauthorized,
+			code:   16,
+		},
+		{
+			name:   "an unknown route",
+			path:   "/api/v1/nope",
+			status: http.StatusNotFound,
+			code:   5,
+		},
+		{
+			name:   "a method the route does not serve",
+			method: http.MethodDelete,
+			path:   "/api/v1/version",
+			status: http.StatusMethodNotAllowed,
+			code:   12,
+		},
+		{
+			name:   "an unknown identity provider",
+			path:   "/api/v1/sso/nope/metadata",
+			status: http.StatusNotFound,
+			code:   5,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			headers := map[string]string{}
+			if tt.token != "" {
+				headers["Authorization"] = "Bearer " + tt.token
+			}
+
+			resp, body := do(t, srv, call{
+				method:  cmp.Or(tt.method, http.MethodGet),
+				path:    tt.path,
+				noAuth:  true,
+				headers: headers,
+			})
+
+			var got struct {
+				Code    json.Number
+				Message string
+			}
+			if err := json.Unmarshal([]byte(body), &got); err != nil || got.Message == "" ||
+				got.Code.String() != strconv.Itoa(tt.code) || resp.StatusCode != tt.status {
+				t.Errorf("%d %s, want %d with the code %d and a message", resp.StatusCode, body, tt.status, tt.code)
+			}
+		})
 	}
 }
 

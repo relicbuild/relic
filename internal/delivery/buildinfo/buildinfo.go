@@ -24,6 +24,12 @@ import (
 var (
 	ErrNotFound = errors.New("build not found")
 	ErrInvalid  = errors.New("invalid build info")
+	// ErrArtifactNotStored is returned for an artifact no repository holds,
+	// outside the trash.
+	ErrArtifactNotStored = errors.New("the file is not stored")
+	// ErrNoArtifactInSource is returned for a promotion that finds nothing to
+	// promote in its source repository.
+	ErrNoArtifactInSource = errors.New("the source repository holds no artifact of the build")
 )
 
 // Document is what Relic reads from a published build run.

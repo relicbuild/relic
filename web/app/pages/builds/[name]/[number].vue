@@ -22,6 +22,7 @@ const dependencies = computed(() => (build.value?.modules ?? []).flatMap(m =>
 const tabs = computed<TabsItem[]>(() => [
   { label: 'Artifacts', icon: 'i-lucide-package', slot: 'artifacts', badge: artifacts.value.length },
   { label: 'Dependencies', icon: 'i-lucide-network', slot: 'dependencies', badge: dependencies.value.length },
+  { label: 'Promotions', icon: 'i-lucide-rocket', slot: 'promotions', badge: build.value?.promotions.length },
   { label: 'Details', icon: 'i-lucide-info', slot: 'details' }
 ])
 </script>
@@ -62,6 +63,22 @@ const tabs = computed<TabsItem[]>(() => [
         </template>
         <template #dependencies>
           <UTable :data="dependencies" :columns="[{ accessorKey: 'id', header: 'Dependency' }, { accessorKey: 'type', header: 'Type' }, { accessorKey: 'module', header: 'Module' }]" />
+        </template>
+        <template #promotions>
+          <UTable
+            :data="build.promotions"
+            :columns="[{ accessorKey: 'status', header: 'Status' }, { accessorKey: 'repository', header: 'Repository' }, { accessorKey: 'user', header: 'By' }, { accessorKey: 'created', header: 'When' }, { accessorKey: 'comment', header: 'Comment' }]"
+          >
+            <template #status-cell="{ row }">
+              <UBadge color="primary" variant="subtle" :label="row.original.status" />
+            </template>
+            <template #created-cell="{ row }">
+              {{ formatDate(row.original.created) }}
+            </template>
+            <template #empty>
+              <UEmpty variant="naked" icon="i-lucide-rocket" title="Not promoted yet" />
+            </template>
+          </UTable>
         </template>
         <template #details>
           <dl class="grid grid-cols-1 gap-x-6 gap-y-3 py-4 sm:grid-cols-[max-content_1fr]">

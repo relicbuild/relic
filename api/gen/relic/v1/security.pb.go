@@ -1939,7 +1939,8 @@ type CreateTokenRequest struct {
 	// expires for an administrator. Other users' tokens expire within 365 days.
 	ExpiresInSeconds int64 `protobuf:"varint,2,opt,name=expires_in_seconds,json=expiresInSeconds,proto3" json:"expires_in_seconds,omitempty"`
 	// scope is the user's own rights when unset. Only administrators may ask
-	// for an admin scope or groups they are not in.
+	// for an admin scope or groups they are not in. A groups scope names at
+	// least one group.
 	Scope *TokenScope `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
 	// project is a label recorded on the token: a project the caller can see.
 	// It does not limit what the token can do; the scope does.
@@ -1947,8 +1948,8 @@ type CreateTokenRequest struct {
 	// username is the user the token acts as: the caller when unset. Only
 	// administrators may name another user.
 	Username string `protobuf:"bytes,5,opt,name=username,proto3" json:"username,omitempty"`
-	// refreshable also issues a refresh token, which exchanges the access token
-	// for a new one when it expires.
+	// refreshable also issues a refresh token, which RefreshToken exchanges for
+	// a new access token.
 	Refreshable   bool `protobuf:"varint,6,opt,name=refreshable,proto3" json:"refreshable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2096,6 +2097,120 @@ func (x *CreateTokenResponse) GetRefreshToken() string {
 	return ""
 }
 
+type RefreshTokenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RefreshToken  string                 `protobuf:"bytes,1,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefreshTokenRequest) Reset() {
+	*x = RefreshTokenRequest{}
+	mi := &file_relic_v1_security_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefreshTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefreshTokenRequest) ProtoMessage() {}
+
+func (x *RefreshTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_relic_v1_security_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefreshTokenRequest.ProtoReflect.Descriptor instead.
+func (*RefreshTokenRequest) Descriptor() ([]byte, []int) {
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *RefreshTokenRequest) GetRefreshToken() string {
+	if x != nil {
+		return x.RefreshToken
+	}
+	return ""
+}
+
+type RefreshTokenResponse struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	AccessToken string                 `protobuf:"bytes,1,opt,name=access_token,json=accessToken,proto3" json:"access_token,omitempty"`
+	// expires_in is in seconds; 0 never expires.
+	ExpiresIn int64       `protobuf:"varint,2,opt,name=expires_in,json=expiresIn,proto3" json:"expires_in,omitempty"`
+	Scope     *TokenScope `protobuf:"bytes,3,opt,name=scope,proto3" json:"scope,omitempty"`
+	// refresh_token replaces the one sent, which no longer works.
+	RefreshToken  string `protobuf:"bytes,4,opt,name=refresh_token,json=refreshToken,proto3" json:"refresh_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RefreshTokenResponse) Reset() {
+	*x = RefreshTokenResponse{}
+	mi := &file_relic_v1_security_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RefreshTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RefreshTokenResponse) ProtoMessage() {}
+
+func (x *RefreshTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_relic_v1_security_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RefreshTokenResponse.ProtoReflect.Descriptor instead.
+func (*RefreshTokenResponse) Descriptor() ([]byte, []int) {
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *RefreshTokenResponse) GetAccessToken() string {
+	if x != nil {
+		return x.AccessToken
+	}
+	return ""
+}
+
+func (x *RefreshTokenResponse) GetExpiresIn() int64 {
+	if x != nil {
+		return x.ExpiresIn
+	}
+	return 0
+}
+
+func (x *RefreshTokenResponse) GetScope() *TokenScope {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *RefreshTokenResponse) GetRefreshToken() string {
+	if x != nil {
+		return x.RefreshToken
+	}
+	return ""
+}
+
 // AccessToken is an issued token, without its secret.
 type AccessToken struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
@@ -2115,7 +2230,7 @@ type AccessToken struct {
 
 func (x *AccessToken) Reset() {
 	*x = AccessToken{}
-	mi := &file_relic_v1_security_proto_msgTypes[33]
+	mi := &file_relic_v1_security_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2127,7 +2242,7 @@ func (x *AccessToken) String() string {
 func (*AccessToken) ProtoMessage() {}
 
 func (x *AccessToken) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_security_proto_msgTypes[33]
+	mi := &file_relic_v1_security_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2140,7 +2255,7 @@ func (x *AccessToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AccessToken.ProtoReflect.Descriptor instead.
 func (*AccessToken) Descriptor() ([]byte, []int) {
-	return file_relic_v1_security_proto_rawDescGZIP(), []int{33}
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AccessToken) GetId() string {
@@ -2219,7 +2334,7 @@ type ListTokensRequest struct {
 
 func (x *ListTokensRequest) Reset() {
 	*x = ListTokensRequest{}
-	mi := &file_relic_v1_security_proto_msgTypes[34]
+	mi := &file_relic_v1_security_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2231,7 +2346,7 @@ func (x *ListTokensRequest) String() string {
 func (*ListTokensRequest) ProtoMessage() {}
 
 func (x *ListTokensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_security_proto_msgTypes[34]
+	mi := &file_relic_v1_security_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2244,7 +2359,7 @@ func (x *ListTokensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTokensRequest.ProtoReflect.Descriptor instead.
 func (*ListTokensRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_security_proto_rawDescGZIP(), []int{34}
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListTokensRequest) GetUsername() string {
@@ -2270,7 +2385,7 @@ type ListTokensResponse struct {
 
 func (x *ListTokensResponse) Reset() {
 	*x = ListTokensResponse{}
-	mi := &file_relic_v1_security_proto_msgTypes[35]
+	mi := &file_relic_v1_security_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2282,7 +2397,7 @@ func (x *ListTokensResponse) String() string {
 func (*ListTokensResponse) ProtoMessage() {}
 
 func (x *ListTokensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_security_proto_msgTypes[35]
+	mi := &file_relic_v1_security_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2295,7 +2410,7 @@ func (x *ListTokensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTokensResponse.ProtoReflect.Descriptor instead.
 func (*ListTokensResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_security_proto_rawDescGZIP(), []int{35}
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListTokensResponse) GetTokens() []*AccessToken {
@@ -2314,7 +2429,7 @@ type RevokeTokenRequest struct {
 
 func (x *RevokeTokenRequest) Reset() {
 	*x = RevokeTokenRequest{}
-	mi := &file_relic_v1_security_proto_msgTypes[36]
+	mi := &file_relic_v1_security_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2326,7 +2441,7 @@ func (x *RevokeTokenRequest) String() string {
 func (*RevokeTokenRequest) ProtoMessage() {}
 
 func (x *RevokeTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_security_proto_msgTypes[36]
+	mi := &file_relic_v1_security_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2339,7 +2454,7 @@ func (x *RevokeTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeTokenRequest.ProtoReflect.Descriptor instead.
 func (*RevokeTokenRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_security_proto_rawDescGZIP(), []int{36}
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RevokeTokenRequest) GetId() string {
@@ -2357,7 +2472,7 @@ type RevokeTokenResponse struct {
 
 func (x *RevokeTokenResponse) Reset() {
 	*x = RevokeTokenResponse{}
-	mi := &file_relic_v1_security_proto_msgTypes[37]
+	mi := &file_relic_v1_security_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2369,7 +2484,7 @@ func (x *RevokeTokenResponse) String() string {
 func (*RevokeTokenResponse) ProtoMessage() {}
 
 func (x *RevokeTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_security_proto_msgTypes[37]
+	mi := &file_relic_v1_security_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2382,7 +2497,7 @@ func (x *RevokeTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeTokenResponse.ProtoReflect.Descriptor instead.
 func (*RevokeTokenResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_security_proto_rawDescGZIP(), []int{37}
+	return file_relic_v1_security_proto_rawDescGZIP(), []int{39}
 }
 
 var File_relic_v1_security_proto protoreflect.FileDescriptor
@@ -2502,6 +2617,14 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\n" +
 	"expires_in\x18\x02 \x01(\x03R\texpiresIn\x12*\n" +
 	"\x05scope\x18\x03 \x01(\v2\x14.relic.v1.TokenScopeR\x05scope\x12#\n" +
+	"\rrefresh_token\x18\x04 \x01(\tR\frefreshToken\":\n" +
+	"\x13RefreshTokenRequest\x12#\n" +
+	"\rrefresh_token\x18\x01 \x01(\tR\frefreshToken\"\xa9\x01\n" +
+	"\x14RefreshTokenResponse\x12!\n" +
+	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12\x1d\n" +
+	"\n" +
+	"expires_in\x18\x02 \x01(\x03R\texpiresIn\x12*\n" +
+	"\x05scope\x18\x03 \x01(\v2\x14.relic.v1.TokenScopeR\x05scope\x12#\n" +
 	"\rrefresh_token\x18\x04 \x01(\tR\frefreshToken\"\xc9\x02\n" +
 	"\vAccessToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
@@ -2549,7 +2672,7 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"\x1cTOKEN_SCOPE_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15TOKEN_SCOPE_KIND_USER\x10\x01\x12\x1b\n" +
 	"\x17TOKEN_SCOPE_KIND_GROUPS\x10\x02\x12\x1a\n" +
-	"\x16TOKEN_SCOPE_KIND_ADMIN\x10\x032\x9f\x0e\n" +
+	"\x16TOKEN_SCOPE_KIND_ADMIN\x10\x032\x95\x0f\n" +
 	"\x0fSecurityService\x12_\n" +
 	"\tListUsers\x12\x1a.relic.v1.ListUsersRequest\x1a\x1b.relic.v1.ListUsersResponse\"\x19\x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x0f\x12\r/api/v1/users\x12`\n" +
 	"\aGetUser\x12\x18.relic.v1.GetUserRequest\x1a\x19.relic.v1.GetUserResponse\" \x88\xb5\x18\x04\x82\xd3\xe4\x93\x02\x16\x12\x14/api/v1/users/{name}\x12\x8e\x01\n" +
@@ -2567,7 +2690,8 @@ const file_relic_v1_security_proto_rawDesc = "" +
 	"permissionZ3:\n" +
 	"permission2%/api/v1/permissions/{permission.name}\x1a%/api/v1/permissions/{permission.name}\x12\x81\x01\n" +
 	"\x10DeletePermission\x12!.relic.v1.DeletePermissionRequest\x1a\".relic.v1.DeletePermissionResponse\"&\x88\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1c*\x1a/api/v1/permissions/{name}\x12i\n" +
-	"\vCreateToken\x12\x1c.relic.v1.CreateTokenRequest\x1a\x1d.relic.v1.CreateTokenResponse\"\x1d\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/api/v1/tokens\x12c\n" +
+	"\vCreateToken\x12\x1c.relic.v1.CreateTokenRequest\x1a\x1d.relic.v1.CreateTokenResponse\"\x1d\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/api/v1/tokens\x12t\n" +
+	"\fRefreshToken\x12\x1d.relic.v1.RefreshTokenRequest\x1a\x1e.relic.v1.RefreshTokenResponse\"%\x88\xb5\x18\x01\x82\xd3\xe4\x93\x02\x1b:\x01*\"\x16/api/v1/tokens:refresh\x12c\n" +
 	"\n" +
 	"ListTokens\x12\x1b.relic.v1.ListTokensRequest\x1a\x1c.relic.v1.ListTokensResponse\"\x1a\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x10\x12\x0e/api/v1/tokens\x12k\n" +
 	"\vRevokeToken\x12\x1c.relic.v1.RevokeTokenRequest\x1a\x1d.relic.v1.RevokeTokenResponse\"\x1f\x88\xb5\x18\x02\x82\xd3\xe4\x93\x02\x15*\x13/api/v1/tokens/{id}B~\n" +
@@ -2586,7 +2710,7 @@ func file_relic_v1_security_proto_rawDescGZIP() []byte {
 }
 
 var file_relic_v1_security_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_relic_v1_security_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_relic_v1_security_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_relic_v1_security_proto_goTypes = []any{
 	(Realm)(0),                       // 0: relic.v1.Realm
 	(Action)(0),                      // 1: relic.v1.Action
@@ -2626,25 +2750,27 @@ var file_relic_v1_security_proto_goTypes = []any{
 	(*TokenScope)(nil),               // 35: relic.v1.TokenScope
 	(*CreateTokenRequest)(nil),       // 36: relic.v1.CreateTokenRequest
 	(*CreateTokenResponse)(nil),      // 37: relic.v1.CreateTokenResponse
-	(*AccessToken)(nil),              // 38: relic.v1.AccessToken
-	(*ListTokensRequest)(nil),        // 39: relic.v1.ListTokensRequest
-	(*ListTokensResponse)(nil),       // 40: relic.v1.ListTokensResponse
-	(*RevokeTokenRequest)(nil),       // 41: relic.v1.RevokeTokenRequest
-	(*RevokeTokenResponse)(nil),      // 42: relic.v1.RevokeTokenResponse
-	(*fieldmaskpb.FieldMask)(nil),    // 43: google.protobuf.FieldMask
-	(*timestamppb.Timestamp)(nil),    // 44: google.protobuf.Timestamp
+	(*RefreshTokenRequest)(nil),      // 38: relic.v1.RefreshTokenRequest
+	(*RefreshTokenResponse)(nil),     // 39: relic.v1.RefreshTokenResponse
+	(*AccessToken)(nil),              // 40: relic.v1.AccessToken
+	(*ListTokensRequest)(nil),        // 41: relic.v1.ListTokensRequest
+	(*ListTokensResponse)(nil),       // 42: relic.v1.ListTokensResponse
+	(*RevokeTokenRequest)(nil),       // 43: relic.v1.RevokeTokenRequest
+	(*RevokeTokenResponse)(nil),      // 44: relic.v1.RevokeTokenResponse
+	(*fieldmaskpb.FieldMask)(nil),    // 45: google.protobuf.FieldMask
+	(*timestamppb.Timestamp)(nil),    // 46: google.protobuf.Timestamp
 }
 var file_relic_v1_security_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.User.realm:type_name -> relic.v1.Realm
 	5,  // 1: relic.v1.ListUsersResponse.users:type_name -> relic.v1.User
 	5,  // 2: relic.v1.GetUserResponse.user:type_name -> relic.v1.User
 	5,  // 3: relic.v1.PutUserRequest.user:type_name -> relic.v1.User
-	43, // 4: relic.v1.PutUserRequest.update_mask:type_name -> google.protobuf.FieldMask
+	45, // 4: relic.v1.PutUserRequest.update_mask:type_name -> google.protobuf.FieldMask
 	5,  // 5: relic.v1.PutUserResponse.user:type_name -> relic.v1.User
 	14, // 6: relic.v1.ListGroupsResponse.groups:type_name -> relic.v1.Group
 	14, // 7: relic.v1.GetGroupResponse.group:type_name -> relic.v1.Group
 	14, // 8: relic.v1.PutGroupRequest.group:type_name -> relic.v1.Group
-	43, // 9: relic.v1.PutGroupRequest.update_mask:type_name -> google.protobuf.FieldMask
+	45, // 9: relic.v1.PutGroupRequest.update_mask:type_name -> google.protobuf.FieldMask
 	14, // 10: relic.v1.PutGroupResponse.group:type_name -> relic.v1.Group
 	3,  // 11: relic.v1.RepositorySelector.sets:type_name -> relic.v1.RepositorySet
 	1,  // 12: relic.v1.PermissionGrant.actions:type_name -> relic.v1.Action
@@ -2655,50 +2781,53 @@ var file_relic_v1_security_proto_depIdxs = []int32{
 	26, // 17: relic.v1.ListPermissionsResponse.permissions:type_name -> relic.v1.Permission
 	26, // 18: relic.v1.GetPermissionResponse.permission:type_name -> relic.v1.Permission
 	26, // 19: relic.v1.PutPermissionRequest.permission:type_name -> relic.v1.Permission
-	43, // 20: relic.v1.PutPermissionRequest.update_mask:type_name -> google.protobuf.FieldMask
+	45, // 20: relic.v1.PutPermissionRequest.update_mask:type_name -> google.protobuf.FieldMask
 	26, // 21: relic.v1.PutPermissionResponse.permission:type_name -> relic.v1.Permission
 	4,  // 22: relic.v1.TokenScope.kind:type_name -> relic.v1.TokenScopeKind
 	35, // 23: relic.v1.CreateTokenRequest.scope:type_name -> relic.v1.TokenScope
 	35, // 24: relic.v1.CreateTokenResponse.scope:type_name -> relic.v1.TokenScope
-	35, // 25: relic.v1.AccessToken.scope:type_name -> relic.v1.TokenScope
-	44, // 26: relic.v1.AccessToken.created:type_name -> google.protobuf.Timestamp
-	44, // 27: relic.v1.AccessToken.expires:type_name -> google.protobuf.Timestamp
-	38, // 28: relic.v1.ListTokensResponse.tokens:type_name -> relic.v1.AccessToken
-	6,  // 29: relic.v1.SecurityService.ListUsers:input_type -> relic.v1.ListUsersRequest
-	8,  // 30: relic.v1.SecurityService.GetUser:input_type -> relic.v1.GetUserRequest
-	10, // 31: relic.v1.SecurityService.PutUser:input_type -> relic.v1.PutUserRequest
-	12, // 32: relic.v1.SecurityService.DeleteUser:input_type -> relic.v1.DeleteUserRequest
-	15, // 33: relic.v1.SecurityService.ListGroups:input_type -> relic.v1.ListGroupsRequest
-	17, // 34: relic.v1.SecurityService.GetGroup:input_type -> relic.v1.GetGroupRequest
-	19, // 35: relic.v1.SecurityService.PutGroup:input_type -> relic.v1.PutGroupRequest
-	21, // 36: relic.v1.SecurityService.DeleteGroup:input_type -> relic.v1.DeleteGroupRequest
-	27, // 37: relic.v1.SecurityService.ListPermissions:input_type -> relic.v1.ListPermissionsRequest
-	29, // 38: relic.v1.SecurityService.GetPermission:input_type -> relic.v1.GetPermissionRequest
-	31, // 39: relic.v1.SecurityService.PutPermission:input_type -> relic.v1.PutPermissionRequest
-	33, // 40: relic.v1.SecurityService.DeletePermission:input_type -> relic.v1.DeletePermissionRequest
-	36, // 41: relic.v1.SecurityService.CreateToken:input_type -> relic.v1.CreateTokenRequest
-	39, // 42: relic.v1.SecurityService.ListTokens:input_type -> relic.v1.ListTokensRequest
-	41, // 43: relic.v1.SecurityService.RevokeToken:input_type -> relic.v1.RevokeTokenRequest
-	7,  // 44: relic.v1.SecurityService.ListUsers:output_type -> relic.v1.ListUsersResponse
-	9,  // 45: relic.v1.SecurityService.GetUser:output_type -> relic.v1.GetUserResponse
-	11, // 46: relic.v1.SecurityService.PutUser:output_type -> relic.v1.PutUserResponse
-	13, // 47: relic.v1.SecurityService.DeleteUser:output_type -> relic.v1.DeleteUserResponse
-	16, // 48: relic.v1.SecurityService.ListGroups:output_type -> relic.v1.ListGroupsResponse
-	18, // 49: relic.v1.SecurityService.GetGroup:output_type -> relic.v1.GetGroupResponse
-	20, // 50: relic.v1.SecurityService.PutGroup:output_type -> relic.v1.PutGroupResponse
-	22, // 51: relic.v1.SecurityService.DeleteGroup:output_type -> relic.v1.DeleteGroupResponse
-	28, // 52: relic.v1.SecurityService.ListPermissions:output_type -> relic.v1.ListPermissionsResponse
-	30, // 53: relic.v1.SecurityService.GetPermission:output_type -> relic.v1.GetPermissionResponse
-	32, // 54: relic.v1.SecurityService.PutPermission:output_type -> relic.v1.PutPermissionResponse
-	34, // 55: relic.v1.SecurityService.DeletePermission:output_type -> relic.v1.DeletePermissionResponse
-	37, // 56: relic.v1.SecurityService.CreateToken:output_type -> relic.v1.CreateTokenResponse
-	40, // 57: relic.v1.SecurityService.ListTokens:output_type -> relic.v1.ListTokensResponse
-	42, // 58: relic.v1.SecurityService.RevokeToken:output_type -> relic.v1.RevokeTokenResponse
-	44, // [44:59] is the sub-list for method output_type
-	29, // [29:44] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	35, // 25: relic.v1.RefreshTokenResponse.scope:type_name -> relic.v1.TokenScope
+	35, // 26: relic.v1.AccessToken.scope:type_name -> relic.v1.TokenScope
+	46, // 27: relic.v1.AccessToken.created:type_name -> google.protobuf.Timestamp
+	46, // 28: relic.v1.AccessToken.expires:type_name -> google.protobuf.Timestamp
+	40, // 29: relic.v1.ListTokensResponse.tokens:type_name -> relic.v1.AccessToken
+	6,  // 30: relic.v1.SecurityService.ListUsers:input_type -> relic.v1.ListUsersRequest
+	8,  // 31: relic.v1.SecurityService.GetUser:input_type -> relic.v1.GetUserRequest
+	10, // 32: relic.v1.SecurityService.PutUser:input_type -> relic.v1.PutUserRequest
+	12, // 33: relic.v1.SecurityService.DeleteUser:input_type -> relic.v1.DeleteUserRequest
+	15, // 34: relic.v1.SecurityService.ListGroups:input_type -> relic.v1.ListGroupsRequest
+	17, // 35: relic.v1.SecurityService.GetGroup:input_type -> relic.v1.GetGroupRequest
+	19, // 36: relic.v1.SecurityService.PutGroup:input_type -> relic.v1.PutGroupRequest
+	21, // 37: relic.v1.SecurityService.DeleteGroup:input_type -> relic.v1.DeleteGroupRequest
+	27, // 38: relic.v1.SecurityService.ListPermissions:input_type -> relic.v1.ListPermissionsRequest
+	29, // 39: relic.v1.SecurityService.GetPermission:input_type -> relic.v1.GetPermissionRequest
+	31, // 40: relic.v1.SecurityService.PutPermission:input_type -> relic.v1.PutPermissionRequest
+	33, // 41: relic.v1.SecurityService.DeletePermission:input_type -> relic.v1.DeletePermissionRequest
+	36, // 42: relic.v1.SecurityService.CreateToken:input_type -> relic.v1.CreateTokenRequest
+	38, // 43: relic.v1.SecurityService.RefreshToken:input_type -> relic.v1.RefreshTokenRequest
+	41, // 44: relic.v1.SecurityService.ListTokens:input_type -> relic.v1.ListTokensRequest
+	43, // 45: relic.v1.SecurityService.RevokeToken:input_type -> relic.v1.RevokeTokenRequest
+	7,  // 46: relic.v1.SecurityService.ListUsers:output_type -> relic.v1.ListUsersResponse
+	9,  // 47: relic.v1.SecurityService.GetUser:output_type -> relic.v1.GetUserResponse
+	11, // 48: relic.v1.SecurityService.PutUser:output_type -> relic.v1.PutUserResponse
+	13, // 49: relic.v1.SecurityService.DeleteUser:output_type -> relic.v1.DeleteUserResponse
+	16, // 50: relic.v1.SecurityService.ListGroups:output_type -> relic.v1.ListGroupsResponse
+	18, // 51: relic.v1.SecurityService.GetGroup:output_type -> relic.v1.GetGroupResponse
+	20, // 52: relic.v1.SecurityService.PutGroup:output_type -> relic.v1.PutGroupResponse
+	22, // 53: relic.v1.SecurityService.DeleteGroup:output_type -> relic.v1.DeleteGroupResponse
+	28, // 54: relic.v1.SecurityService.ListPermissions:output_type -> relic.v1.ListPermissionsResponse
+	30, // 55: relic.v1.SecurityService.GetPermission:output_type -> relic.v1.GetPermissionResponse
+	32, // 56: relic.v1.SecurityService.PutPermission:output_type -> relic.v1.PutPermissionResponse
+	34, // 57: relic.v1.SecurityService.DeletePermission:output_type -> relic.v1.DeletePermissionResponse
+	37, // 58: relic.v1.SecurityService.CreateToken:output_type -> relic.v1.CreateTokenResponse
+	39, // 59: relic.v1.SecurityService.RefreshToken:output_type -> relic.v1.RefreshTokenResponse
+	42, // 60: relic.v1.SecurityService.ListTokens:output_type -> relic.v1.ListTokensResponse
+	44, // 61: relic.v1.SecurityService.RevokeToken:output_type -> relic.v1.RevokeTokenResponse
+	46, // [46:62] is the sub-list for method output_type
+	30, // [30:46] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_security_proto_init() }
@@ -2720,7 +2849,7 @@ func file_relic_v1_security_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_relic_v1_security_proto_rawDesc), len(file_relic_v1_security_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   38,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

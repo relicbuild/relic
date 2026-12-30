@@ -97,7 +97,8 @@ const (
 	// SCAN_STATUS_PARTIAL: some content could not be cataloged.
 	ScanStatus_SCAN_STATUS_PARTIAL ScanStatus = 4
 	ScanStatus_SCAN_STATUS_FAILED  ScanStatus = 5
-	// SCAN_STATUS_SKIPPED: the file is too large or not a package.
+	// SCAN_STATUS_SKIPPED: the file is too large or not a package, or no
+	// platform image of a multi-platform image is stored.
 	ScanStatus_SCAN_STATUS_SKIPPED ScanStatus = 6
 	// SCAN_STATUS_UNAVAILABLE: the file waits for a scan, but Relic Scan is
 	// off: no worker that runs it reported lately.
@@ -588,7 +589,11 @@ type ItemScan struct {
 	// licenses in files, and code that loading a model would run.
 	Issues []*ScanIssue `protobuf:"bytes,8,rep,name=issues,proto3" json:"issues,omitempty"`
 	// risks are the components' operational risks.
-	Risks         []*OperationalRisk `protobuf:"bytes,9,rep,name=risks,proto3" json:"risks,omitempty"`
+	Risks []*OperationalRisk `protobuf:"bytes,9,rep,name=risks,proto3" json:"risks,omitempty"`
+	// platforms are the images of a multi-platform image. The status is then
+	// the worst of the stored ones, and the findings, issues and risks are
+	// theirs together.
+	Platforms     []*PlatformScan `protobuf:"bytes,10,rep,name=platforms,proto3" json:"platforms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -686,6 +691,102 @@ func (x *ItemScan) GetRisks() []*OperationalRisk {
 	return nil
 }
 
+func (x *ItemScan) GetPlatforms() []*PlatformScan {
+	if x != nil {
+		return x.Platforms
+	}
+	return nil
+}
+
+// PlatformScan is the scan of one image of a multi-platform image.
+type PlatformScan struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// platform is the operating system and architecture, such as linux/arm64.
+	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
+	// path is the image's folder in the repository.
+	Path string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	// status is SCAN_STATUS_NONE for an image the repository does not store.
+	Status     ScanStatus `protobuf:"varint,3,opt,name=status,proto3,enum=relic.v1.ScanStatus" json:"status,omitempty"`
+	Reason     string     `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	Components int32      `protobuf:"varint,5,opt,name=components,proto3" json:"components,omitempty"`
+	// counts counts the findings by severity.
+	Counts        map[string]int32 `protobuf:"bytes,6,rep,name=counts,proto3" json:"counts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlatformScan) Reset() {
+	*x = PlatformScan{}
+	mi := &file_relic_v1_scan_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlatformScan) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlatformScan) ProtoMessage() {}
+
+func (x *PlatformScan) ProtoReflect() protoreflect.Message {
+	mi := &file_relic_v1_scan_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlatformScan.ProtoReflect.Descriptor instead.
+func (*PlatformScan) Descriptor() ([]byte, []int) {
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PlatformScan) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *PlatformScan) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *PlatformScan) GetStatus() ScanStatus {
+	if x != nil {
+		return x.Status
+	}
+	return ScanStatus_SCAN_STATUS_UNSPECIFIED
+}
+
+func (x *PlatformScan) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *PlatformScan) GetComponents() int32 {
+	if x != nil {
+		return x.Components
+	}
+	return 0
+}
+
+func (x *PlatformScan) GetCounts() map[string]int32 {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
 // OperationalRisk is a risk a scanned component carries: past or near end
 // of life, deprecated or unmaintained.
 type OperationalRisk struct {
@@ -711,7 +812,7 @@ type OperationalRisk struct {
 
 func (x *OperationalRisk) Reset() {
 	*x = OperationalRisk{}
-	mi := &file_relic_v1_scan_proto_msgTypes[3]
+	mi := &file_relic_v1_scan_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +824,7 @@ func (x *OperationalRisk) String() string {
 func (*OperationalRisk) ProtoMessage() {}
 
 func (x *OperationalRisk) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[3]
+	mi := &file_relic_v1_scan_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +837,7 @@ func (x *OperationalRisk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperationalRisk.ProtoReflect.Descriptor instead.
 func (*OperationalRisk) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{3}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *OperationalRisk) GetKind() string {
@@ -832,7 +933,7 @@ type ListOperationalRisksRequest struct {
 
 func (x *ListOperationalRisksRequest) Reset() {
 	*x = ListOperationalRisksRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[4]
+	mi := &file_relic_v1_scan_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -844,7 +945,7 @@ func (x *ListOperationalRisksRequest) String() string {
 func (*ListOperationalRisksRequest) ProtoMessage() {}
 
 func (x *ListOperationalRisksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[4]
+	mi := &file_relic_v1_scan_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -857,7 +958,7 @@ func (x *ListOperationalRisksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOperationalRisksRequest.ProtoReflect.Descriptor instead.
 func (*ListOperationalRisksRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{4}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListOperationalRisksRequest) GetKind() string {
@@ -905,7 +1006,7 @@ type ListOperationalRisksResponse struct {
 
 func (x *ListOperationalRisksResponse) Reset() {
 	*x = ListOperationalRisksResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[5]
+	mi := &file_relic_v1_scan_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -917,7 +1018,7 @@ func (x *ListOperationalRisksResponse) String() string {
 func (*ListOperationalRisksResponse) ProtoMessage() {}
 
 func (x *ListOperationalRisksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[5]
+	mi := &file_relic_v1_scan_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -930,7 +1031,7 @@ func (x *ListOperationalRisksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOperationalRisksResponse.ProtoReflect.Descriptor instead.
 func (*ListOperationalRisksResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{5}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListOperationalRisksResponse) GetRisks() []*OperationalRisk {
@@ -955,7 +1056,7 @@ type GetEndOfLifeStatusRequest struct {
 
 func (x *GetEndOfLifeStatusRequest) Reset() {
 	*x = GetEndOfLifeStatusRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[6]
+	mi := &file_relic_v1_scan_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -967,7 +1068,7 @@ func (x *GetEndOfLifeStatusRequest) String() string {
 func (*GetEndOfLifeStatusRequest) ProtoMessage() {}
 
 func (x *GetEndOfLifeStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[6]
+	mi := &file_relic_v1_scan_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -980,7 +1081,7 @@ func (x *GetEndOfLifeStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEndOfLifeStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetEndOfLifeStatusRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{6}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{7}
 }
 
 type GetEndOfLifeStatusResponse struct {
@@ -996,7 +1097,7 @@ type GetEndOfLifeStatusResponse struct {
 
 func (x *GetEndOfLifeStatusResponse) Reset() {
 	*x = GetEndOfLifeStatusResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[7]
+	mi := &file_relic_v1_scan_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1008,7 +1109,7 @@ func (x *GetEndOfLifeStatusResponse) String() string {
 func (*GetEndOfLifeStatusResponse) ProtoMessage() {}
 
 func (x *GetEndOfLifeStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[7]
+	mi := &file_relic_v1_scan_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1021,7 +1122,7 @@ func (x *GetEndOfLifeStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetEndOfLifeStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetEndOfLifeStatusResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{7}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetEndOfLifeStatusResponse) GetSource() string {
@@ -1077,7 +1178,7 @@ type ScanIssue struct {
 
 func (x *ScanIssue) Reset() {
 	*x = ScanIssue{}
-	mi := &file_relic_v1_scan_proto_msgTypes[8]
+	mi := &file_relic_v1_scan_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1089,7 +1190,7 @@ func (x *ScanIssue) String() string {
 func (*ScanIssue) ProtoMessage() {}
 
 func (x *ScanIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[8]
+	mi := &file_relic_v1_scan_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1102,7 +1203,7 @@ func (x *ScanIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanIssue.ProtoReflect.Descriptor instead.
 func (*ScanIssue) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{8}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ScanIssue) GetAnalyzer() string {
@@ -1178,7 +1279,7 @@ type GetItemScanRequest struct {
 
 func (x *GetItemScanRequest) Reset() {
 	*x = GetItemScanRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[9]
+	mi := &file_relic_v1_scan_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1190,7 +1291,7 @@ func (x *GetItemScanRequest) String() string {
 func (*GetItemScanRequest) ProtoMessage() {}
 
 func (x *GetItemScanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[9]
+	mi := &file_relic_v1_scan_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1203,7 +1304,7 @@ func (x *GetItemScanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemScanRequest.ProtoReflect.Descriptor instead.
 func (*GetItemScanRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{9}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetItemScanRequest) GetRepository() string {
@@ -1229,7 +1330,7 @@ type GetItemScanResponse struct {
 
 func (x *GetItemScanResponse) Reset() {
 	*x = GetItemScanResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[10]
+	mi := &file_relic_v1_scan_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1241,7 +1342,7 @@ func (x *GetItemScanResponse) String() string {
 func (*GetItemScanResponse) ProtoMessage() {}
 
 func (x *GetItemScanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[10]
+	mi := &file_relic_v1_scan_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1254,7 +1355,7 @@ func (x *GetItemScanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemScanResponse.ProtoReflect.Descriptor instead.
 func (*GetItemScanResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{10}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetItemScanResponse) GetScan() *ItemScan {
@@ -1274,7 +1375,7 @@ type GetItemSbomRequest struct {
 
 func (x *GetItemSbomRequest) Reset() {
 	*x = GetItemSbomRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[11]
+	mi := &file_relic_v1_scan_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1286,7 +1387,7 @@ func (x *GetItemSbomRequest) String() string {
 func (*GetItemSbomRequest) ProtoMessage() {}
 
 func (x *GetItemSbomRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[11]
+	mi := &file_relic_v1_scan_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1299,7 +1400,7 @@ func (x *GetItemSbomRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemSbomRequest.ProtoReflect.Descriptor instead.
 func (*GetItemSbomRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{11}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetItemSbomRequest) GetRepository() string {
@@ -1327,7 +1428,7 @@ type ComponentLocation struct {
 
 func (x *ComponentLocation) Reset() {
 	*x = ComponentLocation{}
-	mi := &file_relic_v1_scan_proto_msgTypes[12]
+	mi := &file_relic_v1_scan_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1339,7 +1440,7 @@ func (x *ComponentLocation) String() string {
 func (*ComponentLocation) ProtoMessage() {}
 
 func (x *ComponentLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[12]
+	mi := &file_relic_v1_scan_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1352,7 +1453,7 @@ func (x *ComponentLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ComponentLocation.ProtoReflect.Descriptor instead.
 func (*ComponentLocation) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{12}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ComponentLocation) GetPath() string {
@@ -1391,7 +1492,7 @@ type Component struct {
 
 func (x *Component) Reset() {
 	*x = Component{}
-	mi := &file_relic_v1_scan_proto_msgTypes[13]
+	mi := &file_relic_v1_scan_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1504,7 @@ func (x *Component) String() string {
 func (*Component) ProtoMessage() {}
 
 func (x *Component) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[13]
+	mi := &file_relic_v1_scan_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1517,7 @@ func (x *Component) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Component.ProtoReflect.Descriptor instead.
 func (*Component) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{13}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Component) GetName() string {
@@ -1491,7 +1592,7 @@ type LicenseViolation struct {
 
 func (x *LicenseViolation) Reset() {
 	*x = LicenseViolation{}
-	mi := &file_relic_v1_scan_proto_msgTypes[14]
+	mi := &file_relic_v1_scan_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1503,7 +1604,7 @@ func (x *LicenseViolation) String() string {
 func (*LicenseViolation) ProtoMessage() {}
 
 func (x *LicenseViolation) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[14]
+	mi := &file_relic_v1_scan_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1516,7 +1617,7 @@ func (x *LicenseViolation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LicenseViolation.ProtoReflect.Descriptor instead.
 func (*LicenseViolation) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{14}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *LicenseViolation) GetLicense() string {
@@ -1571,7 +1672,7 @@ type GetItemSbomResponse struct {
 
 func (x *GetItemSbomResponse) Reset() {
 	*x = GetItemSbomResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[15]
+	mi := &file_relic_v1_scan_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1583,7 +1684,7 @@ func (x *GetItemSbomResponse) String() string {
 func (*GetItemSbomResponse) ProtoMessage() {}
 
 func (x *GetItemSbomResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[15]
+	mi := &file_relic_v1_scan_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1596,7 +1697,7 @@ func (x *GetItemSbomResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetItemSbomResponse.ProtoReflect.Descriptor instead.
 func (*GetItemSbomResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{15}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetItemSbomResponse) GetSource() string {
@@ -1639,7 +1740,7 @@ type FindingOccurrence struct {
 
 func (x *FindingOccurrence) Reset() {
 	*x = FindingOccurrence{}
-	mi := &file_relic_v1_scan_proto_msgTypes[16]
+	mi := &file_relic_v1_scan_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1651,7 +1752,7 @@ func (x *FindingOccurrence) String() string {
 func (*FindingOccurrence) ProtoMessage() {}
 
 func (x *FindingOccurrence) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[16]
+	mi := &file_relic_v1_scan_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1664,7 +1765,7 @@ func (x *FindingOccurrence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindingOccurrence.ProtoReflect.Descriptor instead.
 func (*FindingOccurrence) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{16}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *FindingOccurrence) GetId() string {
@@ -1781,7 +1882,7 @@ type ListFindingsRequest struct {
 
 func (x *ListFindingsRequest) Reset() {
 	*x = ListFindingsRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[17]
+	mi := &file_relic_v1_scan_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1793,7 +1894,7 @@ func (x *ListFindingsRequest) String() string {
 func (*ListFindingsRequest) ProtoMessage() {}
 
 func (x *ListFindingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[17]
+	mi := &file_relic_v1_scan_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1806,7 +1907,7 @@ func (x *ListFindingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFindingsRequest.ProtoReflect.Descriptor instead.
 func (*ListFindingsRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{17}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListFindingsRequest) GetSeverity() Severity {
@@ -1882,7 +1983,7 @@ type ListFindingsResponse struct {
 
 func (x *ListFindingsResponse) Reset() {
 	*x = ListFindingsResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[18]
+	mi := &file_relic_v1_scan_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1894,7 +1995,7 @@ func (x *ListFindingsResponse) String() string {
 func (*ListFindingsResponse) ProtoMessage() {}
 
 func (x *ListFindingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[18]
+	mi := &file_relic_v1_scan_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1907,7 +2008,7 @@ func (x *ListFindingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFindingsResponse.ProtoReflect.Descriptor instead.
 func (*ListFindingsResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{18}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListFindingsResponse) GetFindings() []*FindingOccurrence {
@@ -1947,7 +2048,7 @@ type CveSummary struct {
 
 func (x *CveSummary) Reset() {
 	*x = CveSummary{}
-	mi := &file_relic_v1_scan_proto_msgTypes[19]
+	mi := &file_relic_v1_scan_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1959,7 +2060,7 @@ func (x *CveSummary) String() string {
 func (*CveSummary) ProtoMessage() {}
 
 func (x *CveSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[19]
+	mi := &file_relic_v1_scan_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1972,7 +2073,7 @@ func (x *CveSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CveSummary.ProtoReflect.Descriptor instead.
 func (*CveSummary) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{19}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CveSummary) GetId() string {
@@ -2078,7 +2179,7 @@ type CveFeed struct {
 
 func (x *CveFeed) Reset() {
 	*x = CveFeed{}
-	mi := &file_relic_v1_scan_proto_msgTypes[20]
+	mi := &file_relic_v1_scan_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2090,7 +2191,7 @@ func (x *CveFeed) String() string {
 func (*CveFeed) ProtoMessage() {}
 
 func (x *CveFeed) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[20]
+	mi := &file_relic_v1_scan_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2103,7 +2204,7 @@ func (x *CveFeed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CveFeed.ProtoReflect.Descriptor instead.
 func (*CveFeed) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{20}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CveFeed) GetName() string {
@@ -2144,7 +2245,7 @@ type ListCvesRequest struct {
 
 func (x *ListCvesRequest) Reset() {
 	*x = ListCvesRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[21]
+	mi := &file_relic_v1_scan_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2156,7 +2257,7 @@ func (x *ListCvesRequest) String() string {
 func (*ListCvesRequest) ProtoMessage() {}
 
 func (x *ListCvesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[21]
+	mi := &file_relic_v1_scan_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2169,7 +2270,7 @@ func (x *ListCvesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCvesRequest.ProtoReflect.Descriptor instead.
 func (*ListCvesRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{21}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListCvesRequest) GetQuery() string {
@@ -2232,7 +2333,7 @@ type ListCvesResponse struct {
 
 func (x *ListCvesResponse) Reset() {
 	*x = ListCvesResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[22]
+	mi := &file_relic_v1_scan_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2244,7 +2345,7 @@ func (x *ListCvesResponse) String() string {
 func (*ListCvesResponse) ProtoMessage() {}
 
 func (x *ListCvesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[22]
+	mi := &file_relic_v1_scan_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2257,7 +2358,7 @@ func (x *ListCvesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCvesResponse.ProtoReflect.Descriptor instead.
 func (*ListCvesResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{22}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListCvesResponse) GetCves() []*CveSummary {
@@ -2298,7 +2399,7 @@ type AffectedFile struct {
 
 func (x *AffectedFile) Reset() {
 	*x = AffectedFile{}
-	mi := &file_relic_v1_scan_proto_msgTypes[23]
+	mi := &file_relic_v1_scan_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2310,7 +2411,7 @@ func (x *AffectedFile) String() string {
 func (*AffectedFile) ProtoMessage() {}
 
 func (x *AffectedFile) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[23]
+	mi := &file_relic_v1_scan_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2323,7 +2424,7 @@ func (x *AffectedFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AffectedFile.ProtoReflect.Descriptor instead.
 func (*AffectedFile) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{23}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AffectedFile) GetFinding() string {
@@ -2407,7 +2508,7 @@ type Cve struct {
 
 func (x *Cve) Reset() {
 	*x = Cve{}
-	mi := &file_relic_v1_scan_proto_msgTypes[24]
+	mi := &file_relic_v1_scan_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2419,7 +2520,7 @@ func (x *Cve) String() string {
 func (*Cve) ProtoMessage() {}
 
 func (x *Cve) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[24]
+	mi := &file_relic_v1_scan_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2432,7 +2533,7 @@ func (x *Cve) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cve.ProtoReflect.Descriptor instead.
 func (*Cve) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{24}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Cve) GetSummary() *CveSummary {
@@ -2556,7 +2657,7 @@ type GetCveRequest struct {
 
 func (x *GetCveRequest) Reset() {
 	*x = GetCveRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[25]
+	mi := &file_relic_v1_scan_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2568,7 +2669,7 @@ func (x *GetCveRequest) String() string {
 func (*GetCveRequest) ProtoMessage() {}
 
 func (x *GetCveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[25]
+	mi := &file_relic_v1_scan_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2581,7 +2682,7 @@ func (x *GetCveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCveRequest.ProtoReflect.Descriptor instead.
 func (*GetCveRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{25}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetCveRequest) GetId() string {
@@ -2600,7 +2701,7 @@ type GetCveResponse struct {
 
 func (x *GetCveResponse) Reset() {
 	*x = GetCveResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[26]
+	mi := &file_relic_v1_scan_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2612,7 +2713,7 @@ func (x *GetCveResponse) String() string {
 func (*GetCveResponse) ProtoMessage() {}
 
 func (x *GetCveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[26]
+	mi := &file_relic_v1_scan_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2625,7 +2726,7 @@ func (x *GetCveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCveResponse.ProtoReflect.Descriptor instead.
 func (*GetCveResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{26}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *GetCveResponse) GetCve() *Cve {
@@ -2682,7 +2783,7 @@ type PolicyRule struct {
 
 func (x *PolicyRule) Reset() {
 	*x = PolicyRule{}
-	mi := &file_relic_v1_scan_proto_msgTypes[27]
+	mi := &file_relic_v1_scan_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2694,7 +2795,7 @@ func (x *PolicyRule) String() string {
 func (*PolicyRule) ProtoMessage() {}
 
 func (x *PolicyRule) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[27]
+	mi := &file_relic_v1_scan_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2707,7 +2808,7 @@ func (x *PolicyRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyRule.ProtoReflect.Descriptor instead.
 func (*PolicyRule) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{27}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PolicyRule) GetName() string {
@@ -2863,7 +2964,7 @@ type Policy struct {
 
 func (x *Policy) Reset() {
 	*x = Policy{}
-	mi := &file_relic_v1_scan_proto_msgTypes[28]
+	mi := &file_relic_v1_scan_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2875,7 +2976,7 @@ func (x *Policy) String() string {
 func (*Policy) ProtoMessage() {}
 
 func (x *Policy) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[28]
+	mi := &file_relic_v1_scan_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2888,7 +2989,7 @@ func (x *Policy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Policy.ProtoReflect.Descriptor instead.
 func (*Policy) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{28}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Policy) GetName() string {
@@ -2927,7 +3028,7 @@ type ListPoliciesRequest struct {
 
 func (x *ListPoliciesRequest) Reset() {
 	*x = ListPoliciesRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[29]
+	mi := &file_relic_v1_scan_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2939,7 +3040,7 @@ func (x *ListPoliciesRequest) String() string {
 func (*ListPoliciesRequest) ProtoMessage() {}
 
 func (x *ListPoliciesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[29]
+	mi := &file_relic_v1_scan_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2952,7 +3053,7 @@ func (x *ListPoliciesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPoliciesRequest.ProtoReflect.Descriptor instead.
 func (*ListPoliciesRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{29}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{30}
 }
 
 type ListPoliciesResponse struct {
@@ -2964,7 +3065,7 @@ type ListPoliciesResponse struct {
 
 func (x *ListPoliciesResponse) Reset() {
 	*x = ListPoliciesResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[30]
+	mi := &file_relic_v1_scan_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2976,7 +3077,7 @@ func (x *ListPoliciesResponse) String() string {
 func (*ListPoliciesResponse) ProtoMessage() {}
 
 func (x *ListPoliciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[30]
+	mi := &file_relic_v1_scan_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2989,7 +3090,7 @@ func (x *ListPoliciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPoliciesResponse.ProtoReflect.Descriptor instead.
 func (*ListPoliciesResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{30}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListPoliciesResponse) GetPolicies() []*Policy {
@@ -3016,7 +3117,7 @@ type PutPolicyRequest struct {
 
 func (x *PutPolicyRequest) Reset() {
 	*x = PutPolicyRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[31]
+	mi := &file_relic_v1_scan_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3028,7 +3129,7 @@ func (x *PutPolicyRequest) String() string {
 func (*PutPolicyRequest) ProtoMessage() {}
 
 func (x *PutPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[31]
+	mi := &file_relic_v1_scan_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3041,7 +3142,7 @@ func (x *PutPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPolicyRequest.ProtoReflect.Descriptor instead.
 func (*PutPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{31}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *PutPolicyRequest) GetPolicy() *Policy {
@@ -3073,7 +3174,7 @@ type PutPolicyResponse struct {
 
 func (x *PutPolicyResponse) Reset() {
 	*x = PutPolicyResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[32]
+	mi := &file_relic_v1_scan_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3085,7 +3186,7 @@ func (x *PutPolicyResponse) String() string {
 func (*PutPolicyResponse) ProtoMessage() {}
 
 func (x *PutPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[32]
+	mi := &file_relic_v1_scan_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3098,7 +3199,7 @@ func (x *PutPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutPolicyResponse.ProtoReflect.Descriptor instead.
 func (*PutPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{32}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{33}
 }
 
 type DeletePolicyRequest struct {
@@ -3110,7 +3211,7 @@ type DeletePolicyRequest struct {
 
 func (x *DeletePolicyRequest) Reset() {
 	*x = DeletePolicyRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[33]
+	mi := &file_relic_v1_scan_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3122,7 +3223,7 @@ func (x *DeletePolicyRequest) String() string {
 func (*DeletePolicyRequest) ProtoMessage() {}
 
 func (x *DeletePolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[33]
+	mi := &file_relic_v1_scan_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3135,7 +3236,7 @@ func (x *DeletePolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePolicyRequest.ProtoReflect.Descriptor instead.
 func (*DeletePolicyRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{33}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *DeletePolicyRequest) GetName() string {
@@ -3153,7 +3254,7 @@ type DeletePolicyResponse struct {
 
 func (x *DeletePolicyResponse) Reset() {
 	*x = DeletePolicyResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[34]
+	mi := &file_relic_v1_scan_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3165,7 +3266,7 @@ func (x *DeletePolicyResponse) String() string {
 func (*DeletePolicyResponse) ProtoMessage() {}
 
 func (x *DeletePolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[34]
+	mi := &file_relic_v1_scan_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3178,7 +3279,7 @@ func (x *DeletePolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePolicyResponse.ProtoReflect.Descriptor instead.
 func (*DeletePolicyResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{34}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{35}
 }
 
 // WatchScope is what a watch covers of one kind of resource: all of them,
@@ -3194,7 +3295,7 @@ type WatchScope struct {
 
 func (x *WatchScope) Reset() {
 	*x = WatchScope{}
-	mi := &file_relic_v1_scan_proto_msgTypes[35]
+	mi := &file_relic_v1_scan_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3206,7 +3307,7 @@ func (x *WatchScope) String() string {
 func (*WatchScope) ProtoMessage() {}
 
 func (x *WatchScope) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[35]
+	mi := &file_relic_v1_scan_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3219,7 +3320,7 @@ func (x *WatchScope) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchScope.ProtoReflect.Descriptor instead.
 func (*WatchScope) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{35}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *WatchScope) GetKind() WatchScopeKind {
@@ -3258,7 +3359,7 @@ type Watch struct {
 
 func (x *Watch) Reset() {
 	*x = Watch{}
-	mi := &file_relic_v1_scan_proto_msgTypes[36]
+	mi := &file_relic_v1_scan_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3270,7 +3371,7 @@ func (x *Watch) String() string {
 func (*Watch) ProtoMessage() {}
 
 func (x *Watch) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[36]
+	mi := &file_relic_v1_scan_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3283,7 +3384,7 @@ func (x *Watch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Watch.ProtoReflect.Descriptor instead.
 func (*Watch) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{36}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Watch) GetName() string {
@@ -3329,7 +3430,7 @@ type ListWatchesRequest struct {
 
 func (x *ListWatchesRequest) Reset() {
 	*x = ListWatchesRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[37]
+	mi := &file_relic_v1_scan_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3341,7 +3442,7 @@ func (x *ListWatchesRequest) String() string {
 func (*ListWatchesRequest) ProtoMessage() {}
 
 func (x *ListWatchesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[37]
+	mi := &file_relic_v1_scan_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3354,7 +3455,7 @@ func (x *ListWatchesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWatchesRequest.ProtoReflect.Descriptor instead.
 func (*ListWatchesRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{37}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{38}
 }
 
 type ListWatchesResponse struct {
@@ -3366,7 +3467,7 @@ type ListWatchesResponse struct {
 
 func (x *ListWatchesResponse) Reset() {
 	*x = ListWatchesResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[38]
+	mi := &file_relic_v1_scan_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3378,7 +3479,7 @@ func (x *ListWatchesResponse) String() string {
 func (*ListWatchesResponse) ProtoMessage() {}
 
 func (x *ListWatchesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[38]
+	mi := &file_relic_v1_scan_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3391,7 +3492,7 @@ func (x *ListWatchesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWatchesResponse.ProtoReflect.Descriptor instead.
 func (*ListWatchesResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{38}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListWatchesResponse) GetWatches() []*Watch {
@@ -3418,7 +3519,7 @@ type PutWatchRequest struct {
 
 func (x *PutWatchRequest) Reset() {
 	*x = PutWatchRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[39]
+	mi := &file_relic_v1_scan_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3430,7 +3531,7 @@ func (x *PutWatchRequest) String() string {
 func (*PutWatchRequest) ProtoMessage() {}
 
 func (x *PutWatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[39]
+	mi := &file_relic_v1_scan_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3443,7 +3544,7 @@ func (x *PutWatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutWatchRequest.ProtoReflect.Descriptor instead.
 func (*PutWatchRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{39}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *PutWatchRequest) GetWatch() *Watch {
@@ -3475,7 +3576,7 @@ type PutWatchResponse struct {
 
 func (x *PutWatchResponse) Reset() {
 	*x = PutWatchResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[40]
+	mi := &file_relic_v1_scan_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3487,7 +3588,7 @@ func (x *PutWatchResponse) String() string {
 func (*PutWatchResponse) ProtoMessage() {}
 
 func (x *PutWatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[40]
+	mi := &file_relic_v1_scan_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3500,7 +3601,7 @@ func (x *PutWatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutWatchResponse.ProtoReflect.Descriptor instead.
 func (*PutWatchResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{40}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{41}
 }
 
 type DeleteWatchRequest struct {
@@ -3512,7 +3613,7 @@ type DeleteWatchRequest struct {
 
 func (x *DeleteWatchRequest) Reset() {
 	*x = DeleteWatchRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[41]
+	mi := &file_relic_v1_scan_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3524,7 +3625,7 @@ func (x *DeleteWatchRequest) String() string {
 func (*DeleteWatchRequest) ProtoMessage() {}
 
 func (x *DeleteWatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[41]
+	mi := &file_relic_v1_scan_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3537,7 +3638,7 @@ func (x *DeleteWatchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWatchRequest.ProtoReflect.Descriptor instead.
 func (*DeleteWatchRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{41}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *DeleteWatchRequest) GetName() string {
@@ -3555,7 +3656,7 @@ type DeleteWatchResponse struct {
 
 func (x *DeleteWatchResponse) Reset() {
 	*x = DeleteWatchResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[42]
+	mi := &file_relic_v1_scan_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3567,7 +3668,7 @@ func (x *DeleteWatchResponse) String() string {
 func (*DeleteWatchResponse) ProtoMessage() {}
 
 func (x *DeleteWatchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[42]
+	mi := &file_relic_v1_scan_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3580,7 +3681,7 @@ func (x *DeleteWatchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWatchResponse.ProtoReflect.Descriptor instead.
 func (*DeleteWatchResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{42}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{43}
 }
 
 // IgnoreRule ignores violations matching every non-empty filter.
@@ -3606,7 +3707,7 @@ type IgnoreRule struct {
 
 func (x *IgnoreRule) Reset() {
 	*x = IgnoreRule{}
-	mi := &file_relic_v1_scan_proto_msgTypes[43]
+	mi := &file_relic_v1_scan_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3618,7 +3719,7 @@ func (x *IgnoreRule) String() string {
 func (*IgnoreRule) ProtoMessage() {}
 
 func (x *IgnoreRule) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[43]
+	mi := &file_relic_v1_scan_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3631,7 +3732,7 @@ func (x *IgnoreRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IgnoreRule.ProtoReflect.Descriptor instead.
 func (*IgnoreRule) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{43}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *IgnoreRule) GetId() string {
@@ -3723,7 +3824,7 @@ type IgnoredBuild struct {
 
 func (x *IgnoredBuild) Reset() {
 	*x = IgnoredBuild{}
-	mi := &file_relic_v1_scan_proto_msgTypes[44]
+	mi := &file_relic_v1_scan_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3735,7 +3836,7 @@ func (x *IgnoredBuild) String() string {
 func (*IgnoredBuild) ProtoMessage() {}
 
 func (x *IgnoredBuild) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[44]
+	mi := &file_relic_v1_scan_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3748,7 +3849,7 @@ func (x *IgnoredBuild) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IgnoredBuild.ProtoReflect.Descriptor instead.
 func (*IgnoredBuild) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{44}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *IgnoredBuild) GetName() string {
@@ -3773,7 +3874,7 @@ type ListIgnoreRulesRequest struct {
 
 func (x *ListIgnoreRulesRequest) Reset() {
 	*x = ListIgnoreRulesRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[45]
+	mi := &file_relic_v1_scan_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3785,7 +3886,7 @@ func (x *ListIgnoreRulesRequest) String() string {
 func (*ListIgnoreRulesRequest) ProtoMessage() {}
 
 func (x *ListIgnoreRulesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[45]
+	mi := &file_relic_v1_scan_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3798,7 +3899,7 @@ func (x *ListIgnoreRulesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIgnoreRulesRequest.ProtoReflect.Descriptor instead.
 func (*ListIgnoreRulesRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{45}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{46}
 }
 
 type ListIgnoreRulesResponse struct {
@@ -3810,7 +3911,7 @@ type ListIgnoreRulesResponse struct {
 
 func (x *ListIgnoreRulesResponse) Reset() {
 	*x = ListIgnoreRulesResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[46]
+	mi := &file_relic_v1_scan_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3822,7 +3923,7 @@ func (x *ListIgnoreRulesResponse) String() string {
 func (*ListIgnoreRulesResponse) ProtoMessage() {}
 
 func (x *ListIgnoreRulesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[46]
+	mi := &file_relic_v1_scan_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3835,7 +3936,7 @@ func (x *ListIgnoreRulesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListIgnoreRulesResponse.ProtoReflect.Descriptor instead.
 func (*ListIgnoreRulesResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{46}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListIgnoreRulesResponse) GetRules() []*IgnoreRule {
@@ -3854,7 +3955,7 @@ type CreateIgnoreRuleRequest struct {
 
 func (x *CreateIgnoreRuleRequest) Reset() {
 	*x = CreateIgnoreRuleRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[47]
+	mi := &file_relic_v1_scan_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3866,7 +3967,7 @@ func (x *CreateIgnoreRuleRequest) String() string {
 func (*CreateIgnoreRuleRequest) ProtoMessage() {}
 
 func (x *CreateIgnoreRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[47]
+	mi := &file_relic_v1_scan_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3879,7 +3980,7 @@ func (x *CreateIgnoreRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIgnoreRuleRequest.ProtoReflect.Descriptor instead.
 func (*CreateIgnoreRuleRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{47}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *CreateIgnoreRuleRequest) GetRule() *IgnoreRule {
@@ -3898,7 +3999,7 @@ type CreateIgnoreRuleResponse struct {
 
 func (x *CreateIgnoreRuleResponse) Reset() {
 	*x = CreateIgnoreRuleResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[48]
+	mi := &file_relic_v1_scan_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3910,7 +4011,7 @@ func (x *CreateIgnoreRuleResponse) String() string {
 func (*CreateIgnoreRuleResponse) ProtoMessage() {}
 
 func (x *CreateIgnoreRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[48]
+	mi := &file_relic_v1_scan_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3923,7 +4024,7 @@ func (x *CreateIgnoreRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateIgnoreRuleResponse.ProtoReflect.Descriptor instead.
 func (*CreateIgnoreRuleResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{48}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CreateIgnoreRuleResponse) GetRule() *IgnoreRule {
@@ -3942,7 +4043,7 @@ type DeleteIgnoreRuleRequest struct {
 
 func (x *DeleteIgnoreRuleRequest) Reset() {
 	*x = DeleteIgnoreRuleRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[49]
+	mi := &file_relic_v1_scan_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3954,7 +4055,7 @@ func (x *DeleteIgnoreRuleRequest) String() string {
 func (*DeleteIgnoreRuleRequest) ProtoMessage() {}
 
 func (x *DeleteIgnoreRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[49]
+	mi := &file_relic_v1_scan_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3967,7 +4068,7 @@ func (x *DeleteIgnoreRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteIgnoreRuleRequest.ProtoReflect.Descriptor instead.
 func (*DeleteIgnoreRuleRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{49}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *DeleteIgnoreRuleRequest) GetId() string {
@@ -3985,7 +4086,7 @@ type DeleteIgnoreRuleResponse struct {
 
 func (x *DeleteIgnoreRuleResponse) Reset() {
 	*x = DeleteIgnoreRuleResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[50]
+	mi := &file_relic_v1_scan_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3997,7 +4098,7 @@ func (x *DeleteIgnoreRuleResponse) String() string {
 func (*DeleteIgnoreRuleResponse) ProtoMessage() {}
 
 func (x *DeleteIgnoreRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[50]
+	mi := &file_relic_v1_scan_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4010,7 +4111,7 @@ func (x *DeleteIgnoreRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteIgnoreRuleResponse.ProtoReflect.Descriptor instead.
 func (*DeleteIgnoreRuleResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{50}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{51}
 }
 
 type ScanBuildRunRequest struct {
@@ -4025,7 +4126,7 @@ type ScanBuildRunRequest struct {
 
 func (x *ScanBuildRunRequest) Reset() {
 	*x = ScanBuildRunRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[51]
+	mi := &file_relic_v1_scan_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4037,7 +4138,7 @@ func (x *ScanBuildRunRequest) String() string {
 func (*ScanBuildRunRequest) ProtoMessage() {}
 
 func (x *ScanBuildRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[51]
+	mi := &file_relic_v1_scan_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4050,7 +4151,7 @@ func (x *ScanBuildRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanBuildRunRequest.ProtoReflect.Descriptor instead.
 func (*ScanBuildRunRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{51}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ScanBuildRunRequest) GetProject() string {
@@ -4082,7 +4183,7 @@ type ScanBuildRunResponse struct {
 
 func (x *ScanBuildRunResponse) Reset() {
 	*x = ScanBuildRunResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[52]
+	mi := &file_relic_v1_scan_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4094,7 +4195,7 @@ func (x *ScanBuildRunResponse) String() string {
 func (*ScanBuildRunResponse) ProtoMessage() {}
 
 func (x *ScanBuildRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[52]
+	mi := &file_relic_v1_scan_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4107,7 +4208,7 @@ func (x *ScanBuildRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanBuildRunResponse.ProtoReflect.Descriptor instead.
 func (*ScanBuildRunResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{52}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{53}
 }
 
 type GetBuildRunScanRequest struct {
@@ -4121,7 +4222,7 @@ type GetBuildRunScanRequest struct {
 
 func (x *GetBuildRunScanRequest) Reset() {
 	*x = GetBuildRunScanRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[53]
+	mi := &file_relic_v1_scan_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4133,7 +4234,7 @@ func (x *GetBuildRunScanRequest) String() string {
 func (*GetBuildRunScanRequest) ProtoMessage() {}
 
 func (x *GetBuildRunScanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[53]
+	mi := &file_relic_v1_scan_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4146,7 +4247,7 @@ func (x *GetBuildRunScanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildRunScanRequest.ProtoReflect.Descriptor instead.
 func (*GetBuildRunScanRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{53}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *GetBuildRunScanRequest) GetProject() string {
@@ -4188,7 +4289,7 @@ type PolicyViolation struct {
 
 func (x *PolicyViolation) Reset() {
 	*x = PolicyViolation{}
-	mi := &file_relic_v1_scan_proto_msgTypes[54]
+	mi := &file_relic_v1_scan_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4200,7 +4301,7 @@ func (x *PolicyViolation) String() string {
 func (*PolicyViolation) ProtoMessage() {}
 
 func (x *PolicyViolation) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[54]
+	mi := &file_relic_v1_scan_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4213,7 +4314,7 @@ func (x *PolicyViolation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicyViolation.ProtoReflect.Descriptor instead.
 func (*PolicyViolation) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{54}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *PolicyViolation) GetWatch() string {
@@ -4279,7 +4380,7 @@ type GetBuildRunScanResponse struct {
 
 func (x *GetBuildRunScanResponse) Reset() {
 	*x = GetBuildRunScanResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[55]
+	mi := &file_relic_v1_scan_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4291,7 +4392,7 @@ func (x *GetBuildRunScanResponse) String() string {
 func (*GetBuildRunScanResponse) ProtoMessage() {}
 
 func (x *GetBuildRunScanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[55]
+	mi := &file_relic_v1_scan_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4304,7 +4405,7 @@ func (x *GetBuildRunScanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildRunScanResponse.ProtoReflect.Descriptor instead.
 func (*GetBuildRunScanResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{55}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *GetBuildRunScanResponse) GetScan() *ItemScan {
@@ -4343,7 +4444,7 @@ type ScanPackagesRequest struct {
 
 func (x *ScanPackagesRequest) Reset() {
 	*x = ScanPackagesRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[56]
+	mi := &file_relic_v1_scan_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4355,7 +4456,7 @@ func (x *ScanPackagesRequest) String() string {
 func (*ScanPackagesRequest) ProtoMessage() {}
 
 func (x *ScanPackagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[56]
+	mi := &file_relic_v1_scan_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4368,7 +4469,7 @@ func (x *ScanPackagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanPackagesRequest.ProtoReflect.Descriptor instead.
 func (*ScanPackagesRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{56}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ScanPackagesRequest) GetPurls() []string {
@@ -4401,7 +4502,7 @@ type ScanPackagesResponse struct {
 
 func (x *ScanPackagesResponse) Reset() {
 	*x = ScanPackagesResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[57]
+	mi := &file_relic_v1_scan_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4413,7 +4514,7 @@ func (x *ScanPackagesResponse) String() string {
 func (*ScanPackagesResponse) ProtoMessage() {}
 
 func (x *ScanPackagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[57]
+	mi := &file_relic_v1_scan_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4426,7 +4527,7 @@ func (x *ScanPackagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScanPackagesResponse.ProtoReflect.Descriptor instead.
 func (*ScanPackagesResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{57}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *ScanPackagesResponse) GetId() string {
@@ -4445,7 +4546,7 @@ type GetPackagesScanRequest struct {
 
 func (x *GetPackagesScanRequest) Reset() {
 	*x = GetPackagesScanRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[58]
+	mi := &file_relic_v1_scan_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4457,7 +4558,7 @@ func (x *GetPackagesScanRequest) String() string {
 func (*GetPackagesScanRequest) ProtoMessage() {}
 
 func (x *GetPackagesScanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[58]
+	mi := &file_relic_v1_scan_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4470,7 +4571,7 @@ func (x *GetPackagesScanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPackagesScanRequest.ProtoReflect.Descriptor instead.
 func (*GetPackagesScanRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{58}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetPackagesScanRequest) GetId() string {
@@ -4493,7 +4594,7 @@ type GetPackagesScanResponse struct {
 
 func (x *GetPackagesScanResponse) Reset() {
 	*x = GetPackagesScanResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[59]
+	mi := &file_relic_v1_scan_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4505,7 +4606,7 @@ func (x *GetPackagesScanResponse) String() string {
 func (*GetPackagesScanResponse) ProtoMessage() {}
 
 func (x *GetPackagesScanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[59]
+	mi := &file_relic_v1_scan_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4518,7 +4619,7 @@ func (x *GetPackagesScanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPackagesScanResponse.ProtoReflect.Descriptor instead.
 func (*GetPackagesScanResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{59}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetPackagesScanResponse) GetScan() *ItemScan {
@@ -4561,7 +4662,7 @@ type ExportVexRequest struct {
 
 func (x *ExportVexRequest) Reset() {
 	*x = ExportVexRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[60]
+	mi := &file_relic_v1_scan_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4573,7 +4674,7 @@ func (x *ExportVexRequest) String() string {
 func (*ExportVexRequest) ProtoMessage() {}
 
 func (x *ExportVexRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[60]
+	mi := &file_relic_v1_scan_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4586,7 +4687,7 @@ func (x *ExportVexRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportVexRequest.ProtoReflect.Descriptor instead.
 func (*ExportVexRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{60}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ExportVexRequest) GetFormat() VexFormat {
@@ -4616,7 +4717,7 @@ type ExportVexResponse struct {
 
 func (x *ExportVexResponse) Reset() {
 	*x = ExportVexResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[61]
+	mi := &file_relic_v1_scan_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4628,7 +4729,7 @@ func (x *ExportVexResponse) String() string {
 func (*ExportVexResponse) ProtoMessage() {}
 
 func (x *ExportVexResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[61]
+	mi := &file_relic_v1_scan_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4641,7 +4742,7 @@ func (x *ExportVexResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExportVexResponse.ProtoReflect.Descriptor instead.
 func (*ExportVexResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{61}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ExportVexResponse) GetDocument() string {
@@ -4668,7 +4769,7 @@ type ImportVexRequest struct {
 
 func (x *ImportVexRequest) Reset() {
 	*x = ImportVexRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[62]
+	mi := &file_relic_v1_scan_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4680,7 +4781,7 @@ func (x *ImportVexRequest) String() string {
 func (*ImportVexRequest) ProtoMessage() {}
 
 func (x *ImportVexRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[62]
+	mi := &file_relic_v1_scan_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4693,7 +4794,7 @@ func (x *ImportVexRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportVexRequest.ProtoReflect.Descriptor instead.
 func (*ImportVexRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{62}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ImportVexRequest) GetDocument() string {
@@ -4718,7 +4819,7 @@ type ImportVexResponse struct {
 
 func (x *ImportVexResponse) Reset() {
 	*x = ImportVexResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[63]
+	mi := &file_relic_v1_scan_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4730,7 +4831,7 @@ func (x *ImportVexResponse) String() string {
 func (*ImportVexResponse) ProtoMessage() {}
 
 func (x *ImportVexResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[63]
+	mi := &file_relic_v1_scan_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4743,7 +4844,7 @@ func (x *ImportVexResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportVexResponse.ProtoReflect.Descriptor instead.
 func (*ImportVexResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{63}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ImportVexResponse) GetRules() []*IgnoreRule {
@@ -4777,7 +4878,7 @@ type ExplainDownloadRequest struct {
 
 func (x *ExplainDownloadRequest) Reset() {
 	*x = ExplainDownloadRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[64]
+	mi := &file_relic_v1_scan_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4789,7 +4890,7 @@ func (x *ExplainDownloadRequest) String() string {
 func (*ExplainDownloadRequest) ProtoMessage() {}
 
 func (x *ExplainDownloadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[64]
+	mi := &file_relic_v1_scan_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4802,7 +4903,7 @@ func (x *ExplainDownloadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainDownloadRequest.ProtoReflect.Descriptor instead.
 func (*ExplainDownloadRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{64}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *ExplainDownloadRequest) GetRepository() string {
@@ -4834,7 +4935,7 @@ type ExplainDownloadResponse struct {
 
 func (x *ExplainDownloadResponse) Reset() {
 	*x = ExplainDownloadResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[65]
+	mi := &file_relic_v1_scan_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4846,7 +4947,7 @@ func (x *ExplainDownloadResponse) String() string {
 func (*ExplainDownloadResponse) ProtoMessage() {}
 
 func (x *ExplainDownloadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[65]
+	mi := &file_relic_v1_scan_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4859,7 +4960,7 @@ func (x *ExplainDownloadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExplainDownloadResponse.ProtoReflect.Descriptor instead.
 func (*ExplainDownloadResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{65}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ExplainDownloadResponse) GetBlocked() bool {
@@ -4903,7 +5004,8 @@ type CheckPackageRequest struct {
 	// pkg:npm/lodash@4.17.21.
 	Purl string `protobuf:"bytes,1,opt,name=purl,proto3" json:"purl,omitempty"`
 	// repository is where the package would come from; empty checks the
-	// malicious catalog and every active watch.
+	// malicious catalog and the active watches of every repository the caller
+	// may read.
 	Repository    string `protobuf:"bytes,2,opt,name=repository,proto3" json:"repository,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4911,7 +5013,7 @@ type CheckPackageRequest struct {
 
 func (x *CheckPackageRequest) Reset() {
 	*x = CheckPackageRequest{}
-	mi := &file_relic_v1_scan_proto_msgTypes[66]
+	mi := &file_relic_v1_scan_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4923,7 +5025,7 @@ func (x *CheckPackageRequest) String() string {
 func (*CheckPackageRequest) ProtoMessage() {}
 
 func (x *CheckPackageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[66]
+	mi := &file_relic_v1_scan_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4936,7 +5038,7 @@ func (x *CheckPackageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckPackageRequest.ProtoReflect.Descriptor instead.
 func (*CheckPackageRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{66}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CheckPackageRequest) GetPurl() string {
@@ -4954,19 +5056,21 @@ func (x *CheckPackageRequest) GetRepository() string {
 }
 
 type PackageRefusal struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Kind          PackageRefusalKind     `protobuf:"varint,1,opt,name=kind,proto3,enum=relic.v1.PackageRefusalKind" json:"kind,omitempty"`
-	Reason        string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	Policy        string                 `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
-	Watch         string                 `protobuf:"bytes,4,opt,name=watch,proto3" json:"watch,omitempty"`
-	Rule          string                 `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Kind   PackageRefusalKind     `protobuf:"varint,1,opt,name=kind,proto3,enum=relic.v1.PackageRefusalKind" json:"kind,omitempty"`
+	Reason string                 `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	// policy, watch and rule name what refuses the package, for viewers and
+	// administrators only.
+	Policy        string `protobuf:"bytes,3,opt,name=policy,proto3" json:"policy,omitempty"`
+	Watch         string `protobuf:"bytes,4,opt,name=watch,proto3" json:"watch,omitempty"`
+	Rule          string `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PackageRefusal) Reset() {
 	*x = PackageRefusal{}
-	mi := &file_relic_v1_scan_proto_msgTypes[67]
+	mi := &file_relic_v1_scan_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4978,7 +5082,7 @@ func (x *PackageRefusal) String() string {
 func (*PackageRefusal) ProtoMessage() {}
 
 func (x *PackageRefusal) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[67]
+	mi := &file_relic_v1_scan_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4991,7 +5095,7 @@ func (x *PackageRefusal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackageRefusal.ProtoReflect.Descriptor instead.
 func (*PackageRefusal) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{67}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *PackageRefusal) GetKind() PackageRefusalKind {
@@ -5042,7 +5146,7 @@ type CheckPackageResponse struct {
 
 func (x *CheckPackageResponse) Reset() {
 	*x = CheckPackageResponse{}
-	mi := &file_relic_v1_scan_proto_msgTypes[68]
+	mi := &file_relic_v1_scan_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5054,7 +5158,7 @@ func (x *CheckPackageResponse) String() string {
 func (*CheckPackageResponse) ProtoMessage() {}
 
 func (x *CheckPackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_scan_proto_msgTypes[68]
+	mi := &file_relic_v1_scan_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5067,7 +5171,7 @@ func (x *CheckPackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckPackageResponse.ProtoReflect.Descriptor instead.
 func (*CheckPackageResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_scan_proto_rawDescGZIP(), []int{68}
+	return file_relic_v1_scan_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *CheckPackageResponse) GetAllowed() bool {
@@ -5114,7 +5218,7 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	" \x03(\v2\x0e.relic.v1.CvssR\x04cvss\x12\x1c\n" +
 	"\tmalicious\x18\v \x01(\bR\tmalicious\x12\"\n" +
 	"\freachability\x18\f \x01(\tR\freachability\x12-\n" +
-	"\x12reachability_trace\x18\r \x01(\tR\x11reachabilityTrace\"\xe6\x03\n" +
+	"\x12reachability_trace\x18\r \x01(\tR\x11reachabilityTrace\"\x9c\x04\n" +
 	"\bItemScan\x12,\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.relic.v1.ScanStatusR\x06status\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1e\n" +
@@ -5126,7 +5230,21 @@ const file_relic_v1_scan_proto_rawDesc = "" +
 	"\x06counts\x18\x06 \x03(\v2\x1e.relic.v1.ItemScan.CountsEntryR\x06counts\x12\x16\n" +
 	"\x06source\x18\a \x01(\tR\x06source\x12+\n" +
 	"\x06issues\x18\b \x03(\v2\x13.relic.v1.ScanIssueR\x06issues\x12/\n" +
-	"\x05risks\x18\t \x03(\v2\x19.relic.v1.OperationalRiskR\x05risks\x1a9\n" +
+	"\x05risks\x18\t \x03(\v2\x19.relic.v1.OperationalRiskR\x05risks\x124\n" +
+	"\tplatforms\x18\n" +
+	" \x03(\v2\x16.relic.v1.PlatformScanR\tplatforms\x1a9\n" +
+	"\vCountsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\x9b\x02\n" +
+	"\fPlatformScan\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x12,\n" +
+	"\x06status\x18\x03 \x01(\x0e2\x14.relic.v1.ScanStatusR\x06status\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x1e\n" +
+	"\n" +
+	"components\x18\x05 \x01(\x05R\n" +
+	"components\x12:\n" +
+	"\x06counts\x18\x06 \x03(\v2\".relic.v1.PlatformScan.CountsEntryR\x06counts\x1a9\n" +
 	"\vCountsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x05R\x05value:\x028\x01\"\xcc\x02\n" +
@@ -5578,7 +5696,7 @@ func file_relic_v1_scan_proto_rawDescGZIP() []byte {
 }
 
 var file_relic_v1_scan_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_relic_v1_scan_proto_msgTypes = make([]protoimpl.MessageInfo, 70)
+var file_relic_v1_scan_proto_msgTypes = make([]protoimpl.MessageInfo, 72)
 var file_relic_v1_scan_proto_goTypes = []any{
 	(Severity)(0),                        // 0: relic.v1.Severity
 	(ScanStatus)(0),                      // 1: relic.v1.ScanStatus
@@ -5589,191 +5707,196 @@ var file_relic_v1_scan_proto_goTypes = []any{
 	(*Cvss)(nil),                         // 6: relic.v1.Cvss
 	(*Finding)(nil),                      // 7: relic.v1.Finding
 	(*ItemScan)(nil),                     // 8: relic.v1.ItemScan
-	(*OperationalRisk)(nil),              // 9: relic.v1.OperationalRisk
-	(*ListOperationalRisksRequest)(nil),  // 10: relic.v1.ListOperationalRisksRequest
-	(*ListOperationalRisksResponse)(nil), // 11: relic.v1.ListOperationalRisksResponse
-	(*GetEndOfLifeStatusRequest)(nil),    // 12: relic.v1.GetEndOfLifeStatusRequest
-	(*GetEndOfLifeStatusResponse)(nil),   // 13: relic.v1.GetEndOfLifeStatusResponse
-	(*ScanIssue)(nil),                    // 14: relic.v1.ScanIssue
-	(*GetItemScanRequest)(nil),           // 15: relic.v1.GetItemScanRequest
-	(*GetItemScanResponse)(nil),          // 16: relic.v1.GetItemScanResponse
-	(*GetItemSbomRequest)(nil),           // 17: relic.v1.GetItemSbomRequest
-	(*ComponentLocation)(nil),            // 18: relic.v1.ComponentLocation
-	(*Component)(nil),                    // 19: relic.v1.Component
-	(*LicenseViolation)(nil),             // 20: relic.v1.LicenseViolation
-	(*GetItemSbomResponse)(nil),          // 21: relic.v1.GetItemSbomResponse
-	(*FindingOccurrence)(nil),            // 22: relic.v1.FindingOccurrence
-	(*ListFindingsRequest)(nil),          // 23: relic.v1.ListFindingsRequest
-	(*ListFindingsResponse)(nil),         // 24: relic.v1.ListFindingsResponse
-	(*CveSummary)(nil),                   // 25: relic.v1.CveSummary
-	(*CveFeed)(nil),                      // 26: relic.v1.CveFeed
-	(*ListCvesRequest)(nil),              // 27: relic.v1.ListCvesRequest
-	(*ListCvesResponse)(nil),             // 28: relic.v1.ListCvesResponse
-	(*AffectedFile)(nil),                 // 29: relic.v1.AffectedFile
-	(*Cve)(nil),                          // 30: relic.v1.Cve
-	(*GetCveRequest)(nil),                // 31: relic.v1.GetCveRequest
-	(*GetCveResponse)(nil),               // 32: relic.v1.GetCveResponse
-	(*PolicyRule)(nil),                   // 33: relic.v1.PolicyRule
-	(*Policy)(nil),                       // 34: relic.v1.Policy
-	(*ListPoliciesRequest)(nil),          // 35: relic.v1.ListPoliciesRequest
-	(*ListPoliciesResponse)(nil),         // 36: relic.v1.ListPoliciesResponse
-	(*PutPolicyRequest)(nil),             // 37: relic.v1.PutPolicyRequest
-	(*PutPolicyResponse)(nil),            // 38: relic.v1.PutPolicyResponse
-	(*DeletePolicyRequest)(nil),          // 39: relic.v1.DeletePolicyRequest
-	(*DeletePolicyResponse)(nil),         // 40: relic.v1.DeletePolicyResponse
-	(*WatchScope)(nil),                   // 41: relic.v1.WatchScope
-	(*Watch)(nil),                        // 42: relic.v1.Watch
-	(*ListWatchesRequest)(nil),           // 43: relic.v1.ListWatchesRequest
-	(*ListWatchesResponse)(nil),          // 44: relic.v1.ListWatchesResponse
-	(*PutWatchRequest)(nil),              // 45: relic.v1.PutWatchRequest
-	(*PutWatchResponse)(nil),             // 46: relic.v1.PutWatchResponse
-	(*DeleteWatchRequest)(nil),           // 47: relic.v1.DeleteWatchRequest
-	(*DeleteWatchResponse)(nil),          // 48: relic.v1.DeleteWatchResponse
-	(*IgnoreRule)(nil),                   // 49: relic.v1.IgnoreRule
-	(*IgnoredBuild)(nil),                 // 50: relic.v1.IgnoredBuild
-	(*ListIgnoreRulesRequest)(nil),       // 51: relic.v1.ListIgnoreRulesRequest
-	(*ListIgnoreRulesResponse)(nil),      // 52: relic.v1.ListIgnoreRulesResponse
-	(*CreateIgnoreRuleRequest)(nil),      // 53: relic.v1.CreateIgnoreRuleRequest
-	(*CreateIgnoreRuleResponse)(nil),     // 54: relic.v1.CreateIgnoreRuleResponse
-	(*DeleteIgnoreRuleRequest)(nil),      // 55: relic.v1.DeleteIgnoreRuleRequest
-	(*DeleteIgnoreRuleResponse)(nil),     // 56: relic.v1.DeleteIgnoreRuleResponse
-	(*ScanBuildRunRequest)(nil),          // 57: relic.v1.ScanBuildRunRequest
-	(*ScanBuildRunResponse)(nil),         // 58: relic.v1.ScanBuildRunResponse
-	(*GetBuildRunScanRequest)(nil),       // 59: relic.v1.GetBuildRunScanRequest
-	(*PolicyViolation)(nil),              // 60: relic.v1.PolicyViolation
-	(*GetBuildRunScanResponse)(nil),      // 61: relic.v1.GetBuildRunScanResponse
-	(*ScanPackagesRequest)(nil),          // 62: relic.v1.ScanPackagesRequest
-	(*ScanPackagesResponse)(nil),         // 63: relic.v1.ScanPackagesResponse
-	(*GetPackagesScanRequest)(nil),       // 64: relic.v1.GetPackagesScanRequest
-	(*GetPackagesScanResponse)(nil),      // 65: relic.v1.GetPackagesScanResponse
-	(*ExportVexRequest)(nil),             // 66: relic.v1.ExportVexRequest
-	(*ExportVexResponse)(nil),            // 67: relic.v1.ExportVexResponse
-	(*ImportVexRequest)(nil),             // 68: relic.v1.ImportVexRequest
-	(*ImportVexResponse)(nil),            // 69: relic.v1.ImportVexResponse
-	(*ExplainDownloadRequest)(nil),       // 70: relic.v1.ExplainDownloadRequest
-	(*ExplainDownloadResponse)(nil),      // 71: relic.v1.ExplainDownloadResponse
-	(*CheckPackageRequest)(nil),          // 72: relic.v1.CheckPackageRequest
-	(*PackageRefusal)(nil),               // 73: relic.v1.PackageRefusal
-	(*CheckPackageResponse)(nil),         // 74: relic.v1.CheckPackageResponse
-	nil,                                  // 75: relic.v1.ItemScan.CountsEntry
-	(*timestamppb.Timestamp)(nil),        // 76: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),        // 77: google.protobuf.FieldMask
+	(*PlatformScan)(nil),                 // 9: relic.v1.PlatformScan
+	(*OperationalRisk)(nil),              // 10: relic.v1.OperationalRisk
+	(*ListOperationalRisksRequest)(nil),  // 11: relic.v1.ListOperationalRisksRequest
+	(*ListOperationalRisksResponse)(nil), // 12: relic.v1.ListOperationalRisksResponse
+	(*GetEndOfLifeStatusRequest)(nil),    // 13: relic.v1.GetEndOfLifeStatusRequest
+	(*GetEndOfLifeStatusResponse)(nil),   // 14: relic.v1.GetEndOfLifeStatusResponse
+	(*ScanIssue)(nil),                    // 15: relic.v1.ScanIssue
+	(*GetItemScanRequest)(nil),           // 16: relic.v1.GetItemScanRequest
+	(*GetItemScanResponse)(nil),          // 17: relic.v1.GetItemScanResponse
+	(*GetItemSbomRequest)(nil),           // 18: relic.v1.GetItemSbomRequest
+	(*ComponentLocation)(nil),            // 19: relic.v1.ComponentLocation
+	(*Component)(nil),                    // 20: relic.v1.Component
+	(*LicenseViolation)(nil),             // 21: relic.v1.LicenseViolation
+	(*GetItemSbomResponse)(nil),          // 22: relic.v1.GetItemSbomResponse
+	(*FindingOccurrence)(nil),            // 23: relic.v1.FindingOccurrence
+	(*ListFindingsRequest)(nil),          // 24: relic.v1.ListFindingsRequest
+	(*ListFindingsResponse)(nil),         // 25: relic.v1.ListFindingsResponse
+	(*CveSummary)(nil),                   // 26: relic.v1.CveSummary
+	(*CveFeed)(nil),                      // 27: relic.v1.CveFeed
+	(*ListCvesRequest)(nil),              // 28: relic.v1.ListCvesRequest
+	(*ListCvesResponse)(nil),             // 29: relic.v1.ListCvesResponse
+	(*AffectedFile)(nil),                 // 30: relic.v1.AffectedFile
+	(*Cve)(nil),                          // 31: relic.v1.Cve
+	(*GetCveRequest)(nil),                // 32: relic.v1.GetCveRequest
+	(*GetCveResponse)(nil),               // 33: relic.v1.GetCveResponse
+	(*PolicyRule)(nil),                   // 34: relic.v1.PolicyRule
+	(*Policy)(nil),                       // 35: relic.v1.Policy
+	(*ListPoliciesRequest)(nil),          // 36: relic.v1.ListPoliciesRequest
+	(*ListPoliciesResponse)(nil),         // 37: relic.v1.ListPoliciesResponse
+	(*PutPolicyRequest)(nil),             // 38: relic.v1.PutPolicyRequest
+	(*PutPolicyResponse)(nil),            // 39: relic.v1.PutPolicyResponse
+	(*DeletePolicyRequest)(nil),          // 40: relic.v1.DeletePolicyRequest
+	(*DeletePolicyResponse)(nil),         // 41: relic.v1.DeletePolicyResponse
+	(*WatchScope)(nil),                   // 42: relic.v1.WatchScope
+	(*Watch)(nil),                        // 43: relic.v1.Watch
+	(*ListWatchesRequest)(nil),           // 44: relic.v1.ListWatchesRequest
+	(*ListWatchesResponse)(nil),          // 45: relic.v1.ListWatchesResponse
+	(*PutWatchRequest)(nil),              // 46: relic.v1.PutWatchRequest
+	(*PutWatchResponse)(nil),             // 47: relic.v1.PutWatchResponse
+	(*DeleteWatchRequest)(nil),           // 48: relic.v1.DeleteWatchRequest
+	(*DeleteWatchResponse)(nil),          // 49: relic.v1.DeleteWatchResponse
+	(*IgnoreRule)(nil),                   // 50: relic.v1.IgnoreRule
+	(*IgnoredBuild)(nil),                 // 51: relic.v1.IgnoredBuild
+	(*ListIgnoreRulesRequest)(nil),       // 52: relic.v1.ListIgnoreRulesRequest
+	(*ListIgnoreRulesResponse)(nil),      // 53: relic.v1.ListIgnoreRulesResponse
+	(*CreateIgnoreRuleRequest)(nil),      // 54: relic.v1.CreateIgnoreRuleRequest
+	(*CreateIgnoreRuleResponse)(nil),     // 55: relic.v1.CreateIgnoreRuleResponse
+	(*DeleteIgnoreRuleRequest)(nil),      // 56: relic.v1.DeleteIgnoreRuleRequest
+	(*DeleteIgnoreRuleResponse)(nil),     // 57: relic.v1.DeleteIgnoreRuleResponse
+	(*ScanBuildRunRequest)(nil),          // 58: relic.v1.ScanBuildRunRequest
+	(*ScanBuildRunResponse)(nil),         // 59: relic.v1.ScanBuildRunResponse
+	(*GetBuildRunScanRequest)(nil),       // 60: relic.v1.GetBuildRunScanRequest
+	(*PolicyViolation)(nil),              // 61: relic.v1.PolicyViolation
+	(*GetBuildRunScanResponse)(nil),      // 62: relic.v1.GetBuildRunScanResponse
+	(*ScanPackagesRequest)(nil),          // 63: relic.v1.ScanPackagesRequest
+	(*ScanPackagesResponse)(nil),         // 64: relic.v1.ScanPackagesResponse
+	(*GetPackagesScanRequest)(nil),       // 65: relic.v1.GetPackagesScanRequest
+	(*GetPackagesScanResponse)(nil),      // 66: relic.v1.GetPackagesScanResponse
+	(*ExportVexRequest)(nil),             // 67: relic.v1.ExportVexRequest
+	(*ExportVexResponse)(nil),            // 68: relic.v1.ExportVexResponse
+	(*ImportVexRequest)(nil),             // 69: relic.v1.ImportVexRequest
+	(*ImportVexResponse)(nil),            // 70: relic.v1.ImportVexResponse
+	(*ExplainDownloadRequest)(nil),       // 71: relic.v1.ExplainDownloadRequest
+	(*ExplainDownloadResponse)(nil),      // 72: relic.v1.ExplainDownloadResponse
+	(*CheckPackageRequest)(nil),          // 73: relic.v1.CheckPackageRequest
+	(*PackageRefusal)(nil),               // 74: relic.v1.PackageRefusal
+	(*CheckPackageResponse)(nil),         // 75: relic.v1.CheckPackageResponse
+	nil,                                  // 76: relic.v1.ItemScan.CountsEntry
+	nil,                                  // 77: relic.v1.PlatformScan.CountsEntry
+	(*timestamppb.Timestamp)(nil),        // 78: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),        // 79: google.protobuf.FieldMask
 }
 var file_relic_v1_scan_proto_depIdxs = []int32{
 	0,  // 0: relic.v1.Finding.severity:type_name -> relic.v1.Severity
 	6,  // 1: relic.v1.Finding.cvss:type_name -> relic.v1.Cvss
 	1,  // 2: relic.v1.ItemScan.status:type_name -> relic.v1.ScanStatus
-	76, // 3: relic.v1.ItemScan.vulnerability_database_built:type_name -> google.protobuf.Timestamp
+	78, // 3: relic.v1.ItemScan.vulnerability_database_built:type_name -> google.protobuf.Timestamp
 	7,  // 4: relic.v1.ItemScan.findings:type_name -> relic.v1.Finding
-	75, // 5: relic.v1.ItemScan.counts:type_name -> relic.v1.ItemScan.CountsEntry
-	14, // 6: relic.v1.ItemScan.issues:type_name -> relic.v1.ScanIssue
-	9,  // 7: relic.v1.ItemScan.risks:type_name -> relic.v1.OperationalRisk
-	0,  // 8: relic.v1.OperationalRisk.severity:type_name -> relic.v1.Severity
-	9,  // 9: relic.v1.ListOperationalRisksResponse.risks:type_name -> relic.v1.OperationalRisk
-	76, // 10: relic.v1.GetEndOfLifeStatusResponse.fetched:type_name -> google.protobuf.Timestamp
-	76, // 11: relic.v1.GetEndOfLifeStatusResponse.changed:type_name -> google.protobuf.Timestamp
-	0,  // 12: relic.v1.ScanIssue.severity:type_name -> relic.v1.Severity
-	76, // 13: relic.v1.ScanIssue.validated:type_name -> google.protobuf.Timestamp
-	8,  // 14: relic.v1.GetItemScanResponse.scan:type_name -> relic.v1.ItemScan
-	18, // 15: relic.v1.Component.locations:type_name -> relic.v1.ComponentLocation
-	20, // 16: relic.v1.Component.violations:type_name -> relic.v1.LicenseViolation
-	19, // 17: relic.v1.GetItemSbomResponse.components:type_name -> relic.v1.Component
-	0,  // 18: relic.v1.FindingOccurrence.severity:type_name -> relic.v1.Severity
-	0,  // 19: relic.v1.ListFindingsRequest.severity:type_name -> relic.v1.Severity
-	22, // 20: relic.v1.ListFindingsResponse.findings:type_name -> relic.v1.FindingOccurrence
-	0,  // 21: relic.v1.CveSummary.severity:type_name -> relic.v1.Severity
-	76, // 22: relic.v1.CveSummary.published:type_name -> google.protobuf.Timestamp
-	76, // 23: relic.v1.CveFeed.last_fetched_at:type_name -> google.protobuf.Timestamp
-	0,  // 24: relic.v1.ListCvesRequest.severity:type_name -> relic.v1.Severity
-	25, // 25: relic.v1.ListCvesResponse.cves:type_name -> relic.v1.CveSummary
-	26, // 26: relic.v1.ListCvesResponse.feeds:type_name -> relic.v1.CveFeed
-	0,  // 27: relic.v1.AffectedFile.severity:type_name -> relic.v1.Severity
-	25, // 28: relic.v1.Cve.summary:type_name -> relic.v1.CveSummary
-	76, // 29: relic.v1.Cve.updated:type_name -> google.protobuf.Timestamp
-	76, // 30: relic.v1.Cve.epss_date:type_name -> google.protobuf.Timestamp
-	76, // 31: relic.v1.Cve.kev_added:type_name -> google.protobuf.Timestamp
-	76, // 32: relic.v1.Cve.kev_due:type_name -> google.protobuf.Timestamp
-	76, // 33: relic.v1.Cve.record_checked:type_name -> google.protobuf.Timestamp
-	29, // 34: relic.v1.Cve.affected:type_name -> relic.v1.AffectedFile
-	30, // 35: relic.v1.GetCveResponse.cve:type_name -> relic.v1.Cve
-	0,  // 36: relic.v1.PolicyRule.min_severity:type_name -> relic.v1.Severity
-	2,  // 37: relic.v1.Policy.kind:type_name -> relic.v1.PolicyKind
-	33, // 38: relic.v1.Policy.rules:type_name -> relic.v1.PolicyRule
-	34, // 39: relic.v1.ListPoliciesResponse.policies:type_name -> relic.v1.Policy
-	34, // 40: relic.v1.PutPolicyRequest.policy:type_name -> relic.v1.Policy
-	77, // 41: relic.v1.PutPolicyRequest.update_mask:type_name -> google.protobuf.FieldMask
-	3,  // 42: relic.v1.WatchScope.kind:type_name -> relic.v1.WatchScopeKind
-	41, // 43: relic.v1.Watch.scopes:type_name -> relic.v1.WatchScope
-	42, // 44: relic.v1.ListWatchesResponse.watches:type_name -> relic.v1.Watch
-	42, // 45: relic.v1.PutWatchRequest.watch:type_name -> relic.v1.Watch
-	77, // 46: relic.v1.PutWatchRequest.update_mask:type_name -> google.protobuf.FieldMask
-	76, // 47: relic.v1.IgnoreRule.expires:type_name -> google.protobuf.Timestamp
-	50, // 48: relic.v1.IgnoreRule.builds:type_name -> relic.v1.IgnoredBuild
-	49, // 49: relic.v1.ListIgnoreRulesResponse.rules:type_name -> relic.v1.IgnoreRule
-	49, // 50: relic.v1.CreateIgnoreRuleRequest.rule:type_name -> relic.v1.IgnoreRule
-	49, // 51: relic.v1.CreateIgnoreRuleResponse.rule:type_name -> relic.v1.IgnoreRule
-	8,  // 52: relic.v1.GetBuildRunScanResponse.scan:type_name -> relic.v1.ItemScan
-	60, // 53: relic.v1.GetBuildRunScanResponse.violations:type_name -> relic.v1.PolicyViolation
-	8,  // 54: relic.v1.GetPackagesScanResponse.scan:type_name -> relic.v1.ItemScan
-	60, // 55: relic.v1.GetPackagesScanResponse.violations:type_name -> relic.v1.PolicyViolation
-	4,  // 56: relic.v1.ExportVexRequest.format:type_name -> relic.v1.VexFormat
-	49, // 57: relic.v1.ImportVexResponse.rules:type_name -> relic.v1.IgnoreRule
-	5,  // 58: relic.v1.PackageRefusal.kind:type_name -> relic.v1.PackageRefusalKind
-	73, // 59: relic.v1.CheckPackageResponse.refusals:type_name -> relic.v1.PackageRefusal
-	9,  // 60: relic.v1.CheckPackageResponse.risks:type_name -> relic.v1.OperationalRisk
-	15, // 61: relic.v1.ScanService.GetItemScan:input_type -> relic.v1.GetItemScanRequest
-	70, // 62: relic.v1.ScanService.ExplainDownload:input_type -> relic.v1.ExplainDownloadRequest
-	72, // 63: relic.v1.ScanService.CheckPackage:input_type -> relic.v1.CheckPackageRequest
-	57, // 64: relic.v1.ScanService.ScanBuildRun:input_type -> relic.v1.ScanBuildRunRequest
-	59, // 65: relic.v1.ScanService.GetBuildRunScan:input_type -> relic.v1.GetBuildRunScanRequest
-	62, // 66: relic.v1.ScanService.ScanPackages:input_type -> relic.v1.ScanPackagesRequest
-	64, // 67: relic.v1.ScanService.GetPackagesScan:input_type -> relic.v1.GetPackagesScanRequest
-	66, // 68: relic.v1.ScanService.ExportVex:input_type -> relic.v1.ExportVexRequest
-	68, // 69: relic.v1.ScanService.ImportVex:input_type -> relic.v1.ImportVexRequest
-	17, // 70: relic.v1.ScanService.GetItemSbom:input_type -> relic.v1.GetItemSbomRequest
-	23, // 71: relic.v1.ScanService.ListFindings:input_type -> relic.v1.ListFindingsRequest
-	10, // 72: relic.v1.ScanService.ListOperationalRisks:input_type -> relic.v1.ListOperationalRisksRequest
-	12, // 73: relic.v1.ScanService.GetEndOfLifeStatus:input_type -> relic.v1.GetEndOfLifeStatusRequest
-	27, // 74: relic.v1.ScanService.ListCves:input_type -> relic.v1.ListCvesRequest
-	31, // 75: relic.v1.ScanService.GetCve:input_type -> relic.v1.GetCveRequest
-	35, // 76: relic.v1.ScanService.ListPolicies:input_type -> relic.v1.ListPoliciesRequest
-	37, // 77: relic.v1.ScanService.PutPolicy:input_type -> relic.v1.PutPolicyRequest
-	39, // 78: relic.v1.ScanService.DeletePolicy:input_type -> relic.v1.DeletePolicyRequest
-	43, // 79: relic.v1.ScanService.ListWatches:input_type -> relic.v1.ListWatchesRequest
-	45, // 80: relic.v1.ScanService.PutWatch:input_type -> relic.v1.PutWatchRequest
-	47, // 81: relic.v1.ScanService.DeleteWatch:input_type -> relic.v1.DeleteWatchRequest
-	51, // 82: relic.v1.ScanService.ListIgnoreRules:input_type -> relic.v1.ListIgnoreRulesRequest
-	53, // 83: relic.v1.ScanService.CreateIgnoreRule:input_type -> relic.v1.CreateIgnoreRuleRequest
-	55, // 84: relic.v1.ScanService.DeleteIgnoreRule:input_type -> relic.v1.DeleteIgnoreRuleRequest
-	16, // 85: relic.v1.ScanService.GetItemScan:output_type -> relic.v1.GetItemScanResponse
-	71, // 86: relic.v1.ScanService.ExplainDownload:output_type -> relic.v1.ExplainDownloadResponse
-	74, // 87: relic.v1.ScanService.CheckPackage:output_type -> relic.v1.CheckPackageResponse
-	58, // 88: relic.v1.ScanService.ScanBuildRun:output_type -> relic.v1.ScanBuildRunResponse
-	61, // 89: relic.v1.ScanService.GetBuildRunScan:output_type -> relic.v1.GetBuildRunScanResponse
-	63, // 90: relic.v1.ScanService.ScanPackages:output_type -> relic.v1.ScanPackagesResponse
-	65, // 91: relic.v1.ScanService.GetPackagesScan:output_type -> relic.v1.GetPackagesScanResponse
-	67, // 92: relic.v1.ScanService.ExportVex:output_type -> relic.v1.ExportVexResponse
-	69, // 93: relic.v1.ScanService.ImportVex:output_type -> relic.v1.ImportVexResponse
-	21, // 94: relic.v1.ScanService.GetItemSbom:output_type -> relic.v1.GetItemSbomResponse
-	24, // 95: relic.v1.ScanService.ListFindings:output_type -> relic.v1.ListFindingsResponse
-	11, // 96: relic.v1.ScanService.ListOperationalRisks:output_type -> relic.v1.ListOperationalRisksResponse
-	13, // 97: relic.v1.ScanService.GetEndOfLifeStatus:output_type -> relic.v1.GetEndOfLifeStatusResponse
-	28, // 98: relic.v1.ScanService.ListCves:output_type -> relic.v1.ListCvesResponse
-	32, // 99: relic.v1.ScanService.GetCve:output_type -> relic.v1.GetCveResponse
-	36, // 100: relic.v1.ScanService.ListPolicies:output_type -> relic.v1.ListPoliciesResponse
-	38, // 101: relic.v1.ScanService.PutPolicy:output_type -> relic.v1.PutPolicyResponse
-	40, // 102: relic.v1.ScanService.DeletePolicy:output_type -> relic.v1.DeletePolicyResponse
-	44, // 103: relic.v1.ScanService.ListWatches:output_type -> relic.v1.ListWatchesResponse
-	46, // 104: relic.v1.ScanService.PutWatch:output_type -> relic.v1.PutWatchResponse
-	48, // 105: relic.v1.ScanService.DeleteWatch:output_type -> relic.v1.DeleteWatchResponse
-	52, // 106: relic.v1.ScanService.ListIgnoreRules:output_type -> relic.v1.ListIgnoreRulesResponse
-	54, // 107: relic.v1.ScanService.CreateIgnoreRule:output_type -> relic.v1.CreateIgnoreRuleResponse
-	56, // 108: relic.v1.ScanService.DeleteIgnoreRule:output_type -> relic.v1.DeleteIgnoreRuleResponse
-	85, // [85:109] is the sub-list for method output_type
-	61, // [61:85] is the sub-list for method input_type
-	61, // [61:61] is the sub-list for extension type_name
-	61, // [61:61] is the sub-list for extension extendee
-	0,  // [0:61] is the sub-list for field type_name
+	76, // 5: relic.v1.ItemScan.counts:type_name -> relic.v1.ItemScan.CountsEntry
+	15, // 6: relic.v1.ItemScan.issues:type_name -> relic.v1.ScanIssue
+	10, // 7: relic.v1.ItemScan.risks:type_name -> relic.v1.OperationalRisk
+	9,  // 8: relic.v1.ItemScan.platforms:type_name -> relic.v1.PlatformScan
+	1,  // 9: relic.v1.PlatformScan.status:type_name -> relic.v1.ScanStatus
+	77, // 10: relic.v1.PlatformScan.counts:type_name -> relic.v1.PlatformScan.CountsEntry
+	0,  // 11: relic.v1.OperationalRisk.severity:type_name -> relic.v1.Severity
+	10, // 12: relic.v1.ListOperationalRisksResponse.risks:type_name -> relic.v1.OperationalRisk
+	78, // 13: relic.v1.GetEndOfLifeStatusResponse.fetched:type_name -> google.protobuf.Timestamp
+	78, // 14: relic.v1.GetEndOfLifeStatusResponse.changed:type_name -> google.protobuf.Timestamp
+	0,  // 15: relic.v1.ScanIssue.severity:type_name -> relic.v1.Severity
+	78, // 16: relic.v1.ScanIssue.validated:type_name -> google.protobuf.Timestamp
+	8,  // 17: relic.v1.GetItemScanResponse.scan:type_name -> relic.v1.ItemScan
+	19, // 18: relic.v1.Component.locations:type_name -> relic.v1.ComponentLocation
+	21, // 19: relic.v1.Component.violations:type_name -> relic.v1.LicenseViolation
+	20, // 20: relic.v1.GetItemSbomResponse.components:type_name -> relic.v1.Component
+	0,  // 21: relic.v1.FindingOccurrence.severity:type_name -> relic.v1.Severity
+	0,  // 22: relic.v1.ListFindingsRequest.severity:type_name -> relic.v1.Severity
+	23, // 23: relic.v1.ListFindingsResponse.findings:type_name -> relic.v1.FindingOccurrence
+	0,  // 24: relic.v1.CveSummary.severity:type_name -> relic.v1.Severity
+	78, // 25: relic.v1.CveSummary.published:type_name -> google.protobuf.Timestamp
+	78, // 26: relic.v1.CveFeed.last_fetched_at:type_name -> google.protobuf.Timestamp
+	0,  // 27: relic.v1.ListCvesRequest.severity:type_name -> relic.v1.Severity
+	26, // 28: relic.v1.ListCvesResponse.cves:type_name -> relic.v1.CveSummary
+	27, // 29: relic.v1.ListCvesResponse.feeds:type_name -> relic.v1.CveFeed
+	0,  // 30: relic.v1.AffectedFile.severity:type_name -> relic.v1.Severity
+	26, // 31: relic.v1.Cve.summary:type_name -> relic.v1.CveSummary
+	78, // 32: relic.v1.Cve.updated:type_name -> google.protobuf.Timestamp
+	78, // 33: relic.v1.Cve.epss_date:type_name -> google.protobuf.Timestamp
+	78, // 34: relic.v1.Cve.kev_added:type_name -> google.protobuf.Timestamp
+	78, // 35: relic.v1.Cve.kev_due:type_name -> google.protobuf.Timestamp
+	78, // 36: relic.v1.Cve.record_checked:type_name -> google.protobuf.Timestamp
+	30, // 37: relic.v1.Cve.affected:type_name -> relic.v1.AffectedFile
+	31, // 38: relic.v1.GetCveResponse.cve:type_name -> relic.v1.Cve
+	0,  // 39: relic.v1.PolicyRule.min_severity:type_name -> relic.v1.Severity
+	2,  // 40: relic.v1.Policy.kind:type_name -> relic.v1.PolicyKind
+	34, // 41: relic.v1.Policy.rules:type_name -> relic.v1.PolicyRule
+	35, // 42: relic.v1.ListPoliciesResponse.policies:type_name -> relic.v1.Policy
+	35, // 43: relic.v1.PutPolicyRequest.policy:type_name -> relic.v1.Policy
+	79, // 44: relic.v1.PutPolicyRequest.update_mask:type_name -> google.protobuf.FieldMask
+	3,  // 45: relic.v1.WatchScope.kind:type_name -> relic.v1.WatchScopeKind
+	42, // 46: relic.v1.Watch.scopes:type_name -> relic.v1.WatchScope
+	43, // 47: relic.v1.ListWatchesResponse.watches:type_name -> relic.v1.Watch
+	43, // 48: relic.v1.PutWatchRequest.watch:type_name -> relic.v1.Watch
+	79, // 49: relic.v1.PutWatchRequest.update_mask:type_name -> google.protobuf.FieldMask
+	78, // 50: relic.v1.IgnoreRule.expires:type_name -> google.protobuf.Timestamp
+	51, // 51: relic.v1.IgnoreRule.builds:type_name -> relic.v1.IgnoredBuild
+	50, // 52: relic.v1.ListIgnoreRulesResponse.rules:type_name -> relic.v1.IgnoreRule
+	50, // 53: relic.v1.CreateIgnoreRuleRequest.rule:type_name -> relic.v1.IgnoreRule
+	50, // 54: relic.v1.CreateIgnoreRuleResponse.rule:type_name -> relic.v1.IgnoreRule
+	8,  // 55: relic.v1.GetBuildRunScanResponse.scan:type_name -> relic.v1.ItemScan
+	61, // 56: relic.v1.GetBuildRunScanResponse.violations:type_name -> relic.v1.PolicyViolation
+	8,  // 57: relic.v1.GetPackagesScanResponse.scan:type_name -> relic.v1.ItemScan
+	61, // 58: relic.v1.GetPackagesScanResponse.violations:type_name -> relic.v1.PolicyViolation
+	4,  // 59: relic.v1.ExportVexRequest.format:type_name -> relic.v1.VexFormat
+	50, // 60: relic.v1.ImportVexResponse.rules:type_name -> relic.v1.IgnoreRule
+	5,  // 61: relic.v1.PackageRefusal.kind:type_name -> relic.v1.PackageRefusalKind
+	74, // 62: relic.v1.CheckPackageResponse.refusals:type_name -> relic.v1.PackageRefusal
+	10, // 63: relic.v1.CheckPackageResponse.risks:type_name -> relic.v1.OperationalRisk
+	16, // 64: relic.v1.ScanService.GetItemScan:input_type -> relic.v1.GetItemScanRequest
+	71, // 65: relic.v1.ScanService.ExplainDownload:input_type -> relic.v1.ExplainDownloadRequest
+	73, // 66: relic.v1.ScanService.CheckPackage:input_type -> relic.v1.CheckPackageRequest
+	58, // 67: relic.v1.ScanService.ScanBuildRun:input_type -> relic.v1.ScanBuildRunRequest
+	60, // 68: relic.v1.ScanService.GetBuildRunScan:input_type -> relic.v1.GetBuildRunScanRequest
+	63, // 69: relic.v1.ScanService.ScanPackages:input_type -> relic.v1.ScanPackagesRequest
+	65, // 70: relic.v1.ScanService.GetPackagesScan:input_type -> relic.v1.GetPackagesScanRequest
+	67, // 71: relic.v1.ScanService.ExportVex:input_type -> relic.v1.ExportVexRequest
+	69, // 72: relic.v1.ScanService.ImportVex:input_type -> relic.v1.ImportVexRequest
+	18, // 73: relic.v1.ScanService.GetItemSbom:input_type -> relic.v1.GetItemSbomRequest
+	24, // 74: relic.v1.ScanService.ListFindings:input_type -> relic.v1.ListFindingsRequest
+	11, // 75: relic.v1.ScanService.ListOperationalRisks:input_type -> relic.v1.ListOperationalRisksRequest
+	13, // 76: relic.v1.ScanService.GetEndOfLifeStatus:input_type -> relic.v1.GetEndOfLifeStatusRequest
+	28, // 77: relic.v1.ScanService.ListCves:input_type -> relic.v1.ListCvesRequest
+	32, // 78: relic.v1.ScanService.GetCve:input_type -> relic.v1.GetCveRequest
+	36, // 79: relic.v1.ScanService.ListPolicies:input_type -> relic.v1.ListPoliciesRequest
+	38, // 80: relic.v1.ScanService.PutPolicy:input_type -> relic.v1.PutPolicyRequest
+	40, // 81: relic.v1.ScanService.DeletePolicy:input_type -> relic.v1.DeletePolicyRequest
+	44, // 82: relic.v1.ScanService.ListWatches:input_type -> relic.v1.ListWatchesRequest
+	46, // 83: relic.v1.ScanService.PutWatch:input_type -> relic.v1.PutWatchRequest
+	48, // 84: relic.v1.ScanService.DeleteWatch:input_type -> relic.v1.DeleteWatchRequest
+	52, // 85: relic.v1.ScanService.ListIgnoreRules:input_type -> relic.v1.ListIgnoreRulesRequest
+	54, // 86: relic.v1.ScanService.CreateIgnoreRule:input_type -> relic.v1.CreateIgnoreRuleRequest
+	56, // 87: relic.v1.ScanService.DeleteIgnoreRule:input_type -> relic.v1.DeleteIgnoreRuleRequest
+	17, // 88: relic.v1.ScanService.GetItemScan:output_type -> relic.v1.GetItemScanResponse
+	72, // 89: relic.v1.ScanService.ExplainDownload:output_type -> relic.v1.ExplainDownloadResponse
+	75, // 90: relic.v1.ScanService.CheckPackage:output_type -> relic.v1.CheckPackageResponse
+	59, // 91: relic.v1.ScanService.ScanBuildRun:output_type -> relic.v1.ScanBuildRunResponse
+	62, // 92: relic.v1.ScanService.GetBuildRunScan:output_type -> relic.v1.GetBuildRunScanResponse
+	64, // 93: relic.v1.ScanService.ScanPackages:output_type -> relic.v1.ScanPackagesResponse
+	66, // 94: relic.v1.ScanService.GetPackagesScan:output_type -> relic.v1.GetPackagesScanResponse
+	68, // 95: relic.v1.ScanService.ExportVex:output_type -> relic.v1.ExportVexResponse
+	70, // 96: relic.v1.ScanService.ImportVex:output_type -> relic.v1.ImportVexResponse
+	22, // 97: relic.v1.ScanService.GetItemSbom:output_type -> relic.v1.GetItemSbomResponse
+	25, // 98: relic.v1.ScanService.ListFindings:output_type -> relic.v1.ListFindingsResponse
+	12, // 99: relic.v1.ScanService.ListOperationalRisks:output_type -> relic.v1.ListOperationalRisksResponse
+	14, // 100: relic.v1.ScanService.GetEndOfLifeStatus:output_type -> relic.v1.GetEndOfLifeStatusResponse
+	29, // 101: relic.v1.ScanService.ListCves:output_type -> relic.v1.ListCvesResponse
+	33, // 102: relic.v1.ScanService.GetCve:output_type -> relic.v1.GetCveResponse
+	37, // 103: relic.v1.ScanService.ListPolicies:output_type -> relic.v1.ListPoliciesResponse
+	39, // 104: relic.v1.ScanService.PutPolicy:output_type -> relic.v1.PutPolicyResponse
+	41, // 105: relic.v1.ScanService.DeletePolicy:output_type -> relic.v1.DeletePolicyResponse
+	45, // 106: relic.v1.ScanService.ListWatches:output_type -> relic.v1.ListWatchesResponse
+	47, // 107: relic.v1.ScanService.PutWatch:output_type -> relic.v1.PutWatchResponse
+	49, // 108: relic.v1.ScanService.DeleteWatch:output_type -> relic.v1.DeleteWatchResponse
+	53, // 109: relic.v1.ScanService.ListIgnoreRules:output_type -> relic.v1.ListIgnoreRulesResponse
+	55, // 110: relic.v1.ScanService.CreateIgnoreRule:output_type -> relic.v1.CreateIgnoreRuleResponse
+	57, // 111: relic.v1.ScanService.DeleteIgnoreRule:output_type -> relic.v1.DeleteIgnoreRuleResponse
+	88, // [88:112] is the sub-list for method output_type
+	64, // [64:88] is the sub-list for method input_type
+	64, // [64:64] is the sub-list for extension type_name
+	64, // [64:64] is the sub-list for extension extendee
+	0,  // [0:64] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_scan_proto_init() }
@@ -5782,18 +5905,18 @@ func file_relic_v1_scan_proto_init() {
 		return
 	}
 	file_relic_v1_options_proto_init()
-	file_relic_v1_scan_proto_msgTypes[16].OneofWrappers = []any{}
-	file_relic_v1_scan_proto_msgTypes[19].OneofWrappers = []any{}
-	file_relic_v1_scan_proto_msgTypes[27].OneofWrappers = []any{}
-	file_relic_v1_scan_proto_msgTypes[31].OneofWrappers = []any{}
-	file_relic_v1_scan_proto_msgTypes[39].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[17].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[20].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[28].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[32].OneofWrappers = []any{}
+	file_relic_v1_scan_proto_msgTypes[40].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_relic_v1_scan_proto_rawDesc), len(file_relic_v1_scan_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   70,
+			NumMessages:   72,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

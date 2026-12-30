@@ -17,11 +17,15 @@ import (
 
 	relicv1 "relic/api/gen/relic/v1"
 	"relic/internal/access/auth"
+	"relic/internal/artifacts/repository"
 	"relic/internal/delivery/release"
 )
 
 // ReleaseImportPath imports a release archive: POST ReleaseImportPath with the archive as the body.
 const ReleaseImportPath = "/api/v1/releases/import"
+
+// ReleaseArchivePath serves the archive ExportRelease wrote (GET, with the release's project as ?project=).
+const ReleaseArchivePath = "/api/v1/releases/{name}/versions/{version}/archive"
 
 const maxReleaseArchive = 32 << 30
 
@@ -40,12 +44,12 @@ func (s *releaseServer) canRelease(ctx context.Context, project, name, version s
 		return err
 	}
 
-	repository := s.d.Releases.Layout().Repository(project)
-	if !perms.CanRelease(p.Subject(), repository, name, version, auth.ActionRead) {
+	storage := s.d.Releases.Layout().Repository(project)
+	if !perms.CanRelease(p.Subject(), storage, name, version, auth.ActionRead) {
 		return release.ErrNotFound
 	}
 
-	if a != auth.ActionRead && !perms.CanRelease(p.Subject(), repository, name, version, a) {
+	if a != auth.ActionRead && !perms.CanRelease(p.Subject(), storage, name, version, a) {
 		return connect.Errorf(connect.CodePermissionDenied, "the release permission does not grant %s", a)
 	}
 
@@ -496,6 +500,36 @@ func (s *releaseServer) ExportRelease(
 	return &relicv1.ExportReleaseResponse{
 		Archive: itemMessage(it),
 	}, nil
+}
+
+func (d Dependencies) releaseArchive(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if auth.FromContext(ctx).Anonymous() {
+		writeHTTPError(w, connect.NewError(connect.CodeUnauthenticated, "sign in first"))
+		return
+	}
+
+	project, name, version := r.URL.Query().Get("project"), r.PathValue("name"), r.PathValue("version")
+
+	releases := releaseServer{
+		d,
+	}
+	if err := releases.canRelease(ctx, project, name, version, auth.ActionWrite); err != nil {
+		writeHTTPError(w, d.logged(r, err))
+		return
+	}
+
+	archive, err := d.Releases.DownloadableArchive(ctx, project, name, version)
+	if errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrRepositoryNotFound) {
+		err = connect.NewError(connect.CodeNotFound, "the release version is not exported yet")
+	}
+
+	if err != nil {
+		writeHTTPError(w, d.logged(r, err))
+		return
+	}
+
+	d.serveItem(w, r, archive)
 }
 
 func (d Dependencies) importRelease(w http.ResponseWriter, r *http.Request) {

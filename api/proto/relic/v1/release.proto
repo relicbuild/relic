@@ -103,8 +103,9 @@ service ReleaseService {
     };
   }
   // ExportRelease writes a version's archive (its artifacts and signed
-  // manifest) to the release repository and returns the stored item;
-  // download it from /api/v1/files/.
+  // manifest) to the release repository and returns the stored item. Download
+  // it with GET /api/v1/releases/<name>/versions/<version>/archive, which
+  // needs the same write permission on the release.
   rpc ExportRelease(ExportReleaseRequest) returns (ExportReleaseResponse) {
     option (relic.v1.access) = ACCESS_AUTHENTICATED;
     option (google.api.http) = {
@@ -327,6 +328,7 @@ message ExportReleaseRequest {
 }
 
 message ExportReleaseResponse {
-  // archive is the stored archive; download it from /api/v1/files/.
+  // archive is the stored archive; download it from
+  // /api/v1/releases/<name>/versions/<version>/archive.
   Item archive = 1;
 }

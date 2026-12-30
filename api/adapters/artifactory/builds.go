@@ -355,7 +355,7 @@ func (h *Handler) buildArtifacts(w http.ResponseWriter, r *http.Request) {
 
 func isBuildError(err error) (int, bool) {
 	switch {
-	case errors.Is(err, buildinfo.ErrNotFound):
+	case errors.Is(err, buildinfo.ErrNotFound), errors.Is(err, buildinfo.ErrNoArtifactInSource):
 		return http.StatusNotFound, true
 	case errors.Is(err, buildinfo.ErrInvalid):
 		return http.StatusBadRequest, true

@@ -351,7 +351,7 @@ func TestProjectsAreManagedWithCommands(t *testing.T) {
 		admin.succeeds("", "project", "get", "acme"),
 		"Acme", "alice (admin)", "acme-libs", "2GiB",
 	)
-	admin.holds(admin.succeeds("", "project", "list"), "acme")
+	admin.holds(admin.succeeds("", "project", "list"), "acme", "│ KEY ", "│ NAME ")
 	admin.fails("acme", "", "project", "delete", "acme", "--yes")
 	admin.succeeds("", "repository", "delete", "acme-libs", "--yes")
 	admin.succeeds("", "project", "delete", "acme", "--yes")

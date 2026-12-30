@@ -3,6 +3,7 @@
 package buildinfo_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -392,6 +393,7 @@ func TestPromoteNeedsDeleteToReplaceAFile(t *testing.T) {
 	msgs, err := builds.Promote(ctx, "", "app", "1", buildinfo.Promotion{
 		TargetRepository: "dst",
 		Copy:             true,
+		Partial:          true,
 	}, "dev", func(_ repository.Item, a auth.Action) bool {
 		return a != auth.ActionDelete
 	})
@@ -409,6 +411,333 @@ func TestPromoteNeedsDeleteToReplaceAFile(t *testing.T) {
 	kept, err := repos.Stat(ctx, "dst", "ow/f.txt")
 	if err != nil || kept.Checksums.SHA1 == built.Checksums.SHA1 {
 		t.Errorf("dst/ow/f.txt = %+v %v, want the original kept", kept.Checksums, err)
+	}
+}
+
+func TestPromoteChangesNothingWhenAFileIsRefused(t *testing.T) {
+	t.Parallel()
+
+	without := func(denied auth.Action, repo, name string) buildinfo.ItemCheck {
+		return func(it repository.Item, a auth.Action) bool {
+			return a != denied || it.Repository != repo || it.Name != name
+		}
+	}
+
+	tests := []struct {
+		name         string
+		check        buildinfo.ItemCheck
+		promotion    buildinfo.Promotion
+		wantMessages []string
+		wantErr      error
+		wantLevel    buildinfo.Level
+		wantPromoted []string
+		wantStatuses int
+		secondIn     string
+		isRepeated   bool
+	}{
+		{
+			name: "the source repository holds no artifact",
+			promotion: buildinfo.Promotion{
+				SourceRepository: "other",
+			},
+			check:   buildinfo.AllowAll,
+			wantErr: buildinfo.ErrNoArtifactInSource,
+			wantMessages: []string{
+				"the source repository holds no artifact of the build: other",
+			},
+			wantLevel: buildinfo.LevelError,
+		},
+		{
+			name: "a dry run whose source repository holds no artifact",
+			promotion: buildinfo.Promotion{
+				SourceRepository: "other",
+				DryRun:           true,
+			},
+			check: buildinfo.AllowAll,
+			wantMessages: []string{
+				"the source repository holds no artifact of the build: other",
+			},
+			wantLevel: buildinfo.LevelError,
+		},
+		{
+			name: "the source repository holds one of the artifacts",
+			promotion: buildinfo.Promotion{
+				SourceRepository: "src",
+			},
+			secondIn: "other",
+			check:    buildinfo.AllowAll,
+			wantMessages: []string{
+				"moved src/p/a.txt to dst/p/a.txt",
+			},
+			wantLevel: buildinfo.LevelInfo,
+			wantPromoted: []string{
+				"p/a.txt",
+			},
+			wantStatuses: 1,
+		},
+		{
+			name: "a repeated promotion whose artifacts are all in the target",
+			promotion: buildinfo.Promotion{
+				SourceRepository: "src",
+			},
+			isRepeated: true,
+			check:      buildinfo.AllowAll,
+			wantPromoted: []string{
+				"p/a.txt",
+				"p/b.txt",
+			},
+			wantStatuses: 2,
+		},
+		{
+			name: "every permission",
+			wantMessages: []string{
+				"moved src/p/a.txt to dst/p/a.txt",
+				"moved src/p/b.txt to dst/p/b.txt",
+			},
+			check:     buildinfo.AllowAll,
+			wantLevel: buildinfo.LevelInfo,
+			wantPromoted: []string{
+				"p/a.txt",
+				"p/b.txt",
+			},
+			wantStatuses: 1,
+		},
+		{
+			name:    "one file may not be moved",
+			check:   without(auth.ActionDelete, "src", "b.txt"),
+			wantErr: repository.ErrForbidden,
+			wantMessages: []string{
+				"cannot promote src/p/b.txt: permission denied: moving needs delete permission",
+			},
+			wantLevel: buildinfo.LevelError,
+		},
+		{
+			name: "one file may not be moved but is copied",
+			promotion: buildinfo.Promotion{
+				Copy: true,
+			},
+			check: without(auth.ActionDelete, "src", "b.txt"),
+			wantMessages: []string{
+				"copied src/p/a.txt to dst/p/a.txt",
+				"copied src/p/b.txt to dst/p/b.txt",
+			},
+			wantLevel: buildinfo.LevelInfo,
+			wantPromoted: []string{
+				"p/a.txt",
+				"p/b.txt",
+			},
+			wantStatuses: 1,
+		},
+		{
+			name:    "one file may not be read",
+			check:   without(auth.ActionRead, "src", "a.txt"),
+			wantErr: repository.ErrForbidden,
+			wantMessages: []string{
+				"cannot promote src/p/a.txt: permission denied: no read permission",
+			},
+			wantLevel: buildinfo.LevelError,
+		},
+		{
+			name: "a dry run lists the refused file",
+			promotion: buildinfo.Promotion{
+				DryRun: true,
+			},
+			check: without(auth.ActionWrite, "dst", "b.txt"),
+			wantMessages: []string{
+				"cannot promote src/p/b.txt: permission denied: no write permission on dst/p/b.txt",
+				"would move src/p/a.txt to dst/p/a.txt",
+			},
+		},
+		{
+			name: "every file refused, all listed",
+			check: func(_ repository.Item, a auth.Action) bool {
+				return a != auth.ActionDelete
+			},
+			wantErr: repository.ErrForbidden,
+			wantMessages: []string{
+				"cannot promote src/p/a.txt: permission denied: moving needs delete permission",
+				"cannot promote src/p/b.txt: permission denied: moving needs delete permission",
+			},
+			wantLevel: buildinfo.LevelError,
+		},
+		{
+			name: "every file refused, stopping at the first",
+			promotion: buildinfo.Promotion{
+				FailFast: true,
+			},
+			check: func(_ repository.Item, a auth.Action) bool {
+				return a != auth.ActionDelete
+			},
+			wantErr: repository.ErrForbidden,
+			wantMessages: []string{
+				"cannot promote src/p/a.txt: permission denied: moving needs delete permission",
+			},
+			wantLevel: buildinfo.LevelError,
+		},
+		{
+			name: "a partial promotion skips the refused file",
+			promotion: buildinfo.Promotion{
+				Partial: true,
+			},
+			check: without(auth.ActionDelete, "src", "b.txt"),
+			wantMessages: []string{
+				"skipped src/p/b.txt: permission denied: moving needs delete permission",
+				"moved src/p/a.txt to dst/p/a.txt",
+			},
+			wantPromoted: []string{
+				"p/a.txt",
+			},
+			wantStatuses: 1,
+		},
+		{
+			name: "a partial promotion of no file records no status",
+			promotion: buildinfo.Promotion{
+				Partial: true,
+			},
+			check: func(_ repository.Item, a auth.Action) bool {
+				return a != auth.ActionDelete
+			},
+			wantMessages: []string{
+				"skipped src/p/a.txt: permission denied: moving needs delete permission",
+				"skipped src/p/b.txt: permission denied: moving needs delete permission",
+			},
+			wantLevel: buildinfo.LevelWarning,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			builds, repos, _ := newService(t)
+
+			first := deployFile(t, repos, "src", "p/a.txt", "a")
+			secondRepository := cmp.Or(tt.secondIn, "src")
+			second := deployFile(t, repos, secondRepository, "p/b.txt", "b")
+			deployFile(t, repos, "other", "unrelated.txt", "u")
+			deployFile(t, repos, "dst", "keep.txt", "k")
+
+			doc := producing("1", time.Now(), "src/p/a.txt", first)
+			doc.Modules[0].Artifacts = append(doc.Modules[0].Artifacts, buildinfo.Artifact{
+				Name: second.Name,
+				Path: secondRepository + "/p/b.txt",
+				SHA1: second.Checksums.SHA1,
+			})
+
+			if err := builds.PublishDocument(ctx, "", doc, "admin"); err != nil {
+				t.Fatal(err)
+			}
+
+			tt.promotion.TargetRepository = "dst"
+			tt.promotion.Status = "released"
+
+			if tt.isRepeated {
+				if _, err := builds.Promote(ctx, "", "app", "1", tt.promotion, "dev", tt.check); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			msgs, err := builds.Promote(ctx, "", "app", "1", tt.promotion, "dev", tt.check)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Promote = %v, want %v", err, tt.wantErr)
+			}
+
+			texts := make([]string, 0, len(msgs))
+			for _, m := range msgs {
+				texts = append(texts, m.Text)
+
+				if tt.wantLevel != "" && m.Level != tt.wantLevel {
+					t.Errorf("message %+v, want level %s", m, tt.wantLevel)
+				}
+			}
+
+			if !slices.Equal(texts, tt.wantMessages) {
+				t.Errorf("messages = %q, want %q", texts, tt.wantMessages)
+			}
+
+			var promoted []string
+
+			for _, path := range []string{
+				"p/a.txt",
+				"p/b.txt",
+			} {
+				if _, err := repos.Stat(ctx, "dst", path); err == nil {
+					promoted = append(promoted, path)
+				}
+			}
+
+			if !slices.Equal(promoted, tt.wantPromoted) {
+				t.Errorf("promoted files = %v, want %v", promoted, tt.wantPromoted)
+			}
+
+			stored, err := builds.Run(ctx, "", "app", "1")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if len(stored.Statuses) != tt.wantStatuses {
+				t.Errorf("statuses = %+v, want %d", stored.Statuses, tt.wantStatuses)
+			}
+		})
+	}
+}
+
+func TestTrashedArtifactsAreNotFilesOfTheBuild(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	builds, repos, _ := newService(t)
+
+	deleted := deployFile(t, repos, "src", "t/deleted.txt", "deleted")
+	kept := deployFile(t, repos, "src", "t/kept.txt", "kept")
+	deployFile(t, repos, "dst", "keep.txt", "k")
+
+	for number, file := range map[string]repository.Item{
+		"1": deleted,
+		"2": kept,
+	} {
+		if err := builds.PublishDocument(
+			ctx,
+			"",
+			producing(number, time.Now(), "src/"+file.Path(), file),
+			"admin",
+		); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := repos.DeleteToTrash(ctx, "src", file.Path(), "dev"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	deployFile(t, repos, "src", "t/kept.txt", "kept")
+
+	if items, err := builds.Items(ctx, "", "app", "1", false); !errors.Is(err, buildinfo.ErrArtifactNotStored) {
+		t.Errorf("Items of a deleted file = %+v %v, want ErrArtifactNotStored", items, err)
+	}
+
+	items, err := builds.Items(ctx, "", "app", "2", false)
+	if err != nil || len(items) != 1 || items[0].Repository != "src" {
+		t.Errorf("Items of a file uploaded again = %+v %v, want the one in src", items, err)
+	}
+
+	msgs, err := builds.Promote(ctx, "", "app", "1", buildinfo.Promotion{
+		TargetRepository: "dst",
+	}, "admin", buildinfo.AllowAll)
+	if !errors.Is(err, repository.ErrNotFound) || len(msgs) != 1 ||
+		!strings.Contains(msgs[0].Text, "src/t/deleted.txt") {
+		t.Errorf("Promote a deleted file = %+v %v, want ErrNotFound naming it", msgs, err)
+	}
+
+	if err := builds.Discard(ctx, "", "app", buildinfo.Retention{
+		MinStarted:      time.Now().Add(time.Hour),
+		DeleteArtifacts: true,
+	}, buildinfo.AllowAll); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := repos.Stat(ctx, repos.TrashRepository(), "src/t/deleted.txt"); err != nil {
+		t.Errorf("the trash entry after the promotion and the discard: %v, want it kept", err)
 	}
 }
 
@@ -804,6 +1133,7 @@ func TestPromoteNeedsDeletePermissionToOverwrite(t *testing.T) {
 			msgs, err := builds.Promote(ctx, "", "app", "1", buildinfo.Promotion{
 				TargetRepository: "prod",
 				Copy:             true,
+				Partial:          true,
 			}, "dev", func(_ repository.Item, a auth.Action) bool {
 				return a != auth.ActionDelete || tt.canDelete
 			})
@@ -886,9 +1216,21 @@ func TestPromoteRefusesBlockedFiles(t *testing.T) {
 		return nil
 	})
 
+	if _, err := builds.Promote(ctx, "", "app", "1", buildinfo.Promotion{
+		TargetRepository: "prod",
+		Copy:             true,
+	}, "admin", buildinfo.AllowAll); !errors.Is(err, repository.ErrForbidden) {
+		t.Errorf("Promote with a blocked file = %v; want ErrForbidden", err)
+	}
+
+	if _, err := repos.Stat(ctx, "prod", "app.bin"); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("Stat of the other file after a refused promotion = %v; want ErrNotFound", err)
+	}
+
 	msgs, err := builds.Promote(ctx, "", "app", "1", buildinfo.Promotion{
 		TargetRepository: "prod",
 		Copy:             true,
+		Partial:          true,
 	}, "admin", buildinfo.AllowAll)
 	if err != nil {
 		t.Fatal(err)

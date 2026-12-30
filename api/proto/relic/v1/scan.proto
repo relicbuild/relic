@@ -10,8 +10,10 @@ import "relic/v1/options.proto";
 // ScanService reads what Relic Scan found, and manages the policies and
 // watches that turn findings into violations.
 service ScanService {
-  // GetItemScan returns the scan of a file the caller may read (for an image
-  // folder, its manifest's).
+  // GetItemScan returns the scan of a file the caller may read. For an image
+  // folder it is its manifest's, and for a multi-platform image those of the
+  // stored platform images together. A folder without an image is an invalid
+  // argument.
   rpc GetItemScan(GetItemScanRequest) returns (GetItemScanResponse) {
     option (relic.v1.access) = ACCESS_AUTHENTICATED;
     option (google.api.http) = {
@@ -30,7 +32,8 @@ service ScanService {
   // malicious package, offered by the repository's npm or PyPI metadata
   // (which leaves out versions cooling down, quarantined or blocked), and
   // with no stored finding that a blocking rule of the watches covering the
-  // repository refuses.
+  // repository refuses. A virtual repository counts the watches of the
+  // members the package can come from and the caller may read.
   rpc CheckPackage(CheckPackageRequest) returns (CheckPackageResponse) {
     option (relic.v1.access) = ACCESS_AUTHENTICATED;
     option (google.api.http) = {
@@ -225,7 +228,8 @@ enum ScanStatus {
   // SCAN_STATUS_PARTIAL: some content could not be cataloged.
   SCAN_STATUS_PARTIAL = 4;
   SCAN_STATUS_FAILED = 5;
-  // SCAN_STATUS_SKIPPED: the file is too large or not a package.
+  // SCAN_STATUS_SKIPPED: the file is too large or not a package, or no
+  // platform image of a multi-platform image is stored.
   SCAN_STATUS_SKIPPED = 6;
   // SCAN_STATUS_UNAVAILABLE: the file waits for a scan, but Relic Scan is
   // off: no worker that runs it reported lately.
@@ -280,6 +284,24 @@ message ItemScan {
   repeated ScanIssue issues = 8;
   // risks are the components' operational risks.
   repeated OperationalRisk risks = 9;
+  // platforms are the images of a multi-platform image. The status is then
+  // the worst of the stored ones, and the findings, issues and risks are
+  // theirs together.
+  repeated PlatformScan platforms = 10;
+}
+
+// PlatformScan is the scan of one image of a multi-platform image.
+message PlatformScan {
+  // platform is the operating system and architecture, such as linux/arm64.
+  string platform = 1;
+  // path is the image's folder in the repository.
+  string path = 2;
+  // status is SCAN_STATUS_NONE for an image the repository does not store.
+  ScanStatus status = 3;
+  string reason = 4;
+  int32 components = 5;
+  // counts counts the findings by severity.
+  map<string, int32> counts = 6;
 }
 
 // OperationalRisk is a risk a scanned component carries: past or near end
@@ -830,7 +852,8 @@ message CheckPackageRequest {
   // pkg:npm/lodash@4.17.21.
   string purl = 1;
   // repository is where the package would come from; empty checks the
-  // malicious catalog and every active watch.
+  // malicious catalog and the active watches of every repository the caller
+  // may read.
   string repository = 2;
 }
 
@@ -846,6 +869,8 @@ enum PackageRefusalKind {
 message PackageRefusal {
   PackageRefusalKind kind = 1;
   string reason = 2;
+  // policy, watch and rule name what refuses the package, for viewers and
+  // administrators only.
   string policy = 3;
   string watch = 4;
   string rule = 5;

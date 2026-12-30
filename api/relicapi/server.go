@@ -257,6 +257,7 @@ func Handler(d Dependencies) http.Handler {
 	mux.HandleFunc(SBOMPath, d.sbom)
 	mux.HandleFunc(MCPRegistryPath, d.mcpRegistry)
 	mux.HandleFunc("POST "+ReleaseImportPath, d.importRelease)
+	mux.HandleFunc("GET "+ReleaseArchivePath, d.releaseArchive)
 	mux.HandleFunc("PUT "+VulnerabilityDatabasePath, d.importVulnerabilityDatabase)
 	mux.HandleFunc("PUT "+EndOfLifeDataPath, d.importEndOfLifeData)
 	mux.HandleFunc("GET "+SSOPath+"{provider}/start", d.ssoStart)

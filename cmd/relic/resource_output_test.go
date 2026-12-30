@@ -143,6 +143,43 @@ func TestPrintResourcesAsATableWithColumns(t *testing.T) {
 	}
 }
 
+func TestEveryColumnOfAKindHasItsOwnHeader(t *testing.T) {
+	t.Parallel()
+
+	for _, k := range kinds {
+		t.Run(k.name, func(t *testing.T) {
+			t.Parallel()
+
+			var out bytes.Buffer
+			if err := printResources(&out, k, nil, "text", true); err != nil {
+				t.Fatal(err)
+			}
+
+			var headers []string
+
+			for line := range strings.Lines(out.String()) {
+				if cells := strings.Split(line, "│"); len(cells) > 2 {
+					for _, cell := range cells[1 : len(cells)-1] {
+						headers = append(headers, strings.TrimSpace(cell))
+					}
+
+					break
+				}
+			}
+
+			if len(headers) == 0 || headers[0] != columnHeader(k.nameField) {
+				t.Fatalf("headers = %q, want %s first", headers, columnHeader(k.nameField))
+			}
+
+			slices.Sort(headers)
+
+			if unique := slices.Compact(slices.Clone(headers)); len(unique) != len(headers) {
+				t.Errorf("two columns have the same header: %q", headers)
+			}
+		})
+	}
+}
+
 func TestEveryKindColumnIsAField(t *testing.T) {
 	t.Parallel()
 

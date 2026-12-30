@@ -479,6 +479,10 @@ func (s *securityServer) CreateToken(
 		}
 	}
 
+	if scope.Kind == auth.ScopeGroups && len(scope.Groups) == 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "a token of groups needs at least one group")
+	}
+
 	if !caller.MayGrant(scope) {
 		return nil, connect.NewError(
 			connect.CodePermissionDenied,
@@ -511,6 +515,36 @@ func (s *securityServer) CreateToken(
 	httpserver.SetAuditTarget(ctx, tok.ID)
 
 	return &relicv1.CreateTokenResponse{
+		AccessToken:  tok.AccessToken,
+		ExpiresIn:    int64(tok.ExpiresIn / time.Second),
+		RefreshToken: tok.RefreshToken,
+		Scope: &relicv1.TokenScope{
+			Kind:   fromDomain[relicv1.TokenScopeKind](tok.Scope.Kind),
+			Groups: tok.Scope.Groups,
+		},
+	}, nil
+}
+
+func (s *securityServer) RefreshToken(
+	ctx context.Context,
+	req *relicv1.RefreshTokenRequest,
+) (*relicv1.RefreshTokenResponse, error) {
+	if s.d.Tokens == nil {
+		return nil, unimplemented("tokens")
+	}
+
+	tok, err := s.d.Tokens.Refresh(ctx, req.GetRefreshToken())
+	if errors.Is(err, auth.ErrInvalidToken) {
+		return nil, connect.NewError(connect.CodeUnauthenticated, "invalid refresh token")
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	httpserver.SetAuditTarget(ctx, tok.ID)
+
+	return &relicv1.RefreshTokenResponse{
 		AccessToken:  tok.AccessToken,
 		ExpiresIn:    int64(tok.ExpiresIn / time.Second),
 		RefreshToken: tok.RefreshToken,

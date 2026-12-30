@@ -168,6 +168,7 @@ export function buildInfo(r: GetBuildRunResponse): BuildInfo {
     name: r.name, number: r.number, started: toIsoDate(r.started),
     agent: r.agent ? { name: r.agent, version: '' } : undefined,
     vcs: r.vcs.map(v => ({ url: v.url || undefined, revision: v.revision || undefined, branch: v.branch || undefined })),
+    promotions: r.promotions.map(p => ({ status: p.status, comment: p.comment, repository: p.repository, user: p.user, created: toIsoDate(p.created) })).reverse(),
     modules: r.modules.map(m => ({
       id: m.id, type: m.type || undefined,
       artifacts: m.artifacts.map(a => ({ name: a.name, path: a.path || undefined, type: a.type || undefined, sha256: a.sha256 || undefined, sha1: a.sha1 || undefined })),

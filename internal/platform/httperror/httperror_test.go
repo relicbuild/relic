@@ -1,8 +1,10 @@
 package httperror
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,11 +47,11 @@ func TestWrite(t *testing.T) {
 		},
 		{
 			"/api/v1/files/libs/a.txt",
-			`"code": "unauthenticated"`,
+			`"code": 16`,
 		},
 		{
 			"/api/v1/archive/libs/a.zip",
-			`"code": "unauthenticated"`,
+			`"code": 16`,
 		},
 	}
 	for _, tt := range tests {
@@ -70,6 +72,16 @@ func TestWrite(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("every code has a number", func(t *testing.T) {
+		t.Parallel()
+
+		for _, code := range append(slices.Collect(maps.Values(connectCodes)), "internal") {
+			if restCodes[code] == 0 {
+				t.Errorf("%s has no number", code)
+			}
+		}
+	})
 
 	for status, want := range map[int]string{
 		http.StatusMethodNotAllowed:             "unimplemented",

@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -652,9 +653,10 @@ func releaseExportCmd(g *globals) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:     "export <name> <version>",
-		Short:   "Export a release version as an archive: its artifacts and signed manifest",
-		Long:    "Writes the archive to the release's repository and downloads it (default: its own name, in the current directory).",
+		Use:   "export <name> <version>",
+		Short: "Export a release version as an archive: its artifacts and signed manifest",
+		Long: "Has the server write the archive and downloads it (default: its own name, in the current directory). " +
+			"It needs the write permission on the release.",
 		Example: "  relic release export app 1.4.0\n  relic release export app 1.4.0 --file /media/transfer/app-1.4.0.zip",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -683,7 +685,7 @@ func releaseExportCmd(g *globals) *cobra.Command {
 			req, err := http.NewRequestWithContext(
 				cmd.Context(),
 				http.MethodGet,
-				c.fileURL(a.GetRepository(), a.GetPath()),
+				c.releaseArchiveURL(ref.project, args[0], args[1]),
 				nil,
 			)
 			if err != nil {
@@ -728,6 +730,15 @@ func releaseExportCmd(g *globals) *cobra.Command {
 	cmd.Flags().StringVarP(&file, "file", "o", "", "where to write the archive")
 
 	return cmd
+}
+
+func (c *client) releaseArchiveURL(project, name, version string) string {
+	address := c.url + "/api/v1/releases/" + url.PathEscape(name) + "/versions/" + url.PathEscape(version) + "/archive"
+	if project != "" {
+		address += "?project=" + url.QueryEscape(project)
+	}
+
+	return address
 }
 
 func writeFileAtomic(name string, r io.Reader, mode fs.FileMode) error {

@@ -76,6 +76,13 @@ func (s *scanServer) GetItemScan(
 		return nil, err
 	}
 
+	if it.IsFolder() && out.GetStatus() == relicv1.ScanStatus_SCAN_STATUS_NONE {
+		return nil, connect.NewError(
+			connect.CodeInvalidArgument,
+			key+"/"+p+" is a folder without an image: name a file or the folder of an image tag",
+		)
+	}
+
 	return &relicv1.GetItemScanResponse{
 		Scan: out,
 	}, nil

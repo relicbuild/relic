@@ -182,6 +182,7 @@ func (p Promotion) Native() buildinfo.Promotion {
 		Dependencies:     p.IncludeDependencies,
 		Copy:             p.Copy,
 		FailFast:         p.FailFast,
+		Partial:          !p.FailFast,
 		DryRun:           p.DryRun,
 		Properties:       p.Properties,
 	}

@@ -350,7 +350,7 @@ func printResources(w io.Writer, k *kind, items []proto.Message, output string, 
 	if output == "text" {
 		table := terminal.Table{
 			Headers: []string{
-				"NAME",
+				columnHeader(k.nameField),
 			},
 		}
 

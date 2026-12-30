@@ -163,6 +163,10 @@ func (s *Service) fromBuilds(
 			return notFound
 		}
 
+		if errors.Is(err, buildinfo.ErrArtifactNotStored) {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+
 		if err != nil {
 			return err
 		}
