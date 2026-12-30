@@ -48,8 +48,8 @@ async function remove(repo: RepositoryRow) {
   }
 }
 
-const search = ref('')
-const classFilter = ref<'all' | RepositoryRow['class']>('all')
+const search = useAddressParameter('search', '')
+const classFilter = useAddressParameter<'all' | RepositoryRow['class']>('class', 'all')
 const classes = [
   { label: 'All classes', value: 'all' },
   { label: 'Local', value: 'local', icon: repositoryClassIcon('local') },
@@ -57,14 +57,14 @@ const classes = [
   { label: 'Virtual', value: 'virtual', icon: repositoryClassIcon('virtual') }
 ]
 
-const typeFilter = ref('all')
+const typeFilter = useAddressParameter('format', 'all')
 const types = computed(() => [
   { label: 'All package types', value: 'all' },
   ...[...new Set((repos.value ?? []).map(r => r.format))].sort().map(t => ({ label: t, value: t, icon: formatIcon(t) }))
 ])
 
-const page = ref(1)
-const pageSize = ref(50)
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
 watch([search, classFilter, typeFilter], () => {
   page.value = 1
 })

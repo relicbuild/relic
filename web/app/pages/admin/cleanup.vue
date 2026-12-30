@@ -24,7 +24,7 @@ const { data, status, refresh, error } = await useAsyncData('admin:cleanup', asy
 })
 
 async function edit(policy?: CleanupPolicyView) {
-  if (await form.open({ policy, repositories: data.value?.repositories ?? [] }).result) {
+  if (await form.open({ policy, repositories: data.value?.repositories ?? [], taken: data.value?.policies.map(p => p.name) ?? [] }).result) {
     await refresh()
   }
 }
@@ -69,10 +69,10 @@ function actions(policy: CleanupPolicyView): DropdownMenuItem[][] {
   ]]
 }
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const enabled = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const enabled = useAddressParameter('enabled', 'all')
 watch([search, enabled], () => {
   page.value = 1
 })

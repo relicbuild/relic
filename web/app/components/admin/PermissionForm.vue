@@ -29,17 +29,17 @@ const repositoryItems = computed(() => [
 ])
 
 const grant = z.object({
-  principal: z.string().min(1, 'Choose a user or group'),
-  actions: z.array(z.enum(['read', 'annotate', 'write', 'delete', 'manage', 'promote'])).min(1, 'Grant at least one action')
+  principal: z.string().min(1),
+  actions: z.array(z.enum(['read', 'annotate', 'write', 'delete', 'manage', 'promote'])).min(1)
 })
 const grants = z.array(grant).superRefine((rows, ctx) => rows.forEach((row, i) => {
   if (row.principal && rows.findIndex(other => other.principal === row.principal) < i) {
-    ctx.addIssue({ code: 'custom', message: `${row.principal} is already granted above`, path: [i, 'principal'] })
+    ctx.addIssue({ code: 'custom', message: 'Already added', path: [i, 'principal'] })
   }
 }))
 const schema = z.object({
-  name: z.string().regex(/^[\w.-]{1,64}$/, 'Letters, digits, dot, dash and underscore only'),
-  selector: z.array(z.string()).min(1, 'Choose at least one repository'),
+  name: requiredMatch(/^[\w.-]{1,64}$/, 'Invalid name'),
+  selector: z.array(z.string()).min(1),
   include: z.array(z.string()),
   exclude: z.array(z.string()),
   users: grants,
@@ -58,6 +58,8 @@ const state = reactive<Schema>({
   users: toRows(props.permission?.users),
   groups: toRows(props.permission?.groups)
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -65,7 +67,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   const { name, selector, include, exclude, users, groups } = event.data
   try {
     if (!props.permission && await exists(() => security.getPermission({ name }))) {
-      throw new Error(`permission ${name} already exists`)
+      throw alreadyExists()
     }
     await security.putPermission({
       permission: {
@@ -76,7 +78,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `Permission ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the permission', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the permission', err)
   } finally {
     saving.value = false
   }
@@ -87,18 +89,25 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="permission ? `Edit ${permission.name}` : 'New permission'"
     description="Who may do what in which repositories."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
     :ui="{ content: 'max-w-2xl' }"
   >
     <template #body>
       <UForm
         id="permission-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-6"
         @submit="onSubmit"
       >
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="permission ? undefined : 'Up to 64 letters, digits, dots, dashes and underscores'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!permission" class="w-full" />
         </UFormField>
         <UFormField name="selector" label="Repositories" required>

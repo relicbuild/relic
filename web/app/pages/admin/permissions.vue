@@ -13,7 +13,7 @@ const toast = useToast()
 const overlay = useOverlay()
 const form = overlay.create(AdminPermissionForm)
 const confirm = overlay.create(ConfirmModal)
-const search = ref('')
+const search = useAddressParameter('search', '')
 
 const { data, status, refresh, error } = await useAsyncData('admin:permissions', async () => {
   const [permissions, repositories, users, groups] = await Promise.all([
@@ -25,11 +25,11 @@ const { data, status, refresh, error } = await useAsyncData('admin:permissions',
   return { permissions, repositories, users, groups }
 })
 
-const page = ref(1)
-const pageSize = ref(50)
-const repository = ref('all')
-const principal = ref('all')
-const buildsOnly = ref(false)
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const repository = useAddressParameter('repository', 'all')
+const principal = useAddressParameter('principal', 'all')
+const buildsOnly = useAddressParameter('buildsOnly', false)
 watch([search, repository, principal, buildsOnly], () => {
   page.value = 1
 })

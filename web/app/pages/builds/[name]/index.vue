@@ -15,10 +15,10 @@ const { data: runs, status, error, refresh } = await useAsyncData(
   { watch: [project, name] }
 )
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const since = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const since = useAddressParameter('since', 'all')
 watch([search, since, name], () => {
   page.value = 1
 })

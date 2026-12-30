@@ -12,8 +12,8 @@ const { identityProviders } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'Lower-case letters, digits, ".", "_" or "-"')
-    .refine(n => !!props.provider || !props.taken.includes(n), 'An identity provider with this name exists'),
+  name: requiredMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'Invalid name')
+    .refine(n => !!props.provider || !props.taken.includes(n), alreadyExistsMessage),
   displayName: z.string(),
   enabled: z.boolean(),
   protocol: z.enum(['oidc', 'saml']),
@@ -21,14 +21,23 @@ const schema = z.object({
   clientId: z.string(),
   clientSecret: z.string(),
   scopes: z.string(),
-  metadataUrl: z.string(),
+  metadataUrl: optionalHttpUrl(),
   metadataXml: z.string(),
   autoCreateUsers: z.boolean(),
   usernameClaim: z.string(),
   groupsClaim: z.string()
-}).refine(s => s.protocol !== 'oidc' || /^https?:\/\/\S+$/.test(s.issuer), { message: 'The issuer URL, for example https://login.example.com', path: ['issuer'] })
-  .refine(s => s.protocol !== 'oidc' || s.clientId !== '', { message: 'The client ID the provider gave Relic', path: ['clientId'] })
-  .refine(s => s.protocol !== 'saml' || s.metadataUrl !== '' || s.metadataXml !== '', { message: 'The metadata URL, or paste the metadata XML', path: ['metadataUrl'] })
+}).superRefine((s, ctx) => {
+  const issuerMessage = s.protocol === 'oidc' ? httpUrlMessage(s.issuer) : undefined
+  if (issuerMessage) {
+    ctx.addIssue({ code: 'custom', path: ['issuer'], message: issuerMessage })
+  }
+  if (s.protocol === 'oidc' && !s.clientId.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['clientId'], message: requiredMessage })
+  }
+  if (s.protocol === 'saml' && !s.metadataUrl && !s.metadataXml.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['metadataUrl'], message: 'Metadata URL or XML required' })
+  }
+})
 type Schema = z.output<typeof schema>
 
 const p = props.provider
@@ -55,6 +64,8 @@ const protocols = [
 ]
 const providerUrl = computed(() => `${useRequestURL().origin}/api/v1/sso/${state.name || '<name>'}`)
 const callbackUrl = computed(() => `${providerUrl.value}/${state.protocol === 'oidc' ? 'callback' : 'acs'}`)
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -77,7 +88,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
     toast.add({ title: `Identity provider ${d.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the identity provider', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the identity provider', err)
   } finally {
     saving.value = false
   }
@@ -88,18 +99,25 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="provider ? `Edit identity provider ${provider.name}` : 'New identity provider'"
     description="Users sign in with their account at this identity provider."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="identity-provider-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-5"
         @submit="onSubmit"
       >
         <div class="grid grid-cols-2 gap-4">
-          <UFormField name="name" label="Name" required>
+          <UFormField
+            name="name"
+            label="Name"
+            :help="provider ? undefined : 'Up to 64 lower-case letters, digits, dots, dashes and underscores'"
+            required
+          >
             <UInput v-model="state.name" :disabled="!!provider" class="w-full" />
           </UFormField>
           <UFormField name="displayName" label="Button label" description="On the sign-in page.">

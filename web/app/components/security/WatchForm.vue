@@ -28,11 +28,11 @@ const resourceItems = computed(() => [
 const policyItems = computed(() => (options.value?.policies ?? []).map(p => ({ label: `${p.name} (${enumName(PolicyKind, p.kind)})`, value: p.name })))
 
 const schema = z.object({
-  name: z.string().regex(/^[\w.-]+$/, 'Letters, digits, dot, dash and underscore only'),
+  name: requiredMatch(/^[\w.-]+$/, 'Invalid name'),
   description: z.string().optional(),
   active: z.boolean(),
-  resources: z.array(z.string()).min(1, 'Choose what the watch covers'),
-  policies: z.array(z.string()).min(1, 'Assign at least one policy')
+  resources: z.array(z.string()).min(1),
+  policies: z.array(z.string()).min(1)
 })
 type Schema = z.output<typeof schema>
 
@@ -43,6 +43,8 @@ const state = reactive<Partial<Schema>>({
   resources: props.watch?.scopes.flatMap(s => [...(s.all ? [''] : []), ...s.names].map(n => `${enumName(WatchScopeKind, s.kind)}:${n}`)) ?? [],
   policies: [...(props.watch?.policies ?? [])]
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 async function onSubmit(event: FormSubmitEvent<Schema>) {
@@ -60,13 +62,13 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
   try {
     if (!props.watch && (await scans.listWatches({})).watches.some(w => w.name === d.name)) {
-      throw new Error(`watch ${d.name} already exists`)
+      throw alreadyExists()
     }
     await scans.putWatch({ watch })
     toast.add({ title: `Watch ${d.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the watch', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the watch', err)
   } finally {
     saving.value = false
   }
@@ -77,6 +79,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="watch ? `Edit ${watch.name}` : 'New watch'"
     description="A watch applies policies to repositories and builds."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
@@ -88,12 +91,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       />
       <UForm
         id="watch-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-4"
         @submit="onSubmit"
       >
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="watch ? undefined : 'Letters, digits, dots, dashes and underscores'"
+          required
+        >
           <UInput v-model="state.name" :disabled="!!watch" class="w-full" />
         </UFormField>
         <UFormField name="description" label="Description">

@@ -7,10 +7,10 @@ const { sessions } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  currentPassword: z.string().min(1, 'Your current password'),
-  newPassword: z.string().min(8, 'At least 8 characters'),
-  repeated: z.string()
-}).refine(v => v.newPassword === v.repeated, { message: 'The new passwords differ', path: ['repeated'] })
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8),
+  repeated: z.string().min(1)
+}).refine(v => v.newPassword === v.repeated, { message: 'Passwords do not match', path: ['repeated'] })
 type Schema = z.output<typeof schema>
 
 const state = reactive<Partial<Schema>>({ currentPassword: '', newPassword: '', repeated: '' })
@@ -34,6 +34,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <UModal
     title="Change password"
     description="Tokens and sessions stay valid. Users of LDAP or single sign-on change their password there."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
     :ui="{ footer: 'justify-end' }"
   >
@@ -53,7 +54,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             class="w-full"
           />
         </UFormField>
-        <UFormField name="newPassword" label="New password" required>
+        <UFormField
+          name="newPassword"
+          label="New password"
+          help="At least 8 characters"
+          required
+        >
           <UInput
             v-model="state.newPassword"
             type="password"

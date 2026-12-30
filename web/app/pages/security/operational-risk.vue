@@ -6,12 +6,12 @@ import { operationalRiskView } from '~/utils/mappers'
 definePageMeta({ layout: 'dashboard' })
 
 const { scans } = useRelic()
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
 const query = useDebounced(search)
-const kind = ref<OperationalRiskKind | 'all'>('all')
-const repository = ref('all')
+const kind = useAddressParameter<OperationalRiskKind | 'all'>('kind', 'all')
+const repository = useAddressParameter('repository', 'all')
 
 const filters = [kind, repository, query]
 watch(filters, () => {

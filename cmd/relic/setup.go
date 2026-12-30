@@ -747,6 +747,7 @@ var setupClients = map[string]setupClient{
 					file:    "etc/apt/keyrings/relic-" + e.repo + ".asc",
 					mode:    0o644,
 					content: keyring,
+					owned:   true,
 				})
 			}
 
@@ -769,6 +770,7 @@ var setupClients = map[string]setupClient{
 					file:    "etc/apt/auth.conf.d/relic-" + e.repo + ".conf",
 					mode:    0o600,
 					content: "machine " + e.url + " login " + e.user + " password " + e.token + "\n",
+					owned:   true,
 				},
 			), nil
 		},

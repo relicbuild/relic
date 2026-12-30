@@ -4,14 +4,9 @@ import type { BuildView } from '~/utils/view-models'
 
 definePageMeta({ layout: 'dashboard' })
 
-const route = useRoute()
-const router = useRouter()
 const relic = useRelic()
 const noProject = 'none'
-const project = computed({
-  get: () => typeof route.query.project === 'string' && route.query.project ? route.query.project : noProject,
-  set: (key: string) => router.replace(buildsLink(key === noProject ? '' : key))
-})
+const project = useAddressParameter('project', noProject)
 const projectKey = computed(() => project.value === noProject ? '' : project.value)
 const { data: projects } = await useAsyncData('builds:projects', async () =>
   (await relic.projects.listProjects({})).projects.map(p => p.key), { default: () => [] })
@@ -25,10 +20,10 @@ const { data: builds, status, error, refresh } = await useAsyncData(
     .map((b): BuildView => ({ name: b.name, lastStarted: toIsoDate(b.lastStarted) })),
   { watch: [projectKey] }
 )
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const since = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const since = useAddressParameter('since', 'all')
 watch([search, since, projectKey], () => {
   page.value = 1
 })

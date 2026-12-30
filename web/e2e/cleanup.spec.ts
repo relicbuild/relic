@@ -20,7 +20,7 @@ test('an administrator creates, previews, runs and deletes a cleanup policy', as
   await expect(form).toBeVisible()
   await form.getByLabel('Path pattern').fill('app/*')
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(form.getByText('Set at least one of older than, not downloaded for or keep latest')).toBeVisible()
+  await expect(form.getByText('Set at least one limit', { exact: true })).toBeVisible()
 
   await form.getByRole('group').filter({ has: page.getByRole('spinbutton', { name: 'Keep latest' }) }).getByRole('button', { name: 'Increment' }).click()
   await expect(form.getByRole('spinbutton', { name: 'Keep latest' })).toHaveValue('1')

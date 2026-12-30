@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { create } from '@bufbuild/protobuf'
 import { Format, GetClientEndpointsResponseSchema, RepositoryClass, RepositorySchema } from '~/gen/relic/v1/repository_pb'
-import { clientSetupSnippets, tokenExpiry } from '~/utils/client-setup'
+import { clientSetupSnippets, signsIndexes, tokenExpiry } from '~/utils/client-setup'
 
 const endpoints = create(GetClientEndpointsResponseSchema, {
   files: 'http://relic.test/api/v1/files/r/',
@@ -29,6 +29,7 @@ describe('clientSetupSnippets', () => {
     { name: 'huggingface_hub gets the endpoint', format: Format.HUGGINGFACE, title: 'huggingface_hub', token: '<token>', want: 'export HF_ENDPOINT=http://relic.test/' },
     { name: 'apk gets a branch of the repository', format: Format.ALPINE, title: '/etc/apk/repositories', token: '<token>', want: 'http://alice:<token>@relic.test/api/pypi/r/simple/<branch>/main' },
     { name: 'apt gets a source', format: Format.DEBIAN, title: '/etc/apt/sources.list.d/relic-r.list', token: '<token>', want: 'deb http://relic.test/' },
+    { name: 'nix gets a place for the key', format: Format.NIX, title: '~/.config/nix/nix.conf', token: '<token>', want: 'extra-trusted-public-keys = ' },
     { name: 'nix gets a substituter', format: Format.NIX, title: '~/.config/nix/nix.conf', token: '<token>', want: 'extra-substituters = http://relic.test/' },
     { name: 'git-lfs gets the LFS URL', format: Format.GIT_LFS, title: '.lfsconfig', token: '<token>', want: 'url = http://relic.test/' },
     { name: 'docker logs in to the registry host', format: Format.DOCKER, title: 'docker', token: '<token>', want: 'docker login relic.test -u alice' },
@@ -37,6 +38,35 @@ describe('clientSetupSnippets', () => {
     { name: 'curl quotes a user name with a space', format: Format.GENERIC, title: 'curl', token: '<token>', user: 'john doe', want: 'curl -u \'john doe\':<token> -T' }
   ])('$name', ({ format, title, token, user, want }) => {
     expect(code(format, token, title, user)).toContain(want)
+  })
+})
+
+describe('clientSetupSnippets with signing keys', () => {
+  const keys = [{ name: 'old', publicKey: 'OLD KEY\n' }, { name: 'new', publicKey: 'NEW KEY\n' }]
+  const snippets = (format: Format) => clientSetupSnippets(repo(format), endpoints, 'alice', '<token>', keys)
+
+  it('gives apk one file for each key', () => {
+    expect(snippets(Format.ALPINE)).toEqual(expect.arrayContaining([
+      { title: '/etc/apk/keys/old.rsa.pub', code: 'OLD KEY' },
+      { title: '/etc/apk/keys/new.rsa.pub', code: 'NEW KEY' }
+    ]))
+  })
+
+  it('gives apt the keys and a source that names them', () => {
+    expect(snippets(Format.DEBIAN)).toEqual(expect.arrayContaining([
+      { title: '/etc/apt/keyrings/relic-r.asc', code: 'OLD KEY' },
+      { title: '/etc/apt/keyrings/relic-r-2.asc', code: 'NEW KEY' },
+      { title: '/etc/apt/sources.list.d/relic-r.list', code: 'deb [signed-by=/etc/apt/keyrings/relic-r.asc,/etc/apt/keyrings/relic-r-2.asc] http://relic.test/api/pypi/r/simple <distribution> main' }
+    ]))
+  })
+
+  it.each([
+    { format: Format.DEBIAN, repositoryClass: RepositoryClass.LOCAL, want: true },
+    { format: Format.ALPINE, repositoryClass: RepositoryClass.VIRTUAL, want: true },
+    { format: Format.DEBIAN, repositoryClass: RepositoryClass.REMOTE, want: false },
+    { format: Format.NPM, repositoryClass: RepositoryClass.LOCAL, want: false }
+  ])('needs a key: $format $repositoryClass $want', ({ format, repositoryClass, want }) => {
+    expect(signsIndexes(create(RepositorySchema, { name: 'r', format, class: repositoryClass }))).toBe(want)
   })
 })
 

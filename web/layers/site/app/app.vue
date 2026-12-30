@@ -18,11 +18,13 @@ useSeoMeta({
 </script>
 
 <template>
-  <UApp :toaster="{ position: 'top-center' }">
-    <NuxtLoadingIndicator />
+  <UTheme :props="formDefaults">
+    <UApp :toaster="{ position: 'top-center' }">
+      <NuxtLoadingIndicator />
 
-    <NuxtLayout>
-      <NuxtPage />
-    </NuxtLayout>
-  </UApp>
+      <NuxtLayout>
+        <NuxtPage />
+      </NuxtLayout>
+    </UApp>
+  </UTheme>
 </template>

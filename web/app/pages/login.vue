@@ -39,8 +39,8 @@ const fields: AuthFormField[] = [{
 }]
 
 const signInSchema = z.object({
-  username: z.string().min(1, 'Username is required'),
-  password: z.string().min(1, 'Password is required')
+  username: requiredText(),
+  password: z.string().min(1)
 })
 type SignInSchema = z.output<typeof signInSchema>
 
@@ -58,7 +58,7 @@ async function onSignIn(event: FormSubmitEvent<SignInSchema>) {
 }
 
 const approveSchema = z.object({
-  code: z.array(z.string()).length(4, 'Enter all 4 characters shown in your terminal')
+  code: z.array(z.string()).length(4, 'Enter 4 characters')
 })
 type ApproveSchema = z.output<typeof approveSchema>
 

@@ -36,12 +36,12 @@ async function remove(group: GroupView) {
   }
 }
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const member = ref('all')
-const adminOnly = ref(false)
-const defaultOnly = ref(false)
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const member = useAddressParameter('member', 'all')
+const adminOnly = useAddressParameter('adminOnly', false)
+const defaultOnly = useAddressParameter('defaultOnly', false)
 watch([search, member, adminOnly, defaultOnly], () => {
   page.value = 1
 })

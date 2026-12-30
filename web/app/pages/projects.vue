@@ -166,7 +166,7 @@ const columns: TableColumn<Project>[] = [
             variant="naked"
             icon="i-lucide-folder-kanban"
             title="No projects"
-            :description="administers ? 'Create a project, then name it in repositories\' settings.' : 'You are not a member of any project.'"
+            :description="administers ? 'Create a project, then choose it in the settings of its repositories.' : 'You are not a member of any project.'"
           />
         </template>
       </UTable>

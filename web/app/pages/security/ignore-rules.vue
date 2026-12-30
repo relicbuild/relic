@@ -103,10 +103,10 @@ function filters(r: IgnoreRule): string {
 
 const expired = (r: IgnoreRule) => !!r.expires && new Date(toIsoDate(r.expires)) < new Date()
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const state = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const state = useAddressParameter('state', 'all')
 watch([search, state], () => paging())
 const all = computed<IgnoreRule[]>(() => rules.value ?? [])
 const rows = computed(() => {

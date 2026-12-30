@@ -7,15 +7,17 @@ import { AdminCleanupPreview } from '#components'
 const props = defineProps<{
   policy?: CleanupPolicyView
   repositories: RepositoryView[]
+  taken: string[]
 }>()
 const emit = defineEmits<{ close: [saved: boolean] }>()
 const { cleanup } = useRelic()
 const toast = useToast()
 const preview = useOverlay().create(AdminCleanupPreview)
 
-const days = z.number().int().min(0, 'Zero or more')
+const days = z.number().int().min(0)
 const schema = z.object({
-  name: z.string().trim().min(1, 'Name the policy'),
+  name: requiredText()
+    .refine(n => !!props.policy || !props.taken.includes(n), alreadyExistsMessage),
   enabled: z.boolean(),
   repositories: z.array(z.string()),
   pathPattern: z.string(),
@@ -24,10 +26,10 @@ const schema = z.object({
   keepLatest: days
 }).refine(p => !p.enabled || p.repositories.length > 0, {
   path: ['repositories'],
-  message: 'Choose at least one repository, or disable the policy'
+  message: requiredMessage
 }).refine(p => p.olderThanDays > 0 || p.notDownloadedDays > 0 || p.keepLatest > 0, {
   path: ['olderThanDays'],
-  message: 'Set at least one of older than, not downloaded for or keep latest'
+  message: 'Set at least one limit'
 })
 type Schema = z.output<typeof schema>
 
@@ -71,6 +73,7 @@ async function openPreview() {
   <USlideover
     :title="policy ? `Edit cleanup policy ${policy.name}` : 'New cleanup policy'"
     description="Move old or unused items of local repositories to the trash every day."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
@@ -106,13 +109,28 @@ async function openPreview() {
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <UFormField name="olderThanDays" label="Older than (days)">
-            <UInputNumber v-model="state.olderThanDays" :min="0" class="w-full" />
+            <UInputNumber
+              v-model="state.olderThanDays"
+              allow-invalid
+              :min="0"
+              class="w-full"
+            />
           </UFormField>
           <UFormField name="notDownloadedDays" label="Not downloaded for (days)">
-            <UInputNumber v-model="state.notDownloadedDays" :min="0" class="w-full" />
+            <UInputNumber
+              v-model="state.notDownloadedDays"
+              allow-invalid
+              :min="0"
+              class="w-full"
+            />
           </UFormField>
           <UFormField name="keepLatest" label="Keep latest">
-            <UInputNumber v-model="state.keepLatest" :min="0" class="w-full" />
+            <UInputNumber
+              v-model="state.keepLatest"
+              allow-invalid
+              :min="0"
+              class="w-full"
+            />
           </UFormField>
         </div>
         <p class="text-xs text-muted">

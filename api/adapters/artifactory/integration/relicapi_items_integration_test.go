@@ -516,6 +516,10 @@ func TestRelicAPIItemBuilds(t *testing.T) {
 		path:   "/artifactory/libs/dep.jar",
 		body:   "dep",
 	})
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/libs/empty.txt",
+	})
 
 	sha1 := func(s string) string {
 		sum := sha1.Sum([]byte(s)) //nolint:gosec // G401: wire checksum
@@ -524,7 +528,8 @@ func TestRelicAPIItemBuilds(t *testing.T) {
 
 	build := `{"version":"1.0.1","name":"shop","number":"7","started":"2026-09-24T10:00:00.000+0000",` +
 		`"modules":[{"id":"shop:app",` +
-		`"artifacts":[{"name":"app.jar","type":"jar","sha1":"` + sha1("app") + `"}],` +
+		`"artifacts":[{"name":"app.jar","type":"jar","sha1":"` + sha1("app") + `"},` +
+		`{"name":"__init__.py","type":"py","sha1":"` + sha1("") + `"}],` +
 		`"dependencies":[{"id":"dep:dep:1","type":"jar","scopes":["compile"],"sha1":"` + sha1("dep") + `"}]}]}`
 	if resp, body := do(
 		t,
@@ -566,6 +571,10 @@ func TestRelicAPIItemBuilds(t *testing.T) {
 
 	if d := details(&admin, "dep.jar"); len(d.GetUsedBy()) != 1 || d.GetUsedBy()[0].GetScopes() == "" {
 		t.Errorf("dep.jar builds = %v", d.GetUsedBy())
+	}
+
+	if d := details(&admin, "empty.txt"); len(d.GetProducedBy()) != 0 {
+		t.Errorf("empty.txt produced by %v, want no build: every empty file has the same checksum", d.GetProducedBy())
 	}
 
 	do(

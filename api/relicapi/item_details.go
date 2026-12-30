@@ -277,8 +277,10 @@ func (s *artifactServer) GetItemDetails(
 	}
 
 	if !it.IsFolder() {
-		if err := s.addBuildLinks(ctx, out, it.Checksums.SHA1); err != nil {
-			return nil, err
+		if it.Size > 0 {
+			if err := s.addBuildLinks(ctx, out, it.Checksums.SHA1); err != nil {
+				return nil, err
+			}
 		}
 
 		d, err := s.d.DownloadStats.Of(ctx, it.ID)

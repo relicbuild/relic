@@ -36,12 +36,12 @@ async function remove(user: UserView) {
   }
 }
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const realm = ref('all')
-const group = ref('all')
-const adminsOnly = ref(false)
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const realm = useAddressParameter('realm', 'all')
+const group = useAddressParameter('group', 'all')
+const adminsOnly = useAddressParameter('adminsOnly', false)
 watch([search, realm, group, adminsOnly], () => {
   page.value = 1
 })

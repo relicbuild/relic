@@ -13,8 +13,8 @@ const { artifacts } = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  key: z.string().regex(/^[^\s=;,|]{1,255}$/, 'No spaces or = ; , |'),
-  values: z.array(z.string().max(4096)).min(1, 'Add at least one value (press Enter after each)').max(100, 'At most 100 values'),
+  key: requiredMatch(/^[^\s=;,|]{1,255}$/, 'Invalid key'),
+  values: z.array(z.string().max(4096)).min(1).max(100),
   recursive: z.boolean()
 })
 type Schema = z.output<typeof schema>
@@ -43,6 +43,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 <template>
   <UModal
     :title="property ? `Edit ${property.key}` : 'Add property'"
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
     :ui="{ footer: 'justify-end' }"
   >
@@ -54,7 +55,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         class="space-y-4"
         @submit="onSubmit"
       >
-        <UFormField name="key" label="Key" required>
+        <UFormField
+          name="key"
+          label="Key"
+          :help="property ? undefined : 'No spaces or = ; , |'"
+          required
+        >
           <UInput v-model="state.key" :disabled="!!property" class="w-full" />
         </UFormField>
         <UFormField

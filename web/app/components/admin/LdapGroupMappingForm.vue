@@ -19,18 +19,18 @@ const strategies = [
 ] as const
 
 const schema = z.object({
-  name: z.string().regex(/^[\w.-]{1,64}$/, 'Letters, digits, "-", "_" or "."')
-    .refine(n => !!props.groupMapping || !props.taken.includes(n), 'An LDAP group mapping with this name exists'),
-  ldapServer: z.string().min(1, 'Choose an LDAP server'),
+  name: requiredMatch(/^[\w.-]{1,64}$/, 'Invalid name')
+    .refine(n => !!props.groupMapping || !props.taken.includes(n), alreadyExistsMessage),
+  ldapServer: z.string().min(1),
   strategy: z.enum(['static', 'dynamic', 'hierarchy']),
   baseDn: z.string(),
-  nameAttribute: z.string().min(1, 'Required'),
+  nameAttribute: requiredText(),
   memberAttribute: z.string(),
   filter: z.string(),
   subTree: z.boolean(),
   descriptionAttribute: z.string()
 }).refine(g => g.strategy === 'hierarchy' || g.memberAttribute !== '', {
-  message: 'Required for this strategy',
+  message: requiredMessage,
   path: ['memberAttribute']
 })
 type Schema = z.output<typeof schema>
@@ -53,6 +53,8 @@ const state = reactive<Schema>({
   subTree: g?.subTree ?? true,
   descriptionAttribute: g?.descriptionAttribute ?? 'description'
 })
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 
 watch(() => state.strategy, (strategy, previousStrategy) => {
@@ -67,14 +69,14 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
   try {
     if (!props.groupMapping && (await ldap.listLdapGroupMappings({})).ldapGroupMappings.some(m => m.name === event.data.name)) {
-      throw new Error(`LDAP group mapping ${event.data.name} already exists`)
+      throw alreadyExists()
     }
     const filter = event.data.strategy === 'static' ? event.data.filter : ''
     await ldap.putLdapGroupMapping({ ldapGroupMapping: { ...event.data, filter, strategy: enumValue(GroupStrategy, event.data.strategy) } })
     toast.add({ title: `LDAP group mapping ${event.data.name} saved`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: 'Could not save the LDAP group mapping', description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure('Could not save the LDAP group mapping', err)
   } finally {
     saving.value = false
   }
@@ -85,18 +87,25 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
   <USlideover
     :title="groupMapping ? `Edit LDAP group mapping ${groupMapping.name}` : 'New LDAP group mapping'"
     description="On each sign-in, users join the Relic groups named like their LDAP groups."
+    :content="{ onOpenAutoFocus: focusFirstField }"
     :close="{ onClick: () => emit('close', false) }"
   >
     <template #body>
       <UForm
         id="ldap-group-mapping-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-5"
         @submit="onSubmit"
       >
         <div class="grid grid-cols-2 gap-4">
-          <UFormField name="name" label="Name" required>
+          <UFormField
+            name="name"
+            label="Name"
+            :help="groupMapping ? undefined : 'Up to 64 letters, digits, dots, dashes and underscores'"
+            required
+          >
             <UInput v-model="state.name" :disabled="!!groupMapping" class="w-full" />
           </UFormField>
           <UFormField name="ldapServer" label="LDAP server" required>

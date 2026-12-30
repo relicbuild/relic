@@ -40,11 +40,11 @@ function resources(w: Watch): string {
   }).join(', ')
 }
 
-const page = ref(1)
-const pageSize = ref(50)
-const search = ref('')
-const state = ref('all')
-const policy = ref('all')
+const page = useAddressParameter('page', 1)
+const pageSize = useAddressParameter('pageSize', 50)
+const search = useAddressParameter('search', '')
+const state = useAddressParameter('state', 'all')
+const policy = useAddressParameter('policy', 'all')
 watch([search, state, policy], () => paging())
 const all = computed<Watch[]>(() => watches.value ?? [])
 const rows = computed(() => {

@@ -11,14 +11,17 @@ const relic = useRelic()
 const toast = useToast()
 
 const schema = z.object({
-  name: z.string().regex(/^[a-zA-Z0-9][\w.-]{0,63}$/, 'Letters, digits, dot, dash and underscore; up to 64'),
+  name: requiredMatch(/^[a-zA-Z0-9][\w.-]{0,63}$/, 'Invalid name'),
   class: z.enum(['local', 'remote', 'virtual']),
   format: z.string(),
   description: z.string().optional(),
+  project: z.string(),
+  environments: z.array(z.string()),
+  notes: z.string(),
   url: z.string().optional(),
   username: z.string().optional(),
   password: z.string().optional(),
-  indexUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/, error: 'An http(s) URL' })]).optional(),
+  indexUrl: optionalHttpUrl().optional(),
   offline: z.boolean(),
   disableCache: z.boolean(),
   cachePeriodSeconds: z.number().int().min(0),
@@ -37,15 +40,17 @@ const schema = z.object({
   metadataDepth: z.number().int().min(0).max(16),
   architectures: z.array(z.string())
 }).superRefine((d, ctx) => {
-  if (d.class === 'remote' && !/^https?:\/\/.+/.test(d.url ?? '')) {
-    ctx.addIssue({ code: 'custom', path: ['url'], message: 'An http(s) URL is required' })
+  const urlMessage = d.class === 'remote' ? httpUrlMessage(d.url) : undefined
+  if (urlMessage) {
+    ctx.addIssue({ code: 'custom', path: ['url'], message: urlMessage })
   }
   if (d.class === 'virtual' && d.repositories.length === 0) {
-    ctx.addIssue({ code: 'custom', path: ['repositories'], message: 'Choose at least one member' })
+    ctx.addIssue({ code: 'custom', path: ['repositories'], message: requiredMessage })
   }
 })
 type Schema = z.output<typeof schema>
 
+const noProject = 'none'
 const MiB = 1048576n
 const GiB = 1073741824n
 const r = props.repository
@@ -54,6 +59,9 @@ const state = reactive<Partial<Schema>>({
   class: r ? repositoryClassName(r.class) || 'local' : 'local',
   format: r ? formatName(r.format) || 'generic' : 'generic',
   description: r?.description ?? '',
+  project: r?.project || noProject,
+  environments: [...(r?.environments ?? [])],
+  notes: r?.notes ?? '',
   url: r?.remote?.url ?? '',
   username: r?.remote?.username ?? '',
   password: '',
@@ -98,6 +106,14 @@ watch(locals, (names) => {
     state.defaultDeploymentRepo = ''
   }
 })
+const { data: projectKeys, error: projectsError, refresh: refreshProjects } = useAsyncData('repository-form:projects', async () =>
+  (await relic.projects.listProjects({})).projects.map(p => p.key), { default: () => [] })
+const projectItems = computed(() => [
+  { label: 'No project', value: noProject },
+  ...[...new Set([...(r?.project ? [r.project] : []), ...projectKeys.value])].map(key => ({ label: key, value: key }))
+])
+const form = useTemplateRef('form')
+const reportSaveFailure = useSaveFailure(form, 'name')
 const saving = ref(false)
 async function onSubmit(event: FormSubmitEvent<Schema>) {
   saving.value = true
@@ -123,17 +139,18 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
       metadataDepth: d.format === 'rpm' && d.class !== 'remote' ? d.metadataDepth : 0,
       architectures: d.format === 'debian' && d.class === 'virtual' ? d.architectures : []
     }
+    const placement = { project: d.project === noProject ? '' : d.project, environments: d.environments, notes: d.notes }
     if (r) {
-      await relic.repositories.updateRepository({ repository: { ...r, description: d.description ?? '', remote, virtual, maxUploadSize, maxStorage, immutable, ...indexes } })
+      await relic.repositories.updateRepository({ repository: { ...r, description: d.description ?? '', ...placement, remote, virtual, maxUploadSize, maxStorage, immutable, ...indexes } })
     } else {
       await relic.repositories.createRepository({
-        repository: { name: d.name, class: repositoryClassOf(d.class), format: repositoryFormatOf(d.format), description: d.description ?? '', remote, virtual, maxUploadSize, maxStorage, immutable, ...indexes }
+        repository: { name: d.name, class: repositoryClassOf(d.class), format: repositoryFormatOf(d.format), description: d.description ?? '', ...placement, remote, virtual, maxUploadSize, maxStorage, immutable, ...indexes }
       })
     }
     toast.add({ title: `Repository ${d.name} ${r ? 'saved' : 'created'}`, color: 'success', icon: 'i-lucide-check' })
     emit('close', true)
   } catch (err) {
-    toast.add({ title: `Could not ${r ? 'save' : 'create'} the repository`, description: relicErrorMessage(err, ''), color: 'error' })
+    reportSaveFailure(`Could not ${r ? 'save' : 'create'} the repository`, err)
   } finally {
     saving.value = false
   }
@@ -141,10 +158,15 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
 </script>
 
 <template>
-  <USlideover :title="r ? `Edit ${r.name}` : 'New repository'" :close="{ onClick: () => emit('close', false) }">
+  <USlideover
+    :title="r ? `Edit ${r.name}` : 'New repository'"
+    :content="{ onOpenAutoFocus: focusFirstField }"
+    :close="{ onClick: () => emit('close', false) }"
+  >
     <template #body>
       <UForm
         id="repository-form"
+        ref="form"
         :schema="schema"
         :state="state"
         class="space-y-4"
@@ -177,7 +199,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
             class="w-full"
           />
         </UFormField>
-        <UFormField name="name" label="Name" required>
+        <UFormField
+          name="name"
+          label="Name"
+          :help="r ? undefined : 'Up to 64 letters, digits, dots, dashes and underscores'"
+          required
+        >
           <UInput
             v-model="state.name"
             :disabled="!!r"
@@ -188,13 +215,38 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         <UFormField name="description" label="Description">
           <UInput v-model="state.description" class="w-full" />
         </UFormField>
+        <LoadError :error="projectsError" what="projects" @retry="refreshProjects()" />
+        <UFormField name="project" label="Project">
+          <USelectMenu
+            v-model="state.project"
+            :items="projectItems"
+            value-key="value"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField name="environments" label="Environments" description="Release promotions to an environment copy into its repositories. Press Enter after each one.">
+          <UInputTags
+            v-model="state.environments"
+            add-on-blur
+            placeholder="PROD"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField name="notes" label="Notes">
+          <UTextarea v-model="state.notes" autoresize class="w-full" />
+        </UFormField>
         <UFormField
           v-if="state.class === 'local'"
           name="maxUploadSizeMiB"
           label="Maximum upload size (MiB)"
           description="0 leaves only the server's limit."
         >
-          <UInputNumber v-model="state.maxUploadSizeMiB" :min="0" class="w-full" />
+          <UInputNumber
+            v-model="state.maxUploadSizeMiB"
+            allow-invalid
+            :min="0"
+            class="w-full"
+          />
         </UFormField>
         <UFormField
           v-if="state.class === 'local'"
@@ -202,7 +254,12 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           label="Storage quota (GiB)"
           :description="r?.usedBytes ? `0 is no quota. Its files take ${formatBytes(Number(r.usedBytes))} now.` : '0 is no quota.'"
         >
-          <UInputNumber v-model="state.maxStorageGiB" :min="0" class="w-full" />
+          <UInputNumber
+            v-model="state.maxStorageGiB"
+            allow-invalid
+            :min="0"
+            class="w-full"
+          />
         </UFormField>
         <UFormField
           v-if="signsIndexes"
@@ -230,6 +287,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
         >
           <UInputNumber
             v-model="state.metadataDepth"
+            allow-invalid
             :min="0"
             :max="16"
             class="w-full"
@@ -270,11 +328,17 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           </UFormField>
           <div class="grid grid-cols-2 items-end gap-4">
             <UFormField name="cachePeriodSeconds" label="Metadata cache (seconds)" description="0 uses the default.">
-              <UInputNumber v-model="state.cachePeriodSeconds" :min="0" class="w-full" />
+              <UInputNumber
+                v-model="state.cachePeriodSeconds"
+                allow-invalid
+                :min="0"
+                class="w-full"
+              />
             </UFormField>
             <UFormField name="timeoutMilliseconds" label="Upstream timeout (ms)" description="0 uses the default.">
               <UInputNumber
                 v-model="state.timeoutMilliseconds"
+                allow-invalid
                 :min="0"
                 :step="1000"
                 class="w-full"
@@ -288,6 +352,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           >
             <UInputNumber
               v-model="state.missedRetrievalSeconds"
+              allow-invalid
               :min="0"
               :step="60"
               class="w-full"
@@ -300,6 +365,7 @@ async function onSubmit(event: FormSubmitEvent<Schema>) {
           >
             <UInputNumber
               v-model="state.cooldownDays"
+              allow-invalid
               :min="0"
               :max="365"
               class="w-full"

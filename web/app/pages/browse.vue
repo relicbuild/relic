@@ -260,6 +260,7 @@ const breadcrumb = computed(() => {
         :repo="selectedRepo"
         :path="selectedPath"
         @deleted="detailsOpen = false; reload()"
+        @copied="reload()"
       />
     </template>
     <template #footer>
@@ -300,6 +301,7 @@ const breadcrumb = computed(() => {
         :repo="selectedRepo"
         :path="selectedPath"
         @deleted="reload()"
+        @copied="reload()"
       />
       <UEmpty
         v-else

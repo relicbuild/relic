@@ -511,6 +511,7 @@ const breadcrumb = computed(() => {
         :repo="repo"
         :path="selected"
         @deleted="onDeleted"
+        @copied="reloadTree()"
       />
     </template>
     <template #footer>
@@ -575,6 +576,7 @@ const breadcrumb = computed(() => {
         :repo="repo"
         :path="selected"
         @deleted="onDeleted"
+        @copied="reloadTree()"
       />
     </template>
   </UDashboardPanel>
