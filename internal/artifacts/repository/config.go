@@ -238,7 +238,7 @@ func (f Format) comparedName(name string) string {
 		return strings.ToLower(pypiSeparators.ReplaceAllString(name, "-"))
 	case FormatCargo:
 		return strings.ToLower(strings.ReplaceAll(name, "_", "-"))
-	case FormatNuGet, FormatTerraform, FormatHuggingFace:
+	case FormatNpm, FormatNuGet, FormatTerraform, FormatHuggingFace:
 		return strings.ToLower(name)
 	default:
 		return name

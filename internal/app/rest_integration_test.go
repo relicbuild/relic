@@ -219,4 +219,38 @@ func TestRelicAPIREST(t *testing.T) {
 			)
 		}
 	}
+
+	for _, tt := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{
+			name: "a download tool",
+			want: `Basic realm="Relic"`,
+		},
+		{
+			name: "the web UI",
+			headers: map[string]string{
+				"X-Relic-UI": "1",
+			},
+		},
+	} {
+		resp, body := do(t, srv, call{
+			method:  http.MethodGet,
+			path:    "/api/v1/files/rest-libs/org/app/1.0/app.txt",
+			headers: tt.headers,
+			noAuth:  true,
+		})
+		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") != tt.want {
+			t.Errorf(
+				"anonymous download by %s = %d %s, challenge %q, want 401 with %q",
+				tt.name,
+				resp.StatusCode,
+				body,
+				resp.Header.Get("WWW-Authenticate"),
+				tt.want,
+			)
+		}
+	}
 }

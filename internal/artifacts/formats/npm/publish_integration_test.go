@@ -34,6 +34,177 @@ func publishDocument(t *testing.T, raw string) npm.PublishDocument {
 	return doc
 }
 
+func encodedTarball(t *testing.T, index string) string {
+	t.Helper()
+
+	return base64.StdEncoding.EncodeToString(npm.Tarball(t, map[string]string{
+		"package/index.js": index,
+	}))
+}
+
+func TestPublishRefusesBrokenUploads(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	db := databasetest.NewDB(t)
+	repos := repository.NewService(db, objectstoretest.NewMemory(), slog.New(slog.DiscardHandler))
+	svc := npm.NewService(db, repos, slog.New(slog.DiscardHandler))
+
+	if err := repos.CreateRepository(ctx, repository.Repository{
+		Name:   "npm-local",
+		Class:  repository.ClassLocal,
+		Format: npm.Format,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	tarball := encodedTarball(t, "module.exports = 1")
+
+	tests := []struct {
+		name    string
+		pkg     string
+		version string
+		tarball string
+	}{
+		{
+			name:    "an empty tarball",
+			pkg:     "demo",
+			version: "1.0.0",
+		},
+		{
+			name:    "a tarball that is not gzip",
+			pkg:     "demo",
+			version: "1.0.0",
+			tarball: base64.StdEncoding.EncodeToString([]byte("tarball")),
+		},
+		{
+			name:    "a word for a version",
+			pkg:     "demo",
+			version: "abc",
+			tarball: tarball,
+		},
+		{
+			name:    "a version of two numbers",
+			pkg:     "demo",
+			version: "1.0",
+			tarball: tarball,
+		},
+		{
+			name:    "a new name with upper case letters",
+			pkg:     "Demo",
+			version: "1.0.0",
+			tarball: tarball,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			doc := publishDocument(t, `{"name":"`+tt.pkg+`","versions":{"`+tt.version+`":{}},
+			  "_attachments":{"x.tgz":{"data":"`+tt.tarball+`"}}}`)
+			if err := svc.Publish(ctx, "npm-local", doc, "admin"); !errors.Is(err, npm.ErrInvalid) {
+				t.Errorf("Publish = %v, want ErrInvalid", err)
+			}
+
+			_, err := repos.Stat(ctx, "npm-local", npm.TarballPath(tt.pkg, tt.version))
+			if !errors.Is(err, repository.ErrNotFound) {
+				t.Errorf("the refused tarball = %v, want ErrNotFound", err)
+			}
+		})
+	}
+}
+
+func TestLatestAfterItsVersionIsDeleted(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	db := databasetest.NewDB(t)
+	repos := repository.NewService(db, objectstoretest.NewMemory(), slog.New(slog.DiscardHandler))
+	svc := npm.NewService(db, repos, slog.New(slog.DiscardHandler))
+
+	if err := repos.CreateRepository(ctx, repository.Repository{
+		Name:   "npm-local",
+		Class:  repository.ClassLocal,
+		Format: npm.Format,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	tarball := encodedTarball(t, "module.exports = 1")
+
+	tests := []struct {
+		name      string
+		pkg       string
+		published []string
+		want      string
+	}{
+		{
+			name: "an older release uploaded last",
+			pkg:  "backport",
+			published: []string{
+				"2.0.0",
+				"1.9.9",
+			},
+			want: "2.0.0",
+		},
+		{
+			name: "releases compared as numbers",
+			pkg:  "numbers",
+			published: []string{
+				"1.10.0",
+				"1.9.0",
+			},
+			want: "1.10.0",
+		},
+		{
+			name: "a pre-release uploaded last",
+			pkg:  "prerelease",
+			published: []string{
+				"2.0.0",
+				"3.0.0-beta.1",
+			},
+			want: "2.0.0",
+		},
+		{
+			name: "pre-releases alone",
+			pkg:  "prereleases",
+			published: []string{
+				"3.0.0-beta.10",
+				"3.0.0-beta.2",
+			},
+			want: "3.0.0-beta.10",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, version := range append([]string{
+				"9.0.0",
+			}, tt.published...) {
+				doc := publishDocument(t, `{"name":"`+tt.pkg+`","versions":{"`+version+`":{}},
+				  "_attachments":{"x.tgz":{"data":"`+tarball+`"}}}`)
+				if err := svc.Publish(ctx, "npm-local", doc, "admin"); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := svc.SetTag(ctx, "npm-local", tt.pkg, "latest", "9.0.0"); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := repos.DeleteToTrash(ctx, "npm-local", npm.TarballPath(tt.pkg, "9.0.0"), "admin"); err != nil {
+				t.Fatal(err)
+			}
+
+			tags, err := svc.DistTags(ctx, "npm-local", tt.pkg)
+			if err != nil || tags["latest"] != tt.want {
+				t.Errorf("dist-tags = %v, %v; want latest %s", tags, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestPublishAndPackument(t *testing.T) {
 	t.Parallel()
 
@@ -50,7 +221,7 @@ func TestPublishAndPackument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tarball := base64.StdEncoding.EncodeToString([]byte("tarball"))
+	tarball := encodedTarball(t, "module.exports = 1")
 
 	partial := publishDocument(t, `{"name":"demo","versions":{
 	  "1.0.0":{"dist":{"tarball":"http://relic/npm/demo/-/demo-1.0.0.tgz"}},
@@ -120,7 +291,7 @@ func TestConcurrentPublishesOfOneVersionStoreItOnce(t *testing.T) {
 	start := make(chan struct{})
 
 	for i := range publishes {
-		tarball := base64.StdEncoding.EncodeToString([]byte("tarball " + strconv.Itoa(i)))
+		tarball := encodedTarball(t, strconv.Itoa(i))
 		doc := publishDocument(t, `{"name":"demo","versions":{
 		  "1.0.0":{"dist":{"tarball":"http://relic/npm/demo/-/demo-1.0.0.tgz"}}},
 		  "_attachments":{"demo-1.0.0.tgz":{"data":"`+tarball+`"}}}`)
@@ -168,7 +339,7 @@ func TestUnpublish(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tarball := base64.StdEncoding.EncodeToString([]byte("tarball"))
+	tarball := encodedTarball(t, "module.exports = 1")
 	for _, version := range []string{
 		"1.0.0",
 		"1.1.0",
@@ -292,7 +463,7 @@ func TestVirtualPackumentKeepsLocalPublishTimes(t *testing.T) {
 		}
 	}
 
-	tarball := base64.StdEncoding.EncodeToString([]byte("tarball"))
+	tarball := encodedTarball(t, "module.exports = 1")
 	doc := publishDocument(t, `{"name":"@acme/ylib","versions":{
 	  "1.0.0":{"dist":{"tarball":"http://relic/npm/@acme/ylib/-/ylib-1.0.0.tgz"}}},
 	  "_attachments":{"@acme/ylib-1.0.0.tgz":{"data":"`+tarball+`"}}}`)

@@ -115,6 +115,14 @@ func TestAlpineRepository(t *testing.T) {
 		}
 	}
 
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/alpine-local/" + dir + "/my-build.apk",
+		body:   string(apkPackage(t, "renamed", "1.0-r0")),
+	}); resp.StatusCode != 201 {
+		t.Fatalf("deploy under another file name = %d %s", resp.StatusCode, body)
+	}
+
 	var cfg struct {
 		PrimaryKeyPairRef string
 	}

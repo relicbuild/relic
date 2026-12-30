@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/xml"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,33 @@ func TestSetupWritesWhereTheClientReads(t *testing.T) {
 			want: "AppData/Roaming/pip/pip.ini",
 		},
 		{
+			client: "cargo",
+			goos:   "linux",
+			home:   own,
+			env: map[string]string{
+				"CARGO_HOME": configHome,
+			},
+			want: filepath.Join(configHome, "config.toml"),
+		},
+		{
+			client: "cargo",
+			goos:   "linux",
+			home:   own,
+			env: map[string]string{
+				"CARGO_HOME": "relative/cargo",
+			},
+			want: filepath.Join(".cargo", "config.toml"),
+		},
+		{
+			client: "cargo",
+			goos:   "linux",
+			home:   t.TempDir(),
+			env: map[string]string{
+				"CARGO_HOME": configHome,
+			},
+			want: filepath.Join(".cargo", "config.toml"),
+		},
+		{
 			client: "terraform",
 			goos:   "windows",
 			home:   own,
@@ -247,6 +275,77 @@ func TestSetupWritesWhereTheClientReads(t *testing.T) {
 		if steps[0].file != tc.want {
 			t.Errorf("%s on %s with %v writes %s, want %s", tc.client, tc.goos, tc.env, steps[0].file, tc.want)
 		}
+	}
+}
+
+func TestCargoSetupKeepsTheTokenBesideTheRegistry(t *testing.T) {
+	t.Parallel()
+
+	cargoHome := t.TempDir()
+
+	steps, err := setupClients["cargo"].steps(setupEnv{
+		home: userHome(),
+		getenv: func(name string) string {
+			return map[string]string{
+				"CARGO_HOME": cargoHome,
+			}[name]
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := filepath.Join(cargoHome, "credentials.toml"); len(steps) != 2 || steps[1].file != want {
+		t.Errorf("steps = %+v, want the token in %s", steps, want)
+	}
+}
+
+func TestMavenSetupResolvesSnapshots(t *testing.T) {
+	t.Parallel()
+
+	steps, err := setupClients["maven"].steps(setupEnv{
+		repo:  "maven",
+		url:   "https://relic.example.com/maven/maven?a=1&b=2",
+		user:  "ci",
+		token: "a<b",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type mavenRepository struct {
+		ID        string `xml:"id"`
+		URL       string `xml:"url"`
+		Releases  bool   `xml:"releases>enabled"`
+		Snapshots bool   `xml:"snapshots>enabled"`
+	}
+
+	var settings struct {
+		Password string `xml:"servers>server>password"`
+		Mirror   string `xml:"mirrors>mirror>mirrorOf"`
+		Profile  struct {
+			ID                 string            `xml:"id"`
+			Repositories       []mavenRepository `xml:"repositories>repository"`
+			PluginRepositories []mavenRepository `xml:"pluginRepositories>pluginRepository"`
+		} `xml:"profiles>profile"`
+		ActiveProfile string `xml:"activeProfiles>activeProfile"`
+	}
+	if err := xml.Unmarshal([]byte(steps[0].content), &settings); err != nil {
+		t.Fatalf("settings.xml: %v\n%s", err, steps[0].content)
+	}
+
+	want := []mavenRepository{
+		{
+			ID:        "central",
+			URL:       "https://relic.example.com/maven/maven?a=1&b=2",
+			Releases:  true,
+			Snapshots: true,
+		},
+	}
+	if settings.Password != "a<b" || settings.Mirror != "*" || settings.ActiveProfile != settings.Profile.ID ||
+		!slices.Equal(settings.Profile.Repositories, want) ||
+		!slices.Equal(settings.Profile.PluginRepositories, want) {
+		t.Errorf("settings.xml = %+v, want an active profile whose repositories allow snapshots", settings)
 	}
 }
 

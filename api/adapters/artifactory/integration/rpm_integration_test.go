@@ -150,7 +150,22 @@ func TestRPMRepositories(t *testing.T) {
 			SHA256:   hexSum(upstreamSum[:]),
 			Modified: 1_700_000_000,
 		},
-	}, nil, time.Unix(1_700_000_000, 0))
+	}, []rpm.UpstreamMetadata{
+		{
+			Published: rpm.PublishedFiles{
+				Advisories: []rpm.PublishedFile{
+					{
+						Name: "updateinfo.xml",
+						Open: func() (io.ReadCloser, error) {
+							return io.NopCloser(strings.NewReader(
+								"<updates><update type=\"security\"><id>UP-1</id></update></updates>",
+							)), nil
+						},
+					},
+				},
+			},
+		},
+	}, time.Unix(1_700_000_000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,6 +275,10 @@ func TestRPMRepositories(t *testing.T) {
 			body: hello,
 		},
 		{
+			path: "/artifactory/rpm-local/comps.xml",
+			body: []byte("<comps><group><id>tools</id><name>Tools</name></group></comps>"),
+		},
+		{
 			path: "/artifactory/rpm-deep/el9/x/deep-1.0-1.noarch.rpm",
 			body: rpmPackage(t, "deep", "1.0"),
 		},
@@ -319,7 +338,31 @@ func TestRPMRepositories(t *testing.T) {
 		t.Errorf("rpm-deep el9 primary = %v", deep)
 	}
 
-	_, merged := primaryLocations(t, srv, "/artifactory/rpm-virtual")
+	mergedRepoMD, merged := primaryLocations(t, srv, "/artifactory/rpm-virtual")
+
+	var published repoMDLocations
+	if err := xml.Unmarshal([]byte(mergedRepoMD), &published); err != nil {
+		t.Fatal(err)
+	}
+
+	served := map[string]string{}
+
+	for _, d := range published.Data {
+		resp, body := do(t, srv, call{
+			method: http.MethodGet,
+			path:   "/rpm/rpm-virtual/" + d.Location.Href,
+		})
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("%s = %d %s", d.Location.Href, resp.StatusCode, body)
+		}
+
+		served[d.Type] = body
+	}
+
+	if !strings.Contains(served["group"], "<id>tools</id>") || served["group_gz"] == "" || served["updateinfo"] == "" {
+		t.Errorf("rpm-virtual lists no groups or advisories of its members:\n%s", mergedRepoMD)
+	}
+
 	if merged["hello"] != "h/hello-1.0-1.noarch.rpm" ||
 		merged["upstream-tool"] != "Packages/u/upstream-tool-2.0-1.noarch.rpm" || len(merged) != 2 {
 		t.Errorf("rpm-virtual primary = %v", merged)

@@ -238,8 +238,18 @@ func TestLocalOnlyScopeIsNotMergedFromRemotes(t *testing.T) {
 		}
 	}
 
-	if doc, err := svc.Packument(t.Context(), "npm", "@acme/ui", "http://relic/npm"); !errors.Is(err, npm.ErrNotFound) {
-		t.Errorf("a local-only package only the remote has = %v, %v; want not found", doc, err)
+	for _, name := range []string{
+		"@acme/ui",
+		"@Acme/ui",
+	} {
+		if doc, err := svc.Packument(t.Context(), "npm", name, "http://relic/npm"); !errors.Is(err, npm.ErrNotFound) {
+			t.Errorf("%s, a local-only package only the remote has = %v, %v; want not found", name, doc, err)
+		}
+
+		manifest, err := svc.Manifest(t.Context(), "npm", name, "99.0.0", "http://relic/npm")
+		if !errors.Is(err, npm.ErrNotFound) {
+			t.Errorf("the manifest of %s 99.0.0 = %s, %v; want not found", name, manifest, err)
+		}
 	}
 
 	if _, err := svc.Packument(t.Context(), "npm", "left-pad", "http://relic/npm"); err != nil {

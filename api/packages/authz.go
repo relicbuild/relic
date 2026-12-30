@@ -38,6 +38,79 @@ func (h *Handler) CanRepo(r *http.Request, repoKey, itemPath string, a auth.Acti
 	}, itemPath, a), nil
 }
 
+// KnownRepository returns a repository the request's principal may use or
+// deploy through, and repository.ErrRepositoryNotFound for any other.
+func (h *Handler) KnownRepository(r *http.Request, repoKey string) (repository.Repository, error) {
+	rp, err := h.repos.GetRepository(r.Context(), repoKey)
+	if err != nil {
+		return repository.Repository{}, err
+	}
+
+	usable, err := h.usable(r, repoKey)
+	if err == nil && !usable && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		usable, err = h.deploysToUsable(r, rp)
+	}
+
+	if err != nil {
+		return repository.Repository{}, err
+	}
+
+	if !usable {
+		return repository.Repository{}, repository.ErrRepositoryNotFound
+	}
+
+	return rp, nil
+}
+
+// RequireKnownRepository answers 404 and returns false for a repository
+// KnownRepository does not find.
+func (h *Handler) RequireKnownRepository(w http.ResponseWriter, r *http.Request, repoKey string) bool {
+	if _, err := h.KnownRepository(r, repoKey); err != nil {
+		h.writeError(w, r, err)
+		return false
+	}
+
+	return true
+}
+
+func (h *Handler) deploysToUsable(r *http.Request, rp repository.Repository) (bool, error) {
+	if rp.Config.Virtual == nil || rp.Config.Virtual.DeployTo == "" {
+		return false, nil
+	}
+
+	target, err := h.repos.GetRepository(r.Context(), rp.Config.Virtual.DeployTo)
+	if errors.Is(err, repository.ErrRepositoryNotFound) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	return h.usable(r, target.Name)
+}
+
+func (h *Handler) servedRepository(
+	w http.ResponseWriter,
+	r *http.Request,
+	repoKey string,
+	format repository.Format,
+	notFound func(),
+) (repository.Repository, bool) {
+	rp, err := h.KnownRepository(r, repoKey)
+	if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
+		h.writeError(w, r, err)
+		return repository.Repository{}, false
+	}
+
+	if err != nil || rp.Format != format {
+		notFound()
+		return repository.Repository{}, false
+	}
+
+	return rp, true
+}
+
 // RepositoryPermits is CanRepo for paths in the given repositories,
 // answered without further lookups; it is nil for an administrator.
 func (h *Handler) RepositoryPermits(

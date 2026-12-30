@@ -263,7 +263,26 @@ func RegisterPaths() {
 		telemetry.RegisterFamily(p, families[p])
 	}
 
+	httperror.Register("/artifactory/api/npm/", writeNpmError)
 	httperror.Register(registryPrefix, packages.RegistryStatusError)
+}
+
+func writeNpmError(w http.ResponseWriter, status int, message string) {
+	wire.WriteJSON(w, status, struct {
+		wire.ErrorBody
+
+		Error string `json:"error"`
+	}{
+		ErrorBody: wire.ErrorBody{
+			Errors: []wire.ErrorEntry{
+				{
+					Status:  status,
+					Message: message,
+				},
+			},
+		},
+		Error: message,
+	})
 }
 
 const registryPrefix = "/v2/"

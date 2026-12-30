@@ -77,17 +77,33 @@ func Write(w http.ResponseWriter, r *http.Request, status int, message string) {
 		}
 	}
 
+	writeFields(w, status, relicFields(status, message))
+}
+
+// WriteWithErrorField is a Writer of Relic's shape with the message also in the field error, which npm prints.
+func WriteWithErrorField(w http.ResponseWriter, status int, message string) {
+	fields := relicFields(status, message)
+	fields["error"] = message
+
+	writeFields(w, status, fields)
+}
+
+func relicFields(status int, message string) map[string]string {
 	c, ok := connectCodes[status]
 	if !ok {
 		c = "internal"
 	}
 
+	return map[string]string{
+		"code":    c,
+		"message": message,
+	}
+}
+
+func writeFields(w http.ResponseWriter, status int, fields map[string]string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(map[string]string{
-		"code":    c,
-		"message": message,
-	})
+	_ = enc.Encode(fields)
 }

@@ -9,6 +9,7 @@ import (
 	"archive/tar"
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"compress/zlib"
 	"context"
@@ -16,6 +17,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"log/slog"
 	"path"
@@ -51,6 +53,8 @@ var (
 	operatorRe       = regexp.MustCompile(`^(=|!=|>|<|>=|<=|~>)$`)
 )
 
+const infoHeader = "---\n"
+
 // Requirement is one version constraint, e.g. {">=", "0"}.
 type Requirement struct {
 	Op, Version string
@@ -75,6 +79,7 @@ type Spec struct {
 	Metadata                   map[string]string
 	RubygemsVersion            string
 	SHA256                     string
+	Pushed                     time.Time
 }
 
 // FullName is <name>-<version>[-<platform>], the gem file's base name.
@@ -84,6 +89,14 @@ func (s Spec) FullName() string {
 	}
 
 	return s.Name + "-" + s.Version + "-" + s.Platform
+}
+
+func (s Spec) indexVersion() string {
+	if s.Platform == "" || s.Platform == "ruby" {
+		return s.Version
+	}
+
+	return s.Version + "-" + s.Platform
 }
 
 // Prerelease reports whether the version has a letter (RubyGems' rule).
@@ -120,8 +133,9 @@ type Service struct {
 	repos *repository.Service
 	log   *slog.Logger
 
-	mu    sync.Mutex
-	specs map[string]Spec
+	mu      sync.Mutex
+	specs   map[string]Spec
+	layouts map[string]indexLayout
 }
 
 // NewService returns a Service and registers remote index files as
@@ -133,9 +147,10 @@ func NewService(repos *repository.Service, log *slog.Logger) *Service {
 	repos.RegisterPackageNames(Format, packageNames)
 
 	return &Service{
-		repos: repos,
-		log:   log,
-		specs: map[string]Spec{},
+		repos:   repos,
+		log:     log,
+		specs:   map[string]Spec{},
+		layouts: map[string]indexLayout{},
 	}
 }
 
@@ -402,6 +417,7 @@ func (s *Service) Locals(ctx context.Context, r repository.Repository) ([]Spec, 
 			}
 
 			seen[k.Name] = true
+			spec.Pushed = k.Created
 
 			out = append(out, spec)
 		}
@@ -481,11 +497,6 @@ func (s *Service) Gem(ctx context.Context, r repository.Repository, file string)
 // InfoLine is one version line of a compact index info file:
 // "<version>[-<platform>] <deps>|checksum:<sha256>[,ruby:<reqs>]".
 func InfoLine(s Spec) string {
-	v := s.Version
-	if s.Platform != "" && s.Platform != "ruby" {
-		v += "-" + s.Platform
-	}
-
 	var deps []string
 
 	for _, d := range s.Dependencies {
@@ -496,7 +507,7 @@ func InfoLine(s Spec) string {
 		deps = append(deps, d.Name+":"+reqString(d.Requirements))
 	}
 
-	line := v + " " + strings.Join(deps, ",") + "|checksum:" + s.SHA256
+	line := s.indexVersion() + " " + strings.Join(deps, ",") + "|checksum:" + s.SHA256
 	if r := reqString(s.RequiredRuby); r != ">= 0" {
 		line += ",ruby:" + r
 	}
@@ -517,24 +528,39 @@ func reqString(reqs []Requirement) string {
 	return strings.Join(parts, "&")
 }
 
+func inPushOrder(specs []Spec) []Spec {
+	return slices.SortedFunc(slices.Values(specs), func(a, b Spec) int {
+		return cmp.Or(a.Pushed.Compare(b.Pushed), strings.Compare(a.FullName(), b.FullName()))
+	})
+}
+
 // Info returns the compact index info file of a gem across r's members:
 // local gems' lines, then remote members' upstream lines.
 func (s *Service) Info(ctx context.Context, r repository.Repository, name string, locals []Spec) ([]byte, error) {
+	pushed := slices.DeleteFunc(slices.Clone(locals), func(spec Spec) bool {
+		return spec.Name != name
+	})
+
+	info, err := s.gemInfo(ctx, r, name, inPushOrder(pushed))
+
+	return info.text, err
+}
+
+type gemInfo struct {
+	text         []byte
+	fromUpstream bool
+}
+
+func (s *Service) gemInfo(ctx context.Context, r repository.Repository, name string, pushed []Spec) (gemInfo, error) {
 	var b strings.Builder
-	b.WriteString("---\n")
+	b.WriteString(infoHeader)
 
 	seen := map[string]bool{}
-	found := false
+	found, fromUpstream := len(pushed) > 0, false
 
-	for _, spec := range locals {
-		if spec.Name != name {
-			continue
-		}
-
-		found = true
-		line := InfoLine(spec)
-		seen[strings.Fields(line)[0]] = true
-		b.WriteString(line + "\n")
+	for _, spec := range pushed {
+		seen[spec.indexVersion()] = true
+		b.WriteString(InfoLine(spec) + "\n")
 	}
 
 	var upstreamErr error
@@ -554,7 +580,7 @@ func (s *Service) Info(ctx context.Context, r repository.Repository, name string
 			continue
 		}
 
-		found = true
+		found, fromUpstream = true, true
 		restricted := repository.Restricted(ctx, m.Name)
 
 		for line := range strings.SplitSeq(string(body), "\n") {
@@ -577,13 +603,16 @@ func (s *Service) Info(ctx context.Context, r repository.Repository, name string
 
 	if !found {
 		if upstreamErr != nil {
-			return nil, upstreamErr
+			return gemInfo{}, upstreamErr
 		}
 
-		return nil, ErrNotFound
+		return gemInfo{}, ErrNotFound
 	}
 
-	return []byte(b.String()), nil
+	return gemInfo{
+		text:         []byte(b.String()),
+		fromUpstream: fromUpstream,
+	}, nil
 }
 
 func infoLineVersion(line string) (string, bool) {
@@ -595,94 +624,113 @@ func infoLineVersion(line string) (string, bool) {
 	return fields[0], true
 }
 
-// Versions returns the compact index versions file: the upstream file of
-// the first remote member, if any, with lines for local gems appended.
-func (s *Service) Versions(
-	ctx context.Context,
-	r repository.Repository,
-	locals []Spec,
-	infos map[string][]byte,
-) (io.ReadCloser, error) {
-	lines := versionLines(locals, infos)
+// Versions returns the compact index versions file: a line for every local
+// gem, in push order, and the upstream file of the first remote member, if any.
+func (s *Service) Versions(ctx context.Context, r repository.Repository) (IndexFile, error) {
+	locals, err := s.Locals(ctx, r)
+	if err != nil {
+		return IndexFile{}, err
+	}
+
+	lines, err := s.versionLines(ctx, r, locals)
+	if err != nil {
+		return IndexFile{}, err
+	}
 
 	for _, m := range s.repos.Sources(ctx, r) {
 		if m.Class != "remote" {
 			continue
 		}
 
+		item, err := s.remoteItem(ctx, m.Repository, "versions", "versions")
+		if err != nil {
+			return IndexFile{}, err
+		}
+
+		upstream := storedPart(item)
+
 		if repository.Restricted(ctx, m.Name) || m.HidesNames() {
-			upstream, err := s.remoteFile(ctx, m.Repository, "versions", "versions")
+			body, err := s.readItem(ctx, item)
 			if err != nil {
-				return nil, err
+				return IndexFile{}, err
 			}
 
-			upstream = visibleVersions(ctx, m, upstream)
-
-			return io.NopCloser(io.MultiReader(&newlineTerminated{
-				r: bytes.NewReader(upstream),
-			}, bytes.NewReader(lines))), nil
+			upstream = textPart(visibleVersions(ctx, m, body))
 		}
 
-		upstream, err := s.openRemoteFile(ctx, m.Repository, "versions", "versions")
+		return s.mergedVersions(ctx, upstream, lines.local, lines.shared)
+	}
+
+	header := "created_at: " + r.Created.UTC().Format(time.RFC3339) + "\n" + infoHeader
+
+	return NewIndexFile(slices.Concat([]byte(header), lines.local, lines.shared)), nil
+}
+
+type localVersionLines struct {
+	local, shared []byte
+}
+
+func (s *Service) versionLines(
+	ctx context.Context,
+	r repository.Repository,
+	locals []Spec,
+) (localVersionLines, error) {
+	pushed := inPushOrder(locals)
+	byName := map[string][]Spec{}
+
+	for _, spec := range pushed {
+		byName[spec.Name] = append(byName[spec.Name], spec)
+	}
+
+	type gemChecksums struct {
+		info     gemInfo
+		unlisted int
+		pushes   hash.Hash
+	}
+
+	gems := make(map[string]*gemChecksums, len(byName))
+
+	for name, specs := range byName {
+		info, err := s.gemInfo(ctx, r, name, specs)
 		if err != nil {
-			return nil, err
+			return localVersionLines{}, err
 		}
 
-		return struct {
-			io.Reader
-			io.Closer
-		}{
-			io.MultiReader(&newlineTerminated{
-				r: upstream,
-			}, bytes.NewReader(lines)),
-			upstream,
-		}, nil
+		pushes := md5.New() //nolint:gosec // compact index cache key
+		_, _ = io.WriteString(pushes, infoHeader)
+
+		gems[name] = &gemChecksums{
+			info:     info,
+			unlisted: len(specs),
+			pushes:   pushes,
+		}
 	}
 
-	head := "created_at: " + time.Now().UTC().Format(time.RFC3339) + "\n---\n"
+	var lines localVersionLines
 
-	return io.NopCloser(io.MultiReader(strings.NewReader(head), bytes.NewReader(lines))), nil
-}
+	for _, spec := range pushed {
+		gem := gems[spec.Name]
+		gem.unlisted--
 
-type newlineTerminated struct {
-	r       io.Reader
-	read    bool
-	last    byte
-	pending bool
-}
+		_, _ = io.WriteString(gem.pushes, InfoLine(spec)+"\n")
 
-func (t *newlineTerminated) Read(p []byte) (int, error) {
-	if t.pending {
-		if len(p) == 0 {
-			return 0, nil
+		checksum := gem.pushes.Sum(nil)
+
+		if gem.unlisted == 0 {
+			latest := md5.Sum(gem.info.text) //nolint:gosec // compact index cache key
+			checksum = latest[:]
 		}
 
-		p[0] = '\n'
-		t.pending = false
+		line := spec.Name + " " + spec.indexVersion() + " " + hex.EncodeToString(checksum) + "\n"
 
-		return 1, io.EOF
+		if gem.info.fromUpstream {
+			lines.shared = append(lines.shared, line...)
+		} else {
+			lines.local = append(lines.local, line...)
+		}
 	}
 
-	n, err := t.r.Read(p)
-	if n > 0 {
-		t.read, t.last = true, p[n-1]
-	}
-
-	if !errors.Is(err, io.EOF) || !t.read || t.last == '\n' {
-		return n, err
-	}
-
-	t.last = '\n'
-
-	if n < len(p) {
-		p[n] = '\n'
-
-		return n + 1, io.EOF
-	}
-
-	t.pending = true
-
-	return n, nil
+	return lines, nil
 }
 
 func visibleVersions(ctx context.Context, source repository.Source, body []byte) []byte {
@@ -718,34 +766,14 @@ func visibleVersions(ctx context.Context, source repository.Source, body []byte)
 	return []byte(strings.TrimSuffix(b.String(), "\n") + "\n")
 }
 
-func versionLines(locals []Spec, infos map[string][]byte) []byte {
-	var b strings.Builder
+func (s *Service) remoteItem(
+	ctx context.Context,
+	r repository.Repository,
+	p, cachePath string,
+) (repository.Item, error) {
+	base := strings.TrimSuffix(s.repos.UpstreamOf(r).URL, "/")
 
-	byName := map[string][]string{}
-
-	var names []string
-
-	for _, s := range locals {
-		if _, ok := byName[s.Name]; !ok {
-			names = append(names, s.Name)
-		}
-
-		v := s.Version
-		if s.Platform != "ruby" && s.Platform != "" {
-			v += "-" + s.Platform
-		}
-
-		byName[s.Name] = append(byName[s.Name], v)
-	}
-
-	slices.Sort(names)
-
-	for _, n := range names {
-		sum := md5.Sum(infos[n]) //nolint:gosec // compact index cache key
-		b.WriteString(n + " " + strings.Join(byName[n], ",") + " " + hex.EncodeToString(sum[:]) + "\n")
-	}
-
-	return []byte(b.String())
+	return s.repos.ResolveURL(ctx, r, base+"/"+p, ".gems/"+cachePath)
 }
 
 func (s *Service) openRemoteFile(
@@ -753,9 +781,7 @@ func (s *Service) openRemoteFile(
 	r repository.Repository,
 	p, cachePath string,
 ) (io.ReadCloser, error) {
-	base := strings.TrimSuffix(s.repos.UpstreamOf(r).URL, "/")
-
-	item, err := s.repos.ResolveURL(ctx, r, base+"/"+p, ".gems/"+cachePath)
+	item, err := s.remoteItem(ctx, r, p, cachePath)
 	if err != nil {
 		return nil, err
 	}
@@ -764,7 +790,16 @@ func (s *Service) openRemoteFile(
 }
 
 func (s *Service) remoteFile(ctx context.Context, r repository.Repository, p, cachePath string) ([]byte, error) {
-	rc, err := s.openRemoteFile(ctx, r, p, cachePath)
+	item, err := s.remoteItem(ctx, r, p, cachePath)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.readItem(ctx, item)
+}
+
+func (s *Service) readItem(ctx context.Context, item repository.Item) ([]byte, error) {
+	rc, err := s.repos.Open(ctx, item, nil)
 	if err != nil {
 		return nil, err
 	}

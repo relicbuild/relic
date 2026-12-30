@@ -16,7 +16,19 @@ import (
 
 func (h *Handler) goAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	if r.Method == http.MethodPut {
-		m.Files(w, r, goUploadPath(strings.TrimPrefix(r.URL.EscapedPath(), m.Prefix)))
+		uploadPath, ok := goUploadPath(strings.TrimPrefix(r.URL.EscapedPath(), m.Prefix))
+		if !ok {
+			httperror.Write(
+				w,
+				r,
+				http.StatusBadRequest,
+				"invalid Go module version in the path",
+			)
+
+			return
+		}
+
+		m.Files(w, r, uploadPath)
 
 		return
 	}
@@ -40,14 +52,10 @@ func (h *Handler) goAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 		return
 	}
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
-		h.writeError(w, r, err)
-		return
-	}
-
-	if err != nil || rp.Format != gomod.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, gomod.Format, func() {
 		http.NotFound(w, r)
+	})
+	if !isServed {
 		return
 	}
 
@@ -80,8 +88,8 @@ func (h *Handler) goAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	default:
 		name := strings.TrimPrefix(tail, "@v/")
 
-		version, ext := splitVersionFile(name)
-		if version == "latest" && ext == ".info" {
+		escaped, ext := splitVersionFile(name)
+		if escaped == "latest" && ext == ".info" {
 			info, err := h.gomod.Latest(r.Context(), rp, mod)
 			h.goReply(w, r, err, func() {
 				writeGoInfo(w, info)
@@ -90,7 +98,17 @@ func (h *Handler) goAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 			return
 		}
 
-		if !gomod.ValidVersion(version) {
+		if ext == ".info" && gomod.ValidQuery(escaped) {
+			info, err := h.gomod.Query(r.Context(), rp, mod, escaped)
+			h.goReply(w, r, err, func() {
+				writeGoInfo(w, info)
+			})
+
+			return
+		}
+
+		version, ok := gomod.ParseVersion(escaped)
+		if !ok {
 			http.NotFound(w, r)
 			return
 		}
@@ -104,7 +122,7 @@ func (h *Handler) goAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 			return
 		}
 
-		item, err := h.gomod.File(r.Context(), rp, mod, name)
+		item, err := h.gomod.File(r.Context(), rp, mod, version, ext)
 		h.goReply(w, r, err, func() {
 			ct := "application/zip"
 			if ext == ".mod" {
@@ -128,27 +146,59 @@ func (h *Handler) goAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 }
 
 // goUploadPath is where an upload to the proxy's escaped path <repo>/<module>/@v/<file>
-// is stored: under the module path its case encoding stands for, where the
-// proxy reads it.
-func goUploadPath(escaped string) string {
+// is stored: under the module path its case encoding stands for and the
+// case-encoded version, where the proxy reads it. It is false for a name that
+// is no version.
+func goUploadPath(escaped string) (string, bool) {
 	repoKey, rest, _ := strings.Cut(escaped, "/")
 
 	mod, tail, ok := splitGoPath(rest)
 	if !ok {
-		return escaped
+		return escaped, true
+	}
+
+	tail, ok = storedGoTail(tail)
+	if !ok {
+		return "", false
 	}
 
 	encoded, err := url.PathUnescape(mod)
 	if err != nil {
-		return escaped
+		return repoKey + "/" + mod + "/" + tail, true
 	}
 
 	modulePath, ok := gomod.ModulePath(encoded)
 	if !ok {
-		return escaped
+		return repoKey + "/" + mod + "/" + tail, true
 	}
 
-	return repoKey + "/" + modulePath + "/" + tail
+	return repoKey + "/" + modulePath + "/" + tail, true
+}
+
+func storedGoTail(tail string) (string, bool) {
+	file, properties, hasProperties := strings.Cut(strings.TrimPrefix(tail, "@v/"), ";")
+
+	name, err := url.PathUnescape(file)
+	if err != nil {
+		return tail, true
+	}
+
+	version, ext := splitVersionFile(name)
+	if ext == "" {
+		return tail, true
+	}
+
+	stored, ok := gomod.StoredVersion(version)
+	if !ok {
+		return "", false
+	}
+
+	tail = "@v/" + url.PathEscape(stored+ext)
+	if hasProperties {
+		tail += ";" + properties
+	}
+
+	return tail, true
 }
 
 func splitGoPath(rest string) (mod, tail string, ok bool) {
@@ -203,14 +253,10 @@ func (h *Handler) goReply(w http.ResponseWriter, r *http.Request, err error, ok 
 func (h *Handler) goSumDB(w http.ResponseWriter, r *http.Request, repoKey, rest string) {
 	name, p, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
-		h.writeError(w, r, err)
-		return
-	}
-
-	if err != nil || rp.Format != gomod.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, gomod.Format, func() {
 		http.NotFound(w, r)
+	})
+	if !isServed {
 		return
 	}
 

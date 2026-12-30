@@ -412,31 +412,75 @@ func fnmatch(pattern string, ignoreCase bool) (*regexp.Regexp, error) {
 	return regexp.Compile("^" + expr + "$")
 }
 
-// Upstream fetches a JSON answer from a remote's upstream Conan server,
-// cached as metadata at .conan/<apiPath>.
-func (s *Service) Upstream(ctx context.Context, r repository.Repository, apiPath string) ([]byte, error) {
+// UpstreamAnswer decodes a JSON answer of a remote's upstream Conan server, cached as metadata at .conan/<apiPath>.
+func (s *Service) UpstreamAnswer(ctx context.Context, r repository.Repository, apiPath string, answer any) error {
 	base := strings.TrimSuffix(s.repos.UpstreamOf(r).URL, "/")
 	cache := ".conan/" + strings.ReplaceAll(strings.TrimPrefix(apiPath, "/"), "?", "_q_") + jsonCacheSuffix
 
 	item, err := s.repos.ResolveURL(ctx, r, base+"/"+apiPath, cache)
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrNotFound
+		return ErrNotFound
 	}
 
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	rc, err := s.repos.Open(ctx, item, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	defer func() {
 		_ = rc.Close()
 	}()
 
-	return readCapped(rc)
+	raw, err := readCapped(rc)
+	if errors.Is(err, errTooLarge) {
+		return fmt.Errorf("%w: %s: %w", repository.ErrUpstream, apiPath, err)
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if err := json.Unmarshal(raw, answer); err != nil {
+		return fmt.Errorf("%w: %s: %w", repository.ErrUpstream, apiPath, err)
+	}
+
+	return nil
+}
+
+// UpstreamLatest is the revision a remote's upstream answers a latest request with, or none.
+func (s *Service) UpstreamLatest(ctx context.Context, r repository.Repository, apiPath string) ([]Revision, error) {
+	var latest Revision
+	if err := s.UpstreamAnswer(ctx, r, apiPath, &latest); err != nil {
+		return nil, err
+	}
+
+	if latest.Revision == "" {
+		return nil, nil
+	}
+
+	return []Revision{
+		latest,
+	}, nil
+}
+
+// UpstreamRevisions lists the revisions a remote's upstream answers a revisions request with, newest first.
+func (s *Service) UpstreamRevisions(ctx context.Context, r repository.Repository, apiPath string) ([]Revision, error) {
+	var answer struct {
+		Revisions []Revision `json:"revisions"`
+	}
+	if err := s.UpstreamAnswer(ctx, r, apiPath, &answer); err != nil {
+		return nil, err
+	}
+
+	slices.SortStableFunc(answer.Revisions, func(a, b Revision) int {
+		return cmp.Compare(parseTime(b.Time), parseTime(a.Time))
+	})
+
+	return answer.Revisions, nil
 }
 
 // UpstreamFile resolves a file through a remote, cached at storePath.
@@ -449,26 +493,7 @@ func (s *Service) UpstreamFile(
 	return s.repos.ResolveURL(ctx, r, base+"/"+apiPath, storePath)
 }
 
-// Newest picks the most recent revision across lists.
-func Newest(lists ...[]Revision) (Revision, bool) {
-	var all []Revision
-	for _, l := range lists {
-		all = append(all, l...)
-	}
-
-	if len(all) == 0 {
-		return Revision{}, false
-	}
-
-	return slices.MaxFunc(
-		all,
-		func(a, b Revision) int {
-			return cmp.Compare(parseTime(a.Time), parseTime(b.Time))
-		},
-	), true
-}
-
-// MergeRevisions merges revision lists, newest first, without duplicates.
+// MergeRevisions joins revision lists in their order, without duplicates.
 func MergeRevisions(lists ...[]Revision) []Revision {
 	seen := map[string]bool{}
 
@@ -482,10 +507,6 @@ func MergeRevisions(lists ...[]Revision) []Revision {
 			}
 		}
 	}
-
-	slices.SortStableFunc(out, func(a, b Revision) int {
-		return cmp.Compare(parseTime(b.Time), parseTime(a.Time))
-	})
 
 	return out
 }
@@ -503,16 +524,4 @@ func parseTime(s string) int64 {
 	}
 
 	return 0
-}
-
-// DecodeRevisions reads an upstream {"revisions":[...]} answer.
-func DecodeRevisions(raw []byte) ([]Revision, error) {
-	var v struct {
-		Revisions []Revision `json:"revisions"`
-	}
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil, fmt.Errorf("upstream revisions: %w", err)
-	}
-
-	return v.Revisions, nil
 }

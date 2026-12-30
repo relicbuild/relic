@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -44,7 +45,10 @@ var (
 
 const maxManifestBytes = 4 << 20
 
-var validName = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$`)
+var (
+	validName    = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$`)
+	readableName = regexp.MustCompile(`^(@[A-Za-z0-9][A-Za-z0-9._~-]*/)?[A-Za-z0-9][A-Za-z0-9._~-]*$`)
+)
 
 // Service implements the npm registry on top of repo.Service.
 type Service struct {
@@ -94,8 +98,12 @@ func NewService(db *database.DB, repos *repository.Service, log *slog.Logger) *S
 	return s
 }
 
-// ValidName reports whether name is a valid npm package name.
+// ValidName reports whether name is a valid name for a new npm package.
 func ValidName(name string) bool { return len(name) <= 214 && validName.MatchString(name) }
+
+// ReadableName reports whether an existing npm package may have name: a valid name, or an old one with upper case
+// letters.
+func ReadableName(name string) bool { return len(name) <= 214 && readableName.MatchString(name) }
 
 // TarballPath is where a version's tarball is stored,
 // <name>/-/<name>-<version>.tgz, which repeats the scope for scoped
@@ -131,7 +139,17 @@ func (s *Service) indexTarball(ctx context.Context, r repository.Repository, ite
 		Name    string `json:"name"`
 		Version string `json:"version"`
 	}
-	if err := json.Unmarshal(manifest, &head); err != nil || !ValidName(head.Name) || head.Version == "" {
+
+	if err := json.Unmarshal(manifest, &head); err != nil {
+		return fmt.Errorf("%w: package.json is not valid JSON", ErrInvalid)
+	}
+
+	valid := ValidName(head.Name) && validVersionNumber(head.Version)
+	if r.Class == repository.ClassRemote {
+		valid = ReadableName(head.Name) && head.Version != ""
+	}
+
+	if !valid {
 		return fmt.Errorf("%w: package.json lacks a valid name or version", ErrInvalid)
 	}
 
@@ -168,6 +186,17 @@ func (s *Service) record(
 			version,
 		},
 	}, false)
+}
+
+func startsGzipTar(content []byte) bool {
+	gz, err := gzip.NewReader(bytes.NewReader(content))
+	if err != nil {
+		return false
+	}
+
+	_, err = tar.NewReader(gz).Next()
+
+	return err == nil
 }
 
 func readManifest(r io.Reader) ([]byte, error) {
@@ -321,10 +350,7 @@ func (s *Service) localPackument(ctx context.Context, repoKey, name, tarballBase
 	versions := map[string]any{}
 	times := map[string]any{}
 
-	var (
-		latest            string
-		created, modified time.Time
-	)
+	var created, modified time.Time
 
 	for _, row := range rows {
 		if !repository.Visible(ctx, repoKey, repository.JoinPath(row.ItemPath, row.ItemName)) {
@@ -353,7 +379,6 @@ func (s *Service) localPackument(ctx context.Context, repoKey, name, tarballBase
 		m["dist"], m["_id"] = dist, name+"@"+row.Version
 		versions[row.Version] = m
 		times[row.Version] = row.Created.UTC().Format(time.RFC3339Nano)
-		latest = row.Version
 
 		if created.IsZero() {
 			created = row.Created
@@ -383,7 +408,7 @@ func (s *Service) localPackument(ctx context.Context, repoKey, name, tarballBase
 	}
 
 	if _, ok := tags["latest"]; !ok {
-		tags["latest"] = latest
+		tags["latest"] = highestVersion(slices.Collect(maps.Keys(versions)))
 	}
 
 	times["created"] = created.UTC().Format(time.RFC3339Nano)
@@ -424,12 +449,19 @@ func (s *Service) virtualPackument(
 	r repository.Repository,
 	name, tarballBase string,
 ) (document, error) {
-	var found []document
+	var (
+		found       []document
+		upstreamErr error
+	)
 
 	for _, member := range s.repos.Flatten(ctx, r, name) {
 		d, err := s.document(ctx, member.Name, name, tarballBase)
-		if errors.Is(err, ErrNotFound) || errors.Is(err, repository.ErrRepositoryNotFound) ||
-			errors.Is(err, repository.ErrUpstream) {
+		if errors.Is(err, repository.ErrUpstream) {
+			upstreamErr = err
+			continue
+		}
+
+		if errors.Is(err, ErrNotFound) || errors.Is(err, repository.ErrRepositoryNotFound) {
 			continue
 		}
 
@@ -442,6 +474,10 @@ func (s *Service) virtualPackument(
 
 	switch len(found) {
 	case 0:
+		if upstreamErr != nil {
+			return document{}, upstreamErr
+		}
+
 		return document{}, ErrNotFound
 	case 1:
 		return found[0], nil
@@ -570,6 +606,10 @@ func (s *Service) publishLocked(ctx context.Context, repoKey string, doc Publish
 	published := make([]publishedVersion, 0, len(doc.Versions))
 
 	for version, raw := range doc.Versions {
+		if !validVersionNumber(version) {
+			return fmt.Errorf("%w: %q is not a semantic version", ErrInvalid, version)
+		}
+
 		exists, err := s.db.NpmVersionExists(
 			ctx,
 			database.NpmVersionExistsParams{
@@ -604,6 +644,10 @@ func (s *Service) publishLocked(ctx context.Context, repoKey string, doc Publish
 		data, err := base64.StdEncoding.DecodeString(att.Data)
 		if err != nil {
 			return fmt.Errorf("%w: attachment is not base64: %w", ErrInvalid, err)
+		}
+
+		if !startsGzipTar(data) {
+			return fmt.Errorf("%w: the tarball of %s is empty or not a gzip tar file", ErrInvalid, version)
 		}
 
 		sum := sha512.Sum512(data)
@@ -1140,7 +1184,7 @@ func (s *Service) SigningKeys(ctx context.Context, r repository.Repository) ([]b
 
 // Attestations returns the provenance attestations of a version from the same upstream registry.
 func (s *Service) Attestations(ctx context.Context, r repository.Repository, name, version string) ([]byte, error) {
-	if !ValidName(name) || !validVersion.MatchString(version) {
+	if !ReadableName(name) || !validVersion.MatchString(version) {
 		return nil, fmt.Errorf("%w: invalid package version", ErrInvalid)
 	}
 

@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -320,70 +319,6 @@ func specsIndexAfter(t *testing.T, upstream []byte, specs []Spec) []byte {
 	}
 
 	return out.Bytes()
-}
-
-func TestNewlineTerminated(t *testing.T) {
-	t.Parallel()
-
-	for _, tc := range []struct {
-		name, in, want string
-		buffer         int
-	}{
-		{
-			name: "an empty file stays empty",
-			in:   "",
-			want: "",
-		},
-		{
-			name: "a terminated file is unchanged",
-			in:   "a 1.0 x\n",
-			want: "a 1.0 x\n",
-		},
-		{
-			name: "an unterminated file gets a newline",
-			in:   "a 1.0 x",
-			want: "a 1.0 x\n",
-		},
-		{
-			name:   "a newline after a full buffer",
-			in:     "abcd",
-			want:   "abcd\n",
-			buffer: 4,
-		},
-		{
-			name:   "a newline after a partly filled buffer",
-			in:     "abcd",
-			want:   "abcd\n",
-			buffer: 64,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			r := &newlineTerminated{
-				r: strings.NewReader(tc.in),
-			}
-
-			var out bytes.Buffer
-
-			buf := make([]byte, max(tc.buffer, 1))
-			if _, err := io.CopyBuffer(struct {
-				io.Writer
-			}{
-				&out,
-			}, struct {
-				io.Reader
-			}{
-				r,
-			}, buf); err != nil {
-				t.Fatal(err)
-			}
-
-			if out.String() != tc.want {
-				t.Errorf("got %q, want %q", out.String(), tc.want)
-			}
-		})
-	}
 }
 
 func gunzipped(t *testing.T, body []byte) []byte {

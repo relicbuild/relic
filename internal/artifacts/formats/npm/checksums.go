@@ -23,7 +23,7 @@ func (s *Service) checkTarball(
 	sent repository.Checksums,
 ) (repository.Checksums, error) {
 	name, file, ok := strings.Cut(p, "/-/")
-	if !ok || !strings.HasSuffix(file, ".tgz") || !ValidName(name) {
+	if !ok || !strings.HasSuffix(file, ".tgz") || !ReadableName(name) {
 		return repository.Checksums{}, nil
 	}
 

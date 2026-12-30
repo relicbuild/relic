@@ -16,6 +16,7 @@ import (
 	"relic/internal/artifacts/repository"
 	"relic/internal/artifacts/signingkey"
 	"relic/internal/platform/database"
+	"relic/internal/platform/objectstore"
 	"relic/internal/platform/telemetry"
 )
 
@@ -44,23 +45,38 @@ type Service struct {
 	keys    *signingkey.Service
 	log     *slog.Logger
 	now     func() time.Time
+	wait    func(context.Context, time.Duration) error
 	indexes *indexcache.Cache[*Dist]
+	kept    *keptLists
 }
 
 // NewService returns a Service; it reads the control file of .deb files
 // deployed to Debian repositories, and remotes refresh dists/ like other
-// metadata.
-func NewService(db *database.DB, repos *repository.Service, keySvc *signingkey.Service, log *slog.Logger) *Service {
+// metadata. The lists of earlier Release files are kept in blobs.
+func NewService(
+	db *database.DB,
+	repos *repository.Service,
+	keySvc *signingkey.Service,
+	blobs objectstore.Store,
+	log *slog.Logger,
+) *Service {
 	s := &Service{
 		db:    db,
 		repos: repos,
 		keys:  keySvc,
 		log:   log,
 		now:   time.Now,
+		wait:  waitFor,
 	}
 	s.indexes = indexcache.New[*Dist](string(Format), indexcache.DefaultSettings, (*Dist).Size, func() time.Time {
 		return s.now()
 	})
+	s.kept = &keptLists{
+		blobs: blobs,
+		now: func() time.Time {
+			return s.now()
+		},
+	}
 	repos.RegisterHook(Format, s.indexPackage)
 	repos.RegisterMetadata(func(name string) bool {
 		return slices.Contains([]string{
@@ -139,6 +155,8 @@ type Dist struct {
 	Components, Architectures []string
 	Files                     map[string][]byte
 	Release                   []byte
+
+	hashes map[string]string
 }
 
 // Size is the bytes of d's files.
@@ -156,8 +174,12 @@ func (d *Dist) Size() int64 {
 // limited to the configured architectures).
 func (s *Service) Distribution(ctx context.Context, r repository.Repository, dist string) (*Dist, error) {
 	sources := s.repos.Sources(ctx, r)
-	if r.Class != repository.ClassVirtual || repository.AnyRestricted(ctx, sources) {
+	if repository.AnyRestricted(ctx, sources) {
 		return s.buildDistribution(ctx, r, dist)
+	}
+
+	if r.Class != repository.ClassVirtual {
+		return s.buildDistribution(repository.Unfiltered(ctx), r, dist)
 	}
 
 	key := r.Name + "\x00" + dist + "\x00" + repository.SourcesKey(sources)
@@ -176,6 +198,50 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 		telemetry.IndexBuilt(ctx, string(Format), string(r.Class), err, time.Since(started))
 	}()
 
+	for build := 1; ; build++ {
+		before, err := s.storedRelease(ctx, r.Name, dist)
+		if err != nil {
+			return nil, err
+		}
+
+		lists, err := s.collectLists(ctx, r, dist)
+		if err != nil {
+			return nil, err
+		}
+
+		idx, release, err := assemble(r.Name, dist, lists.paragraphs)
+		if err != nil {
+			return nil, err
+		}
+
+		digest := sha256Of(release(time.Time{}))
+		if repository.Filtered(ctx) {
+			idx.Release = release(before.filteredDate(digest, lists.modified))
+			return idx, nil
+		}
+
+		date, wait, err := s.releaseDate(ctx, before, digest, build < maxSupersededBuilds)
+		if err != nil {
+			return nil, err
+		}
+
+		if !date.IsZero() {
+			idx.Release = release(date)
+			return idx, nil
+		}
+
+		if err := s.wait(ctx, wait); err != nil {
+			return nil, err
+		}
+	}
+}
+
+type packageLists struct {
+	paragraphs map[string]map[string][]string
+	modified   time.Time
+}
+
+func (s *Service) collectLists(ctx context.Context, r repository.Repository, dist string) (packageLists, error) {
 	paras := map[string]map[string][]string{}
 	seen := map[string]bool{}
 	add := func(comp, arch, p string) {
@@ -247,69 +313,17 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 	}
 
 	if !found && memberErr != nil {
-		return nil, fmt.Errorf("distribution %s: %w", dist, memberErr)
+		return packageLists{}, fmt.Errorf("distribution %s: %w", dist, memberErr)
 	}
 
 	if !found {
-		return nil, repository.ErrNotFound
+		return packageLists{}, repository.ErrNotFound
 	}
 
-	idx, release, err := assemble(r.Name, dist, paras)
-	if err != nil {
-		return nil, err
-	}
-
-	digest := sha256.Sum256(release(time.Time{}))
-
-	date, err := s.releaseDate(ctx, r.Name, dist, hex.EncodeToString(digest[:]), modified)
-	if err != nil {
-		return nil, err
-	}
-
-	idx.Release = release(date)
-
-	return idx, nil
-}
-
-func (s *Service) releaseDate(
-	ctx context.Context,
-	repoKey, dist, digest string,
-	modified time.Time,
-) (time.Time, error) {
-	stored, err := s.db.GetDebianReleaseDate(ctx, database.GetDebianReleaseDateParams{
-		RepoKey:      repoKey,
-		Distribution: dist,
-	})
-
-	found := err == nil
-	if err != nil && !errors.Is(database.NotFound(err), database.ErrNotFound) {
-		return time.Time{}, fmt.Errorf("release date of %s %s: %w", repoKey, dist, err)
-	}
-
-	switch {
-	case found && stored.Digest == digest:
-		return stored.Date, nil
-	case repository.Filtered(ctx) && found && stored.Date.After(modified):
-		return stored.Date, nil
-	case repository.Filtered(ctx):
-		return modified, nil
-	}
-
-	date := s.now().UTC().Truncate(time.Second)
-	if found && !date.After(stored.Date) {
-		date = stored.Date.Add(time.Second)
-	}
-
-	if err := s.db.PutDebianReleaseDate(ctx, database.PutDebianReleaseDateParams{
-		RepoKey:      repoKey,
-		Distribution: dist,
-		Digest:       digest,
-		Date:         date,
-	}); err != nil {
-		return time.Time{}, fmt.Errorf("release date of %s %s: %w", repoKey, dist, err)
-	}
-
-	return date, nil
+	return packageLists{
+		paragraphs: paras,
+		modified:   modified,
+	}, nil
 }
 
 func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, func(time.Time) []byte, error) {
@@ -329,6 +343,7 @@ func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, 
 		Components:    sortedKeys(comps),
 		Architectures: archs,
 		Files:         map[string][]byte{},
+		hashes:        map[string]string{},
 	}
 
 	var files []IndexFile
@@ -352,6 +367,7 @@ func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, 
 
 			base := comp + "/binary-" + arch + "/Packages"
 			d.Files[base], d.Files[base+".gz"] = data, gz
+			d.hashes[base], d.hashes[base+".gz"] = sha256Of(data), sha256Of(gz)
 			files = append(files, IndexFile{
 				base,
 				data,
@@ -371,6 +387,12 @@ func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, 
 	return d, func(date time.Time) []byte {
 		return Release(label, dist, d.Components, archs, files, date)
 	}, nil
+}
+
+func sha256Of(body []byte) string {
+	sum := sha256.Sum256(body)
+
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Service) localParagraphs(

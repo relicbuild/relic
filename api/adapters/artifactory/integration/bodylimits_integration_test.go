@@ -45,6 +45,15 @@ func TestUploadLimits(t *testing.T) {
 			body:   `{"email":"e@example.com","password":"Eve-pass-1"}`,
 		},
 	)
+	do(
+		t,
+		srv,
+		call{
+			method: "POST",
+			path:   "/artifactory/api/v2/security/permissions/eve",
+			body:   `{"name":"eve","repo":{"repositories":["nuget-local"],"actions":{"users":{"eve":["read"]}}}}`,
+		},
+	)
 
 	var body bytes.Buffer
 

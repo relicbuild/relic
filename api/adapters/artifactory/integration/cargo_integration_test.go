@@ -88,6 +88,19 @@ func TestCargoRegistry(t *testing.T) {
 		t.Errorf("republish = %d, want 409", resp.StatusCode)
 	}
 
+	for _, name := range []string{
+		"my_crate",
+		"my-crate",
+	} {
+		if resp, body := do(t, srv, call{
+			method: "PUT",
+			path:   api + "/api/v1/crates/new",
+			body:   cargoPublishBody(name, "9.0.0", []byte("x")),
+		}); resp.StatusCode != 409 || !strings.Contains(body, "My_Crate") {
+			t.Errorf("publish %s next to My_Crate = %d %s, want 409 naming My_Crate", name, resp.StatusCode, body)
+		}
+	}
+
 	if props := storageProps(
 		t,
 		srv,

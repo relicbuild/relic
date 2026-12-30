@@ -136,7 +136,7 @@ func (h *Handler) terraformRepository(
 			continue
 		}
 
-		rp, err := h.repos.GetRepository(r.Context(), key)
+		rp, err := h.KnownRepository(r, key)
 		if !errors.Is(err, repository.ErrRepositoryNotFound) {
 			return rp, namespace, err
 		}

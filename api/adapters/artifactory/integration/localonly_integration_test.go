@@ -127,8 +127,12 @@ func TestLocalOnlyNamesOfEveryType(t *testing.T) {
 				"/acme.core/acme.core.1.0.0.nupkg":                     acmePackage,
 				"/flatcontainer/serilog/index.json":                    `{"versions":["1.0.0"]}`,
 				"/flatcontainer/serilog/1.0.0/serilog.1.0.0.nupkg":     string(nupkg(t, "Serilog", "1.0.0")),
-				"/index.json": `{"resources":[{"@id":"{upstream}/query","@type":"SearchQueryService"}]}`,
-				"/query":      `{"totalHits":2,"data":[{"id":"Acme.Core","versions":[{"version":"1.0.0"}]},{"id":"Serilog","versions":[{"version":"1.0.0"}]}]}`,
+				"/index.json": `{"resources":[{"@id":"{upstream}/query","@type":"SearchQueryService"},` +
+					`{"@id":"{upstream}/vulnerabilities","@type":"VulnerabilityInfo/6.7.0"}]}`,
+				"/vulnerabilities": `[{"@name":"base","@id":"{upstream}/base.json","@updated":"2026-01-01T00:00:00Z"}]`,
+				"/base.json": `{"acme.core":[{"url":"https://example.com/a","severity":2,"versions":"(, 2.0.0)"}],` +
+					`"serilog":[{"url":"https://example.com/b","severity":2,"versions":"(, 2.0.0)"}]}`,
+				"/query": `{"totalHits":2,"data":[{"id":"Acme.Core","versions":[{"version":"1.0.0"}]},{"id":"Serilog","versions":[{"version":"1.0.0"}]}]}`,
 			},
 			own: []string{
 				"/artifactory/api/nuget/v3/{repo}/flatcontainer/acme.core/index.json",
@@ -144,6 +148,11 @@ func TestLocalOnlyNamesOfEveryType(t *testing.T) {
 					path:   "/artifactory/api/nuget/v3/{repo}/query?q=",
 					own:    "Acme.Core",
 					others: "Serilog",
+				},
+				{
+					path:   "/artifactory/api/nuget/v3/{repo}/vulnerabilities/" + sha256Hex("public\x00base")[:16] + ".json",
+					own:    "acme.core",
+					others: "serilog",
 				},
 			},
 		},
@@ -434,15 +443,24 @@ func TestLocalOnlyNamesOfEveryType(t *testing.T) {
 			packageType: "go",
 			pattern:     "github.com/Acme/**",
 			upstream: map[string]string{
-				"/github.com/!acme/lib/@v/list":   "v1.0.0\n",
-				"/github.com/google/uuid/@v/list": "v1.0.0\n",
+				"/github.com/!acme/lib/@v/list":               "v1.0.0\n",
+				"/github.com/!acme/lib/@v/main.info":          `{"Version":"v1.0.0"}`,
+				"/github.com/!acme/lib/@v/v1.1.0-!r!c1.info":  `{"Version":"v1.1.0-RC1"}`,
+				"/github.com/!acme/lib/@v/v1.1.0-!r!c1.zip":   "zip",
+				"/github.com/google/uuid/@v/list":             "v1.0.0\n",
+				"/github.com/google/uuid/@v/v1.1.0-!r!c1.zip": "zip",
 			},
 			own: []string{
 				"/artifactory/api/go/{repo}/github.com/!acme/lib/@v/list",
 				"/artifactory/{repo}/github.com/!acme/lib/@v/list",
+				"/artifactory/api/go/{repo}/github.com/!acme/lib/@v/main.info",
+				"/artifactory/{repo}/github.com/!acme/lib/@v/main.info",
+				"/artifactory/api/go/{repo}/github.com/!acme/lib/@v/v1.1.0-!r!c1.info",
+				"/artifactory/api/go/{repo}/github.com/!acme/lib/@v/v1.1.0-!r!c1.zip",
 			},
 			others: []string{
 				"/artifactory/api/go/{repo}/github.com/google/uuid/@v/list",
+				"/artifactory/api/go/{repo}/github.com/google/uuid/@v/v1.1.0-!r!c1.zip",
 			},
 		},
 		{

@@ -18,9 +18,10 @@ func (h *Handler) cargoAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest := strings.TrimPrefix(r.URL.Path, m.Prefix)
 	repoKey, rest, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != cargo.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, cargo.Format, func() {
 		cargoError(w, http.StatusNotFound, "repository not found")
+	})
+	if !isServed {
 		return
 	}
 
@@ -228,7 +229,7 @@ func (h *Handler) cargoFail(w http.ResponseWriter, r *http.Request, err error) b
 		return false
 	case errors.Is(err, cargo.ErrNotFound), errors.Is(err, repository.ErrNotFound):
 		cargoError(w, http.StatusNotFound, "not found")
-	case errors.Is(err, cargo.ErrExists):
+	case errors.Is(err, cargo.ErrExists), errors.Is(err, cargo.ErrNameUsed):
 		cargoError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, cargo.ErrInvalid), errors.Is(err, repository.ErrChecksumMismatch):
 		cargoError(w, http.StatusBadRequest, err.Error())

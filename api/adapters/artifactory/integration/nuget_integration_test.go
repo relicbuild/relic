@@ -451,6 +451,155 @@ func TestNuGetFeed(t *testing.T) {
 	}
 }
 
+func TestNuGetFollowsTheUpstreamsListedStateAndVulnerabilities(t *testing.T) {
+	t.Parallel()
+
+	var upstream *httptest.Server
+
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		document, ok := map[string]string{
+			"/index.json": `{"resources":[{"@id":"{upstream}/registration/","@type":"RegistrationsBaseUrl/3.6.0"},` +
+				`{"@id":"{upstream}/vulnerabilities","@type":"VulnerabilityInfo/6.7.0"}]}`,
+			"/flatcontainer/demo/index.json": `{"versions":["1.0.0","1.1.0"]}`,
+			"/registration/demo/index.json": `{"items":[{"items":[{"catalogEntry":{"version":"1.0.0","listed":true,` +
+				`"vulnerabilities":[{"advisoryUrl":"https://example.com/a","severity":"2"}],` +
+				`"deprecation":{"reasons":["Legacy"],"message":"Use Next","alternatePackage":{"id":"Next","range":"*"}}}},` +
+				`{"catalogEntry":{"version":"1.1.0","listed":false}}]}]}`,
+			"/vulnerabilities": `[{"@name":"base","@id":"{upstream}/base.json","@updated":"2026-01-01T00:00:00Z"}]`,
+			"/base.json":       `{"demo":[{"url":"https://example.com/a","severity":2,"versions":"(, 1.1.0)"}]}`,
+		}[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+
+		_, _ = io.WriteString(w, strings.ReplaceAll(document, "{upstream}", upstream.URL))
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := server(t)
+	createChecksumRepository(t, srv, "nuget-local", `{"rclass":"local","packageType":"nuget"}`)
+	createChecksumRepository(
+		t,
+		srv,
+		"nuget-remote",
+		`{"rclass":"remote","packageType":"nuget","url":"`+upstream.URL+`"}`,
+	)
+	createChecksumRepository(
+		t,
+		srv,
+		"nuget",
+		`{"rclass":"virtual","packageType":"nuget","repositories":["nuget-local","nuget-remote"]}`,
+	)
+
+	get := func(path string) string {
+		t.Helper()
+
+		resp, body := do(t, srv, call{
+			method: "GET",
+			path:   strings.TrimPrefix(path, srv.URL),
+		})
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", path, resp.StatusCode, body)
+		}
+
+		return body
+	}
+
+	var registration struct {
+		Items []struct {
+			Items []struct {
+				CatalogEntry struct {
+					Version string
+					Listed  bool
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(get("/nuget/v3/nuget/registration/demo/index.json")), &registration); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(registration.Items) != 1 || len(registration.Items[0].Items) != 2 {
+		t.Fatalf("registration = %+v, want both versions", registration)
+	}
+
+	for _, item := range registration.Items[0].Items {
+		if want := item.CatalogEntry.Version == "1.0.0"; item.CatalogEntry.Listed != want {
+			t.Errorf("listed of %s = %v, want %v", item.CatalogEntry.Version, item.CatalogEntry.Listed, want)
+		}
+	}
+
+	if leaf := get("/nuget/v3/nuget/registration/demo/1.1.0.json"); strings.Contains(leaf, `"listed":true`) ||
+		strings.Contains(leaf, "vulnerabilities") || strings.Contains(leaf, "deprecation") {
+		t.Errorf("registration leaf of an unlisted version = %s", leaf)
+	}
+
+	for _, file := range []string{
+		"index.json",
+		"1.0.0.json",
+	} {
+		document := get("/nuget/v3/nuget/registration/demo/" + file)
+		for _, want := range []string{
+			`"vulnerabilities":[{"advisoryUrl":"https://example.com/a","severity":"2"}]`,
+			`"deprecation":{"reasons":["Legacy"],"message":"Use Next","alternatePackage":{"id":"Next","range":"*"}}`,
+		} {
+			if !strings.Contains(document, want) {
+				t.Errorf("registration %s = %s, want %s", file, document, want)
+			}
+		}
+	}
+
+	if feed := get("/nuget/nuget/FindPackagesById()?id='Demo'"); !strings.Contains(feed, ">false</d:Listed>") ||
+		!strings.Contains(feed, ">1900-01-01T00:00:00.000</d:Published>") {
+		t.Errorf("V2 feed = %s, want 1.1.0 unlisted", feed)
+	}
+
+	if index := get("/nuget/v3/nuget-local/index.json"); strings.Contains(index, "VulnerabilityInfo") {
+		t.Errorf("service index of a local repository = %s, want no VulnerabilityInfo", index)
+	}
+
+	var index struct {
+		Resources []struct {
+			ID   string `json:"@id"`
+			Type string `json:"@type"`
+		}
+	}
+	if err := json.Unmarshal([]byte(get("/nuget/v3/nuget/index.json")), &index); err != nil {
+		t.Fatal(err)
+	}
+
+	address := ""
+
+	for _, resource := range index.Resources {
+		if resource.Type == "VulnerabilityInfo/6.7.0" {
+			address = resource.ID
+		}
+	}
+
+	if address == "" {
+		t.Fatalf("service index of a virtual repository = %+v, want VulnerabilityInfo", index)
+	}
+
+	var pages []struct {
+		ID      string `json:"@id"`
+		Name    string `json:"@name"`
+		Updated string `json:"@updated"`
+	}
+	if err := json.Unmarshal([]byte(get(address)), &pages); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(pages) != 1 || pages[0].Name == "" || pages[0].Updated != "2026-01-01T00:00:00Z" ||
+		strings.Contains(pages[0].ID, "nuget-remote") {
+		t.Fatalf("vulnerability index = %+v", pages)
+	}
+
+	if page := get(pages[0].ID); !strings.Contains(page, `"demo":[{"url":"https://example.com/a"`) {
+		t.Errorf("vulnerability page = %s", page)
+	}
+}
+
 func TestNuGetDelete(t *testing.T) {
 	t.Parallel()
 	srv := server(t)

@@ -138,3 +138,81 @@ func TestSearchRepositoriesReadsOnlyThePageOfCrates(t *testing.T) {
 		t.Errorf("every match = %+v of %d, %v; want the crate with a readable version alone", hits, total, err)
 	}
 }
+
+func TestPublishRefusesNamesThatLookLikeAnotherCrate(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name    string
+		crate   string
+		deleted bool
+		want    error
+	}{
+		{
+			name:  "another case",
+			crate: "TC-Low",
+			want:  ErrNameUsed,
+		},
+		{
+			name:  "_ in place of -",
+			crate: "tc_low",
+			want:  ErrNameUsed,
+		},
+		{
+			name:  "another case and _ in place of -",
+			crate: "Tc_Low",
+			want:  ErrNameUsed,
+		},
+		{
+			name:  "the same name",
+			crate: "tc-low",
+		},
+		{
+			name:  "another name",
+			crate: "tc-lower",
+		},
+		{
+			name:    "the name of a deleted crate in another case",
+			crate:   "TC_LOW",
+			deleted: true,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			log := slog.New(slog.DiscardHandler)
+			repos := repository.NewService(databasetest.NewDB(t), objectstoretest.NewMemory(), log)
+			svc := NewService(repos, log)
+
+			if err := repos.CreateRepository(ctx, repository.Repository{
+				Name:   "cargo-local",
+				Class:  repository.ClassLocal,
+				Format: Format,
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			publish := func(name, version string) error {
+				meta := `{"name":"` + name + `","vers":"` + version + `","deps":[],"features":{},"links":null}`
+				_, err := svc.Publish(ctx, "cargo-local", publishBody(meta, []byte(name+version)), "admin")
+
+				return err
+			}
+
+			if err := publish("tc-low", "0.1.0"); err != nil {
+				t.Fatal(err)
+			}
+
+			if tt.deleted {
+				if err := repos.Delete(ctx, "cargo-local", CratePath("tc-low", "0.1.0")); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if err := publish(tt.crate, "9.0.0"); !errors.Is(err, tt.want) {
+				t.Errorf("publish %s next to tc-low = %v, want %v", tt.crate, err, tt.want)
+			}
+		})
+	}
+}

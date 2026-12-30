@@ -95,4 +95,19 @@ func TestLocalOnlyNamesNeverReachRemotes(t *testing.T) {
 	if strings.Join(names, ",") != "generic-local" {
 		t.Errorf("Flatten of a PyPI virtual for a name its pattern names in another spelling = %v", names)
 	}
+
+	npm := virtualRepo("npm-virtual", "generic-local", "generic-local", "inner-virtual")
+	npm.Format = FormatNpm
+	npm.Config.Virtual.LocalOnlyPatterns = []string{
+		"@acme/*",
+	}
+
+	for _, name := range []string{
+		"@Acme/ui",
+		"@Acme/ui/-/ui-1.0.0.tgz",
+	} {
+		if members := s.Flatten(t.Context(), npm, name); len(members) != 1 || members[0].Name != "generic-local" {
+			t.Errorf("Flatten of an npm virtual for %s = %v, want only the local member", name, members)
+		}
+	}
 }

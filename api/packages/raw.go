@@ -33,6 +33,10 @@ func (h *Handler) serveRaw(w http.ResponseWriter, r *http.Request, m Mount, esca
 		return
 	}
 
+	if !h.RequireKnownRepository(w, r, t.Repo) {
+		return
+	}
+
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		h.ServeFile(w, r, m, t)

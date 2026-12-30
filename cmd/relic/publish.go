@@ -108,10 +108,6 @@ func unmarshalItem(b []byte, it *relicv1.Item) error {
 	}.Unmarshal(b, it)
 }
 
-func (c *client) putBytes(ctx context.Context, repo, p string, b []byte, props url.Values) (*relicv1.Item, error) {
-	return c.put(ctx, repo, p, bytes.NewReader(b), int64(len(b)), props)
-}
-
 // create uploads a file that is not stored yet. It returns the stored file
 // and false when there is one.
 func (c *client) create(
@@ -244,7 +240,12 @@ func goPublishCmd(g *globals) *cobra.Command {
 				return fmt.Errorf("go publish: %w", err)
 			}
 
-			base := modPath + "/@v/" + version
+			escaped, err := gomodule.EscapeVersion(version)
+			if err != nil {
+				return fmt.Errorf("go publish: %w", err)
+			}
+
+			base := modPath + "/@v/" + escaped
 
 			props, err := pf.properties(g)
 			if err != nil {
@@ -367,9 +368,20 @@ func terraformPublishCmd(g *globals) *cobra.Command {
 				return err
 			}
 
-			it, err := c.putBytes(cmd.Context(), repo, p, archive, props)
+			it, created, err := c.create(cmd.Context(), repo, p, archive, props)
 			if err != nil {
 				return fmt.Errorf("terraform publish: %w", err)
+			}
+
+			if !created {
+				return fmt.Errorf(
+					"terraform publish: %s/%s/%s %s already exists in %s",
+					namespace,
+					name,
+					provider,
+					version,
+					repo,
+				)
 			}
 
 			if err := pf.record(g, it); err != nil {
@@ -413,15 +425,35 @@ func checkModuleAddress(namespace, name, provider, version string) error {
 		return fmt.Errorf("name %q is not a module name: letters, digits, '-' and '_' (set it with --name)", name)
 	case !moduleProviderPattern.MatchString(provider):
 		return fmt.Errorf("provider %q is not a module provider: lower-case letters and digits", provider)
-	case !semver.IsValid("v" + version):
-		return fmt.Errorf("version %q is not a semantic version", version)
+	case !isFullVersion(version):
+		return fmt.Errorf("version %q is not a full semantic version, such as 1.2.0", version)
 	}
 
 	return nil
 }
 
+func isFullVersion(version string) bool {
+	v := "v" + version
+
+	return semver.IsValid(v) && semver.Canonical(v) == strings.TrimSuffix(v, semver.Build(v))
+}
+
+func isTerraformFile(name string) bool {
+	return slices.ContainsFunc([]string{
+		".tf",
+		".tf.json",
+		".tofu",
+		".tofu.json",
+	}, func(extension string) bool {
+		return strings.HasSuffix(name, extension)
+	})
+}
+
 func zipModule(dir string) ([]byte, error) {
-	var buf bytes.Buffer
+	var (
+		buf              bytes.Buffer
+		hasTerraformFile bool
+	)
 
 	zw := zip.NewWriter(&buf)
 
@@ -446,6 +478,8 @@ func zipModule(dir string) ([]byte, error) {
 		if d.IsDir() || !d.Type().IsRegular() {
 			return nil
 		}
+
+		hasTerraformFile = hasTerraformFile || isTerraformFile(d.Name())
 
 		info, err := d.Info()
 		if err != nil {
@@ -480,6 +514,10 @@ func zipModule(dir string) ([]byte, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	if !hasTerraformFile {
+		return nil, fmt.Errorf("%s has no .tf or .tf.json file", dir)
 	}
 
 	if err := zw.Close(); err != nil {

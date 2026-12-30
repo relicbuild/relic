@@ -30,6 +30,7 @@ const Format = repository.FormatCargo
 var (
 	ErrNotFound = errors.New("crate not found")
 	ErrExists   = errors.New("crate version already exists")
+	ErrNameUsed = errors.New("crate name is taken")
 	ErrInvalid  = errors.New("invalid crate")
 )
 
@@ -96,6 +97,10 @@ func directoryPrefix(name string) string {
 	}
 
 	return name[:2] + "/" + name[2:4] + "/"
+}
+
+func canonicalName(name string) string {
+	return strings.ReplaceAll(strings.ToLower(name), "-", "_")
 }
 
 // CratePath is where a crate is stored.
@@ -254,7 +259,7 @@ func (s *Service) Publish(ctx context.Context, repoKey string, body []byte, user
 		return "", err
 	}
 
-	lock := "cargo-publish:" + repoKey + "\x00" + strings.ToLower(meta.Name)
+	lock := "cargo-publish:" + repoKey + "\x00" + canonicalName(meta.Name)
 	if err := s.repos.WithLock(ctx, lock, func() error {
 		return s.publishLocked(ctx, repoKey, meta, crate, user)
 	}); err != nil {
@@ -273,6 +278,10 @@ func (s *Service) publishLocked(
 ) error {
 	existing, err := s.localVersions(ctx, repoKey, strings.ToLower(meta.Name))
 	if err != nil {
+		return err
+	}
+
+	if err := s.checkNameUnused(ctx, repoKey, meta.Name, existing); err != nil {
 		return err
 	}
 
@@ -314,6 +323,44 @@ func (s *Service) publishLocked(
 	})
 
 	return err
+}
+
+func (s *Service) checkNameUnused(ctx context.Context, repoKey, name string, sameIndex []localVersion) error {
+	if len(sameIndex) > 0 {
+		if slices.ContainsFunc(sameIndex, func(v localVersion) bool {
+			return v.line.Name == name
+		}) {
+			return nil
+		}
+
+		return nameUsedError(name, sameIndex[0].line.Name)
+	}
+
+	crates, err := s.crateNames(ctx, repoKey, "")
+	if err != nil {
+		return err
+	}
+
+	for _, crate := range crates {
+		if canonicalName(crate) != canonicalName(name) {
+			continue
+		}
+
+		versions, err := s.localVersions(ctx, repoKey, strings.ToLower(crate))
+		if err != nil {
+			return err
+		}
+
+		if len(versions) > 0 {
+			return nameUsedError(name, versions[0].line.Name)
+		}
+	}
+
+	return nil
+}
+
+func nameUsedError(name, existing string) error {
+	return fmt.Errorf("%w: %s differs from %s only in case, - or _", ErrNameUsed, name, existing)
 }
 
 type localVersion struct {

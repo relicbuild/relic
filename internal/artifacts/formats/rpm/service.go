@@ -1,6 +1,7 @@
 package rpm
 
 import (
+	"cmp"
 	"compress/bzip2"
 	"compress/gzip"
 	"context"
@@ -12,6 +13,7 @@ import (
 	"log/slog"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -222,6 +224,16 @@ func (s *Service) buildRepodata(ctx context.Context, r repository.Repository, ro
 
 		modified = latest(modified, changed)
 
+		uploaded, changed, err := s.uploadedFiles(ctx, m.Repository, root, local)
+		if err != nil {
+			return nil, err
+		}
+
+		upstreams = append(upstreams, UpstreamMetadata{
+			Published: uploaded,
+		})
+		modified = latest(modified, changed)
+
 		for _, e := range local {
 			if !seen[e.SHA256] {
 				seen[e.SHA256] = true
@@ -293,6 +305,102 @@ func (s *Service) entries(ctx context.Context, r repository.Repository, root str
 	return out, modified, nil
 }
 
+// The files a local repository lists in its repodata when they are uploaded under these names.
+const (
+	advisoriesFile = "updateinfo.xml"
+	groupsFile     = "comps.xml"
+	modulesFile    = "modules.yaml"
+)
+
+func uploadedFileNames() []string {
+	files := []string{
+		advisoriesFile,
+		groupsFile,
+		modulesFile,
+	}
+	extensions := []string{
+		"",
+		".gz",
+		".xz",
+		".zst",
+		".bz2",
+	}
+	names := make([]string, 0, len(files)*len(extensions))
+
+	for _, name := range files {
+		for _, extension := range extensions {
+			names = append(names, name+extension)
+		}
+	}
+
+	return names
+}
+
+// uploadedFiles returns the files of r that the caller sees. When r is restricted for the caller, they name only the
+// packages of visible.
+func (s *Service) uploadedFiles(
+	ctx context.Context,
+	r repository.Repository,
+	root string,
+	visible []Entry,
+) (PublishedFiles, time.Time, error) {
+	files, err := s.repos.FilesNamed(ctx, r.Name, root, uploadedFileNames()...)
+	if err != nil {
+		return PublishedFiles{}, time.Time{}, err
+	}
+
+	slices.SortFunc(files, func(a, b repository.Item) int {
+		return strings.Compare(a.Path(), b.Path())
+	})
+
+	var (
+		uploaded  PublishedFiles
+		modified  time.Time
+		hidesName func(string) bool
+	)
+
+	if repository.Restricted(ctx, r.Name) {
+		shownNames := make(map[string]bool, len(visible))
+		for _, e := range visible {
+			shownNames[e.Package.Name] = true
+		}
+
+		hidesName = func(name string) bool {
+			return !shownNames[name]
+		}
+	}
+
+	for _, item := range files {
+		file := PublishedFile{
+			Name: item.Name,
+			Open: func() (io.ReadCloser, error) {
+				return s.repos.Open(ctx, item, nil)
+			},
+			HidesName: hidesName,
+			Invalid:   s.logInvalid(ctx, r.Name, item.Path()),
+		}
+
+		switch {
+		case strings.HasPrefix(item.Name, advisoriesFile):
+			uploaded.Advisories = append(uploaded.Advisories, file)
+		case strings.HasPrefix(item.Name, groupsFile):
+			uploaded.Groups = append(uploaded.Groups, file)
+		default:
+			uploaded.Modules = append(uploaded.Modules, file)
+		}
+
+		modified = latest(modified, item.Modified)
+	}
+
+	return uploaded, modified, nil
+}
+
+func (s *Service) logInvalid(ctx context.Context, repo, file string) func(error) {
+	return func(err error) {
+		s.log.WarnContext(ctx, "leaving out invalid repodata content", "repo", repo, "path", file, "error", err)
+	}
+}
+
 type repoMDData struct {
 	Data []struct {
 		Type     string `xml:"type,attr"`
@@ -327,8 +435,11 @@ func (s *Service) upstream(
 	}
 
 	u := UpstreamMetadata{}
+	hrefs := map[string]string{}
 
 	for _, d := range md.Data {
+		hrefs[d.Type] = d.Location.Href
+
 		open := s.opener(ctx, m.Name, path.Join(root, d.Location.Href))
 
 		switch d.Type {
@@ -345,15 +456,58 @@ func (s *Service) upstream(
 		return UpstreamMetadata{}, time.Time{}, false, fmt.Errorf("upstream %s lists no primary metadata", RepoMD)
 	}
 
-	if repository.Restricted(ctx, m.Name) || m.HidesNames() {
-		if u.Hidden, err = hiddenPackages(u.Primary, func(name, location string) bool {
+	var hidesName func(string) bool
+
+	restricted := repository.Restricted(ctx, m.Name)
+	if restricted || m.HidesNames() {
+		packages, err := readPackageVisibility(u.Primary, func(name, location string) bool {
 			return m.Hides(name) || !repository.Visible(ctx, m.Name, path.Join(root, location))
-		}); err != nil {
+		})
+		if err != nil {
 			return UpstreamMetadata{}, time.Time{}, false, fmt.Errorf("upstream primary: %w", err)
+		}
+
+		u.Hidden = packages.hiddenIDs
+		hidesName = func(name string) bool {
+			return m.Hides(name) || restricted && !packages.shownNames[name]
 		}
 	}
 
+	published := func(href string) []PublishedFile {
+		if href == "" {
+			return nil
+		}
+
+		file := path.Join(root, href)
+
+		return []PublishedFile{
+			{
+				Name: path.Base(file),
+				Open: func() (io.ReadCloser, error) {
+					return s.open(ctx, m.Name, file)
+				},
+				HidesName: hidesName,
+				Invalid:   s.logInvalid(ctx, m.Name, file),
+			},
+		}
+	}
+
+	u.Published = PublishedFiles{
+		Advisories: published(hrefs["updateinfo"]),
+		Groups:     published(cmp.Or(hrefs["group"], hrefs["group_gz"])),
+		Modules:    published(hrefs["modules"]),
+	}
+
 	return u, item.Modified, true, nil
+}
+
+func (s *Service) open(ctx context.Context, repo, file string) (io.ReadCloser, error) {
+	item, err := s.repos.Resolve(ctx, repo, file)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.repos.Open(ctx, item, nil)
 }
 
 func (s *Service) read(ctx context.Context, item repository.Item, limit int64) ([]byte, error) {
@@ -371,12 +525,7 @@ func (s *Service) read(ctx context.Context, item repository.Item, limit int64) (
 
 func (s *Service) opener(ctx context.Context, repoKey, href string) func() (io.ReadCloser, error) {
 	return func() (io.ReadCloser, error) {
-		item, err := s.repos.Resolve(ctx, repoKey, href)
-		if err != nil {
-			return nil, err
-		}
-
-		rc, err := s.repos.Open(ctx, item, nil)
+		rc, err := s.open(ctx, repoKey, href)
 		if err != nil {
 			return nil, err
 		}

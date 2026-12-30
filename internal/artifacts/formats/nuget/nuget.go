@@ -274,8 +274,18 @@ func normalizeVersion(v string) string {
 // Versions lists a package's versions (normalized, lower-cased) across r's
 // members, sorted.
 func (s *Service) Versions(ctx context.Context, r repository.Repository, id string) ([]string, error) {
+	versions, _, err := s.memberVersions(ctx, r, id)
+
+	return versions, err
+}
+
+func (s *Service) memberVersions(
+	ctx context.Context,
+	r repository.Repository,
+	id string,
+) ([]string, map[string]repository.Repository, error) {
 	lower := strings.ToLower(id)
-	seen := map[string]bool{}
+	members := map[string]repository.Repository{}
 
 	var (
 		out         []string
@@ -299,12 +309,13 @@ func (s *Service) Versions(ctx context.Context, r repository.Repository, id stri
 		}
 
 		if err != nil && !errors.Is(err, ErrNotFound) {
-			return nil, err
+			return nil, nil, err
 		}
 
 		for _, v := range vs {
-			if lv := strings.ToLower(v); !seen[lv] {
-				seen[lv] = true
+			lv := strings.ToLower(v)
+			if _, isSeen := members[lv]; !isSeen {
+				members[lv] = m
 				out = append(out, lv)
 			}
 		}
@@ -312,15 +323,15 @@ func (s *Service) Versions(ctx context.Context, r repository.Repository, id stri
 
 	if len(out) == 0 {
 		if upstreamErr != nil {
-			return nil, upstreamErr
+			return nil, nil, upstreamErr
 		}
 
-		return nil, ErrNotFound
+		return nil, nil, ErrNotFound
 	}
 
 	slices.SortFunc(out, compareVersions)
 
-	return out, nil
+	return out, members, nil
 }
 
 func (s *Service) localPackages(ctx context.Context, repoKey, id string) (map[string]repository.Item, error) {
@@ -565,7 +576,8 @@ func (s *Service) Nuspec(ctx context.Context, item repository.Item) ([]byte, Nus
 
 // Search lists packages whose id contains q, with their versions: those
 // stored in r's members (a remote's cached ones too), then what each remote
-// member's upstream search service finds for the first skip+take results.
+// member's upstream search service finds for the first skip+take results. It
+// leaves out cached versions their upstream has unlisted.
 func (s *Service) Search(
 	ctx context.Context,
 	r repository.Repository,
@@ -573,7 +585,7 @@ func (s *Service) Search(
 	skip, take int,
 ) ([]SearchResult, int, error) {
 	q = strings.ToLower(q)
-	byID := map[string]*SearchResult{}
+	hits := newSearchHits()
 	upstreamTotal := 0
 
 	for _, m := range s.repos.Sources(ctx, r) {
@@ -587,7 +599,7 @@ func (s *Service) Search(
 
 			for _, res := range found {
 				if !m.Hides(res.ID) {
-					addSearchResult(byID, res.ID, res.Versions...)
+					hits.add(res.ID, res.Versions...)
 				}
 			}
 		}
@@ -604,14 +616,20 @@ func (s *Service) Search(
 		}
 
 		for _, p := range stored {
-			if strings.Contains(strings.ToLower(p.id), q) && !m.Hides(p.id) {
-				addSearchResult(byID, p.id, p.version)
+			if !strings.Contains(strings.ToLower(p.id), q) || m.Hides(p.id) {
+				continue
+			}
+
+			if m.Class == repository.ClassRemote {
+				hits.addCached(m.Repository, p)
+			} else {
+				hits.add(p.id, p.version)
 			}
 		}
 	}
 
-	out := make([]SearchResult, 0, len(byID))
-	for _, r := range byID {
+	out := make([]SearchResult, 0, len(hits.byID))
+	for _, r := range hits.byID {
 		slices.SortFunc(r.Versions, compareVersions)
 		r.Versions = slices.Compact(r.Versions)
 		out = append(out, *r)
@@ -631,7 +649,10 @@ func (s *Service) Search(
 		out = out[:take]
 	}
 
-	return out, total, nil
+	found := len(out)
+	out = s.withoutUnlisted(ctx, hits, out)
+
+	return out, total - (found - len(out)), nil
 }
 
 type storedPackage struct {
@@ -689,22 +710,6 @@ func (s *Service) lowestPropertyValues(
 	return byPath, nil
 }
 
-func addSearchResult(byID map[string]*SearchResult, id string, versions ...string) {
-	res, ok := byID[strings.ToLower(id)]
-	if !ok {
-		res = &SearchResult{
-			ID: id,
-		}
-		byID[strings.ToLower(id)] = res
-	}
-
-	for _, v := range versions {
-		res.Versions = append(res.Versions, strings.ToLower(v))
-	}
-}
-
-const maxUpstreamSearchBytes = 16 << 20
-
 func (s *Service) remoteSearch(
 	ctx context.Context,
 	r repository.Repository,
@@ -715,9 +720,18 @@ func (s *Service) remoteSearch(
 		return nil, 0, nil
 	}
 
-	searchURL, err := s.searchService(ctx, r)
-	if err != nil || searchURL == "" {
+	services, err := s.serviceIndex(ctx, r)
+	if errors.Is(err, ErrNotFound) {
+		return nil, 0, nil
+	}
+
+	if err != nil {
 		return nil, 0, err
+	}
+
+	searchURL := services.searchAddress()
+	if searchURL == "" {
+		return nil, 0, nil
 	}
 
 	query := url.Values{
@@ -738,7 +752,13 @@ func (s *Service) remoteSearch(
 		},
 	}
 
-	body, err := s.repos.FetchUpstream(ctx, r, searchURL+"?"+query.Encode(), "application/json", maxUpstreamSearchBytes)
+	body, err := s.repos.FetchUpstream(
+		ctx,
+		r,
+		searchURL+"?"+query.Encode(),
+		"application/json",
+		maxUpstreamDocumentBytes,
+	)
 	if err != nil {
 		return nil, 0, fmt.Errorf("search %s: %w", r.Name, err)
 	}
@@ -781,50 +801,6 @@ func (s *Service) remoteSearch(
 	}
 
 	return out, doc.TotalHits, nil
-}
-
-func (s *Service) searchService(ctx context.Context, r repository.Repository) (string, error) {
-	index := strings.TrimSuffix(s.repos.UpstreamOf(r).URL, "/")
-	switch {
-	case strings.Contains(index, "nuget.org"):
-		index = "https://api.nuget.org/v3/index.json"
-	case !strings.HasSuffix(index, "/index.json"):
-		index += "/index.json"
-	}
-
-	body, err := s.repos.FetchUpstream(ctx, r, index, "application/json", maxUpstreamSearchBytes)
-	if errors.Is(err, repository.ErrNotFound) {
-		return "", nil
-	}
-
-	if err != nil {
-		return "", fmt.Errorf("service index of %s: %w", r.Name, err)
-	}
-
-	var doc struct {
-		Resources []struct {
-			ID   string `json:"@id"`
-			Type string `json:"@type"`
-		} `json:"resources"`
-	}
-	if err := json.Unmarshal(body, &doc); err != nil {
-		return "", fmt.Errorf("%w: service index of %s: %w", repository.ErrUpstream, r.Name, err)
-	}
-
-	for _, res := range doc.Resources {
-		if strings.HasPrefix(res.Type, "SearchQueryService") &&
-			(strings.HasPrefix(res.ID, "https://") || strings.HasPrefix(res.ID, "http://")) {
-			return res.ID, nil
-		}
-	}
-
-	return "", nil
-}
-
-// SearchResult is one package in search results.
-type SearchResult struct {
-	ID       string
-	Versions []string
 }
 
 func compareVersions(a, b string) int {

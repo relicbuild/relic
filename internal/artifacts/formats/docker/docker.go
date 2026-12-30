@@ -837,6 +837,43 @@ func (s *Service) Blob(ctx context.Context, repoKey, image, h string) (repositor
 	return items[0], nil
 }
 
+// StoredBlob finds a blob that r holds, without asking a remote repository's
+// upstream.
+func (s *Service) StoredBlob(ctx context.Context, r repository.Repository, image, h string) (repository.Item, error) {
+	if r.Class == repository.ClassRemote {
+		image = UpstreamImage(s.repos.UpstreamOf(r).URL, image)
+	}
+
+	return s.Blob(ctx, r.Name, image, h)
+}
+
+// MountBlob records a blob that Relic stores as a finished upload of image. It
+// reports false when the content is no longer stored.
+func (s *Service) MountBlob(ctx context.Context, repoKey, image, h, user string) (bool, error) {
+	_, err := s.repos.DeployByChecksum(ctx, repository.DeployInput{
+		Repository: repoKey,
+		Path:       image + "/" + uploadsDir + "/" + LayerName(h),
+		User:       user,
+		Expected: repository.Checksums{
+			SHA256: h,
+		},
+		Props: repository.Properties{
+			"sha256": {
+				h,
+			},
+		},
+	})
+	if errors.Is(err, repository.ErrChecksumUnknown) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, fmt.Errorf("mount blob: %w", err)
+	}
+
+	return true, nil
+}
+
 // Tags lists image's tags in lexical order.
 func (s *Service) Tags(ctx context.Context, repoKey, image string) ([]string, error) {
 	items, err := s.repos.FilesNamed(ctx, repoKey, image, ManifestFile, ListFile)

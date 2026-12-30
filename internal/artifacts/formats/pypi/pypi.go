@@ -36,8 +36,10 @@ var (
 	normalizeRe = regexp.MustCompile(`[-_.]+`)
 	nameRe      = regexp.MustCompile(`^([A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9])$`)
 	versionRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+!_-]*$`)
-	anchorRe    = regexp.MustCompile(`(?is)<a\s+([^>]*)>(.*?)</a>`)
-	attrRe      = regexp.MustCompile(`(?s)([a-zA-Z][a-zA-Z0-9-]*)\s*=\s*"([^"]*)"`)
+	anchorRe    = regexp.MustCompile(`(?is)<a\s+((?:[^>"']|"[^"]*"|'[^']*')*)>(.*?)</a>`)
+	attrRe      = regexp.MustCompile(
+		`(?s)([a-zA-Z][a-zA-Z0-9-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?`,
+	)
 )
 
 // Normalize is PEP 503 name normalization.
@@ -275,12 +277,16 @@ func (s *Service) Store(ctx context.Context, u Upload) (repository.Item, error) 
 	})
 }
 
+const yankedProperty = "pypi.yanked"
+
 // Link is one distribution on a project's simple page.
 type Link struct {
 	File           string
 	Href           string
 	SHA256         string
 	RequiresPython string
+	Yanked         bool
+	YankedReason   string
 }
 
 // Links lists a project's distributions across r's members; the first
@@ -354,8 +360,18 @@ func (s *Service) localLinks(ctx context.Context, repoKey, norm string) ([]Link,
 			Href:   "packages/" + escapePath(it.Path()),
 			SHA256: it.Checksums.SHA256,
 		}
-		if props, err := s.repos.Properties(ctx, it); err == nil && len(props["pypi.requires.python"]) > 0 {
-			l.RequiresPython = props["pypi.requires.python"][0]
+
+		props, err := s.repos.Properties(ctx, it)
+		if err != nil {
+			return nil, err
+		}
+
+		if requires := props["pypi.requires.python"]; len(requires) > 0 {
+			l.RequiresPython = requires[0]
+		}
+
+		if reason, yanked := props[yankedProperty]; yanked {
+			l.Yanked, l.YankedReason = true, strings.Join(reason, ",")
 		}
 
 		links = append(links, l)
@@ -548,7 +564,7 @@ func (s *Service) parsedPage(ctx context.Context, page repository.Item, base, fi
 func linksSize(links []Link) int64 {
 	var n int64
 	for _, l := range links {
-		n += int64(len(l.File) + len(l.Href) + len(l.SHA256) + len(l.RequiresPython) + 64)
+		n += int64(len(l.File) + len(l.Href) + len(l.SHA256) + len(l.RequiresPython) + len(l.YankedReason) + 64)
 	}
 
 	return n
@@ -579,7 +595,7 @@ func parseSimple(page string, base, files *url.URL) []Link {
 	for _, m := range anchorRe.FindAllStringSubmatch(page, -1) {
 		attrs := map[string]string{}
 		for _, a := range attrRe.FindAllStringSubmatch(m[1], -1) {
-			attrs[strings.ToLower(a[1])] = html.UnescapeString(a[2])
+			attrs[strings.ToLower(a[1])] = html.UnescapeString(a[2] + a[3] + a[4])
 		}
 
 		href, err := url.Parse(attrs["href"])
@@ -599,6 +615,8 @@ func parseSimple(page string, base, files *url.URL) []Link {
 			RequiresPython: attrs["data-requires-python"],
 			Href:           abs.String(),
 		}
+		l.YankedReason, l.Yanked = attrs["data-yanked"]
+
 		if sha, ok := strings.CutPrefix(abs.Fragment, "sha256="); ok {
 			l.SHA256 = sha
 		}

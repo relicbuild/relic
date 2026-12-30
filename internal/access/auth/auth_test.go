@@ -253,6 +253,31 @@ func TestMiddlewareAndRequire(t *testing.T) {
 			wantCode: http.StatusUnauthorized,
 		},
 		{
+			name:     "token with the token user name",
+			access:   Authenticated,
+			setAuth:  basic(TokenUsername, "good-bob"),
+			wantCode: http.StatusOK,
+			wantBody: "bob",
+		},
+		{
+			name:     "bad token with the token user name",
+			access:   Authenticated,
+			setAuth:  basic(TokenUsername, "forged"),
+			wantCode: http.StatusUnauthorized,
+		},
+		{
+			name:     "token of a deleted user with the token user name",
+			access:   Authenticated,
+			setAuth:  basic(TokenUsername, "good-ghost"),
+			wantCode: http.StatusUnauthorized,
+		},
+		{
+			name:     "password with the token user name",
+			access:   Authenticated,
+			setAuth:  basic(TokenUsername, "userpw"),
+			wantCode: http.StatusUnauthorized,
+		},
+		{
 			name:   "malformed header",
 			access: Authenticated,
 			setAuth: func(r *http.Request) {
@@ -753,29 +778,71 @@ func TestGroupAdminPrivileges(t *testing.T) {
 func TestUnauthorizedChallenge(t *testing.T) {
 	t.Parallel()
 
+	const challenge = `Basic realm="Relic"`
+
 	tests := []struct {
-		path string
-		want string
+		name   string
+		path   string
+		header http.Header
+		want   string
 	}{
 		{
-			"/packages/api/repositories",
-			`Basic realm="Relic"`,
+			name: "a package manager",
+			path: "/packages/api/repositories",
+			want: challenge,
 		},
 		{
-			"/api/relic.v1.SessionService/GetCurrentUser",
-			"",
+			name: "the Relic API",
+			path: "/api/relic.v1.SessionService/GetCurrentUser",
 		},
 		{
-			"/api/v1/files/libs/a.txt",
-			"",
+			name: "the Relic API over REST",
+			path: "/api/v1/repositories",
+		},
+		{
+			name: "a file from a download tool",
+			path: "/api/v1/files/libs/a.txt",
+			want: challenge,
+		},
+		{
+			name: "a file from a link on another site",
+			path: "/api/v1/files/libs/a.txt",
+			header: http.Header{
+				"Referer": {
+					"https://wiki.example.org/downloads",
+				},
+			},
+			want: challenge,
+		},
+		{
+			name: "a file from the web UI's code",
+			path: "/api/v1/files/libs/a.txt",
+			header: http.Header{
+				http.CanonicalHeaderKey(UIHeader): {
+					"1",
+				},
+			},
+		},
+		{
+			name: "a file from a link in the web UI",
+			path: "/api/v1/files/libs/a.txt",
+			header: http.Header{
+				"Referer": {
+					"https://relic.example.com/repositories/libs",
+				},
+			},
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
+		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
+			req.Host = "relic.example.com"
+			maps.Copy(req.Header, tt.header)
+
 			rec := httptest.NewRecorder()
-			Unauthorized(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil))
+			Unauthorized(rec, req)
 
 			if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != tt.want {
 				t.Errorf(

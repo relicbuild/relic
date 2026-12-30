@@ -4,6 +4,7 @@ package integration
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,7 +27,7 @@ func TestNpmTarballNeedsReadAccess(t *testing.T) {
 		`{"rclass":"remote","packageType":"npm","url":%q}`, upstream.URL,
 	))
 
-	tarball := base64.StdEncoding.EncodeToString([]byte("tarball"))
+	tarball := base64.StdEncoding.EncodeToString(npmTarball(t, "open", "1.0.0"))
 
 	requests := []call{
 		{
@@ -93,6 +94,18 @@ func TestNpmTarballNeedsReadAccess(t *testing.T) {
 					allowed := user == "reader" && name == "open"
 					if (resp.StatusCode == http.StatusOK) != allowed || resp.StatusCode >= 500 {
 						t.Errorf("%s: GET %s = %d %s, want it allowed: %t", user, path, resp.StatusCode, body, allowed)
+					}
+
+					if allowed {
+						continue
+					}
+
+					var refusal struct {
+						Error string `json:"error"`
+					}
+
+					if err := json.Unmarshal([]byte(body), &refusal); err != nil || refusal.Error == "" {
+						t.Errorf("%s: GET %s = %s, want the reason in the field npm prints", user, path, body)
 					}
 				}
 			}

@@ -80,15 +80,17 @@ func (h *Handler) files(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet, http.MethodHead:
 		h.packages.ServeFile(w, r, h.mount("/artifactory/"), t)
 	case http.MethodPut:
+		if !h.packages.RequireKnownRepository(w, r, t.Repo) {
+			return
+		}
+
 		target, err := h.repos.DeployTarget(r.Context(), t.Repo)
-		if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
+		if err != nil {
 			h.writeError(w, r, err)
 			return
 		}
 
-		if err == nil {
-			t.Repo = target
-		}
+		t.Repo = target
 
 		checks := []packages.RepoCheck{
 			{

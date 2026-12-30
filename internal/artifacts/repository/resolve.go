@@ -112,6 +112,8 @@ type UpstreamFile struct {
 	Metadata bool
 	// MaxAge re-validates metadata sooner than the cache period; 0 does not.
 	MaxAge time.Duration
+	// MaxBytes refuses a larger answer with ErrUpstream; 0 does not.
+	MaxBytes int64
 	// SHA256 is the file's checksum when it is known: a cached file with
 	// another one is fetched again.
 	SHA256 string
@@ -571,6 +573,12 @@ func (s *Service) fetchRemoteOnce(
 		cache: true,
 	}
 
+	var limited *LimitedReader
+	if file.MaxBytes > 0 {
+		limited = LimitedBody(body, file.MaxBytes)
+		in.Body = limited
+	}
+
 	if file.SHA256 != "" {
 		in.Expected.SHA256 = file.SHA256
 	}
@@ -591,6 +599,11 @@ func (s *Service) fetchRemoteOnce(
 	}
 
 	item, err = s.Deploy(ctx, in)
+
+	if limited != nil && limited.Exceeded() {
+		return Item{}, 0, false, fmt.Errorf("%w: %s is larger than %d bytes", ErrUpstream, clean, file.MaxBytes)
+	}
+
 	if body.err != nil {
 		return Item{}, 0, ctx.Err() == nil, fmt.Errorf("%w: read %s: %w", ErrUnavailable, req.URL.Redacted(), body.err)
 	}

@@ -19,6 +19,8 @@ var (
 	v2QuotedRe  = regexp.MustCompile(`^'(.*)'$`)
 )
 
+var v2UnlistedPublished = time.Date(1900, time.January, 1, 0, 0, 0, 0, time.UTC)
+
 type v2Feed struct {
 	XMLName xml.Name  `xml:"feed"`
 	Base    string    `xml:"xml:base,attr"`
@@ -225,6 +227,10 @@ func (h *Handler) writeV2Feed(
 	latest, absoluteLatest := map[string]string{}, map[string]string{}
 
 	for _, e := range versions {
+		if e.Unlisted {
+			continue
+		}
+
 		absoluteLatest[strings.ToLower(e.ID)] = e.Version
 		if !e.Prerelease {
 			latest[strings.ToLower(e.ID)] = e.Version
@@ -245,7 +251,11 @@ func (h *Handler) writeV2Feed(
 		ve.Content.Type, ve.Content.Src = "application/zip", base+"/Download/"+e.ID+"/"+e.Version
 
 		published := e.Published
-		if published.IsZero() {
+
+		switch {
+		case e.Unlisted:
+			published = v2UnlistedPublished
+		case published.IsZero():
 			published = time.Unix(0, 0)
 		}
 
@@ -282,7 +292,7 @@ func (h *Handler) writeV2Feed(
 			},
 			Listed: v2Typed{
 				Type:  "Edm.Boolean",
-				Value: "true",
+				Value: strconv.FormatBool(!e.Unlisted),
 			},
 			PackageSize: v2Typed{
 				Type:  "Edm.Int64",

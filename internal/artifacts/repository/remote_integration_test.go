@@ -182,6 +182,57 @@ func TestResolveUpstreamAsksAgainAfterTheCachePeriod(t *testing.T) {
 	}
 }
 
+func TestResolveUpstreamRefusesAnAnswerOverItsLimit(t *testing.T) {
+	t.Parallel()
+
+	s, _, _ := newTestService(t)
+	srv, hits := countingUpstream(t, func(w http.ResponseWriter, _ int32) {
+		_, _ = io.WriteString(w, "0123456789")
+	})
+	r := remoteRepo("limited-remote", RemoteConfig{
+		URL: srv.URL,
+	})
+	createRepo(t, s, r)
+
+	for _, tt := range []struct {
+		name     string
+		maxBytes int64
+		want     error
+	}{
+		{
+			name:     "larger",
+			maxBytes: 9,
+			want:     ErrUpstream,
+		},
+		{
+			name:     "as large as the limit",
+			maxBytes: 10,
+		},
+		{
+			name: "no limit",
+		},
+	} {
+		before := hits.Load()
+
+		_, err := s.ResolveUpstream(t.Context(), r, UpstreamFile{
+			URL:      srv.URL + "/file",
+			Path:     tt.name,
+			MaxBytes: tt.maxBytes,
+		})
+		if !errors.Is(err, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, err, tt.want)
+		}
+
+		if n := hits.Load() - before; n != 1 {
+			t.Errorf("%s: upstream asked %d times, want once", tt.name, n)
+		}
+
+		if _, err := s.Stat(t.Context(), r.Name, tt.name); errors.Is(err, ErrNotFound) != (tt.want != nil) {
+			t.Errorf("%s: cached file = %v", tt.name, err)
+		}
+	}
+}
+
 func TestFailedRefreshIsNotRepeatedAtOnce(t *testing.T) {
 	t.Parallel()
 

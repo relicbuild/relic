@@ -469,6 +469,20 @@ func TestSecurityRegressions(t *testing.T) {
 			})
 		}
 
+		for path, body := range map[string]string{
+			"/artifactory/api/security/users/mallory": `{"groups":["readers"]}`,
+			"/artifactory/api/v2/security/permissions/m2-readers": `{"name":"m2-readers","repo":{"repositories":["m2-gems","m2-conan"],` +
+				`"actions":{"groups":{"readers":["read"]}}}}`,
+		} {
+			if resp, answer := do(t, srv, call{
+				method: "POST",
+				path:   path,
+				body:   body,
+			}); resp.StatusCode >= 300 {
+				t.Fatalf("POST %s = %d %s", path, resp.StatusCode, answer)
+			}
+		}
+
 		scoped := map[string]string{
 			"Authorization": "Bearer " + tok.AccessToken,
 		}

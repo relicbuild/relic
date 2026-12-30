@@ -7,14 +7,19 @@ import (
 	"bytes"
 	"compress/gzip"
 	"compress/zlib"
+	"crypto/md5" //nolint:gosec // Bundler checks the compact index by MD5
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"relic/internal/artifacts/formats/gems"
@@ -119,7 +124,11 @@ func TestGemsRepository(t *testing.T) {
 		method: "GET",
 		path:   "/artifactory/api/gems/gems/versions",
 	})
-	if !strings.Contains(versions, "\n---\nrelic_demo 1.0.0,1.1.0,2.0.0.beta1 ") {
+	if listed := versionsLines(versions); !slices.Equal(listed, []string{
+		"relic_demo 1.0.0",
+		"relic_demo 1.1.0",
+		"relic_demo 2.0.0.beta1",
+	}) {
 		t.Errorf("versions = %q", versions)
 	}
 
@@ -741,5 +750,314 @@ func TestGemsThroughARemote(t *testing.T) {
 		path:   "/gems/gems/gems/rack-3.1.8.gem",
 	}); resp.StatusCode != 200 || got != string(rack) {
 		t.Errorf("rack download through the virtual = %d", resp.StatusCode)
+	}
+}
+
+func versionsLines(versions string) []string {
+	_, lines, _ := strings.Cut(versions, "---\n")
+
+	var listed []string
+
+	for line := range strings.Lines(lines) {
+		if fields := strings.Fields(line); len(fields) == 3 {
+			listed = append(listed, fields[0]+" "+fields[1])
+		}
+	}
+
+	return listed
+}
+
+type bundlerIndexFile struct {
+	path, content, etag string
+}
+
+func (f *bundlerIndexFile) update(t *testing.T, srv *httptest.Server) []int {
+	t.Helper()
+
+	fetch := func(ranged bool) (reply, string) {
+		headers := map[string]string{}
+		if f.etag != "" {
+			headers["If-None-Match"] = f.etag
+		}
+
+		if ranged {
+			headers["Range"] = "bytes=" + strconv.Itoa(len(f.content)-1) + "-"
+		}
+
+		return do(t, srv, call{
+			method:  "GET",
+			path:    f.path,
+			headers: headers,
+		})
+	}
+	keep := func(resp reply, content string) bool {
+		digest := sha256.Sum256([]byte(content))
+		if resp.Header.Get("Repr-Digest") != "sha-256=:"+base64.StdEncoding.EncodeToString(digest[:])+":" {
+			return false
+		}
+
+		md5Sum := md5.Sum([]byte(content)) //nolint:gosec // Bundler checks the compact index by MD5
+		if etag := resp.Header.Get("ETag"); etag != `"`+hex.EncodeToString(md5Sum[:])+`"` {
+			t.Errorf("ETag of %s = %s, want its MD5, which older Bundler versions check", f.path, etag)
+		}
+
+		f.content, f.etag = content, resp.Header.Get("ETag")
+
+		return true
+	}
+
+	var statuses []int
+
+	if f.content != "" {
+		resp, body := fetch(true)
+		statuses = append(statuses, resp.StatusCode)
+
+		if resp.StatusCode == http.StatusNotModified ||
+			resp.StatusCode == http.StatusPartialContent && keep(resp, f.content+body[1:]) {
+			return statuses
+		}
+	}
+
+	resp, body := fetch(false)
+	statuses = append(statuses, resp.StatusCode)
+
+	if resp.StatusCode != http.StatusOK || !keep(resp, body) {
+		t.Errorf("%s = %d %v, want 200 with the digest of the body", f.path, resp.StatusCode, resp.Header)
+	}
+
+	return statuses
+}
+
+func TestBundlerUpdatesItsCopyOfTheGemIndex(t *testing.T) {
+	t.Parallel()
+
+	var rackVersions atomic.Int32
+
+	rackVersions.Store(1)
+
+	rackInfo := func() string {
+		info := "---\n"
+		for i := range rackVersions.Load() {
+			info += "3." + strconv.Itoa(int(i)) + " |checksum:" + strings.Repeat("0", 64) + "\n"
+		}
+
+		return info
+	}
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/versions":
+			_, _ = io.WriteString(w, "created_at: 2026-01-01T00:00:00Z\n---\n")
+
+			for i := range rackVersions.Load() {
+				_, _ = io.WriteString(w, "rack 3."+strconv.Itoa(int(i))+" 0123456789abcdef0123456789abcdef\n")
+			}
+		case "/info/rack":
+			_, _ = io.WriteString(w, rackInfo())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	srv := server(t)
+
+	for _, repo := range []struct {
+		name, config string
+	}{
+		{
+			name:   "gems-local",
+			config: `{"rclass":"local","packageType":"gems"}`,
+		},
+		{
+			name: "gems-remote",
+			config: `{"rclass":"remote","packageType":"gems","storeArtifactsLocally":false,"url":"` +
+				upstream.URL + `"}`,
+		},
+		{
+			name:   "gems",
+			config: `{"rclass":"virtual","packageType":"gems","repositories":["gems-local","gems-remote"]}`,
+		},
+	} {
+		createChecksumRepository(t, srv, repo.name, repo.config)
+	}
+
+	push := func(name, version string) {
+		if resp, body := do(t, srv, call{
+			method: "POST",
+			path:   "/gems/gems-local/api/v1/gems",
+			body:   string(gemFile(t, name, version)),
+		}); resp.StatusCode != http.StatusOK {
+			t.Fatalf("push %s %s = %d %s", name, version, resp.StatusCode, body)
+		}
+	}
+
+	push("zebra", "1.0.0")
+
+	copies := map[string]*bundlerIndexFile{}
+	for _, path := range []string{
+		"gems-local/versions",
+		"gems-local/info/zebra",
+		"gems-remote/versions",
+		"gems-remote/info/rack",
+		"gems/versions",
+		"gems/info/rack",
+	} {
+		copies[path] = &bundlerIndexFile{
+			path: "/gems/" + path,
+		}
+
+		if got := copies[path].update(t, srv); !slices.Equal(got, []int{
+			http.StatusOK,
+		}) {
+			t.Fatalf("first update of %s = %v, want 200", path, got)
+		}
+	}
+
+	unchanged := []int{
+		http.StatusNotModified,
+	}
+	appended := []int{
+		http.StatusPartialContent,
+	}
+	replaced := []int{
+		http.StatusPartialContent,
+		http.StatusOK,
+	}
+
+	refetched := []int{
+		http.StatusRequestedRangeNotSatisfiable,
+		http.StatusOK,
+	}
+
+	for _, step := range []struct {
+		name   string
+		change func()
+		want   map[string][]int
+	}{
+		{
+			name:   "nothing",
+			change: func() {},
+			want: map[string][]int{
+				"gems-local/versions":   unchanged,
+				"gems-local/info/zebra": unchanged,
+				"gems-remote/versions":  unchanged,
+				"gems-remote/info/rack": unchanged,
+				"gems/versions":         unchanged,
+				"gems/info/rack":        unchanged,
+			},
+		},
+		{
+			name: "a new version upstream",
+			change: func() {
+				rackVersions.Add(1)
+			},
+			want: map[string][]int{
+				"gems-local/versions":   unchanged,
+				"gems-remote/versions":  appended,
+				"gems-remote/info/rack": appended,
+				"gems/versions":         appended,
+				"gems/info/rack":        appended,
+			},
+		},
+		{
+			name: "a new gem that sorts before the others",
+			change: func() {
+				push("aardvark", "1.0.0")
+			},
+			want: map[string][]int{
+				"gems-local/versions":   appended,
+				"gems-local/info/zebra": unchanged,
+				"gems-remote/versions":  unchanged,
+				"gems/versions":         replaced,
+			},
+		},
+		{
+			name: "an older version of a gem",
+			change: func() {
+				push("zebra", "0.9.0")
+			},
+			want: map[string][]int{
+				"gems-local/versions":   appended,
+				"gems-local/info/zebra": appended,
+				"gems/versions":         replaced,
+			},
+		},
+		{
+			name: "a deleted version",
+			change: func() {
+				if resp, body := do(t, srv, call{
+					method: "DELETE",
+					path:   "/gems/gems-local/api/v1/gems/yank?gem_name=zebra&version=1.0.0",
+				}); resp.StatusCode != http.StatusOK {
+					t.Fatalf("yank = %d %s", resp.StatusCode, body)
+				}
+			},
+			want: map[string][]int{
+				"gems-local/versions":   refetched,
+				"gems-local/info/zebra": refetched,
+				"gems/versions":         refetched,
+			},
+		},
+		{
+			name: "a local version of an upstream gem",
+			change: func() {
+				push("rack", "9.0.0")
+			},
+			want: map[string][]int{
+				"gems-local/versions":  appended,
+				"gems-remote/versions": unchanged,
+				"gems/versions":        appended,
+				"gems/info/rack":       replaced,
+			},
+		},
+	} {
+		step.change()
+
+		for path, want := range step.want {
+			if got := copies[path].update(t, srv); !slices.Equal(got, want) {
+				t.Errorf("after %s, the update of %s = %v, want %v", step.name, path, got, want)
+			}
+
+			if _, served := do(t, srv, call{
+				method: "GET",
+				path:   "/gems/" + path,
+			}); copies[path].content != served {
+				t.Errorf("after %s, the copy of %s = %q, want %q", step.name, path, copies[path].content, served)
+			}
+		}
+	}
+
+	for repo, gem := range map[string]string{
+		"gems-local": "zebra",
+		"gems":       "rack",
+	} {
+		_, info := do(t, srv, call{
+			method: "GET",
+			path:   "/gems/" + repo + "/info/" + gem,
+		})
+
+		infoSum := md5.Sum([]byte(info)) //nolint:gosec // the index lists MD5 checksums
+		checksum := ""
+
+		for line := range strings.Lines(copies[repo+"/versions"].content) {
+			if fields := strings.Fields(line); len(fields) == 3 && fields[0] == gem {
+				checksum = fields[2]
+			}
+		}
+
+		if want := hex.EncodeToString(infoSum[:]); checksum != want {
+			t.Errorf("checksum of %s in the last line of %s/versions = %s, want that of its info file, %s", gem, repo,
+				checksum, want)
+		}
+	}
+
+	resp, body := do(t, srv, call{
+		method: "HEAD",
+		path:   "/gems/gems/versions",
+	})
+	if resp.StatusCode != http.StatusOK || body != "" || resp.Header.Get("Accept-Ranges") != "bytes" ||
+		resp.Header.Get("Content-Length") != strconv.Itoa(len(copies["gems/versions"].content)) {
+		t.Errorf("HEAD versions = %d %v", resp.StatusCode, resp.Header)
 	}
 }

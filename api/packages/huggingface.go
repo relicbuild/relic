@@ -32,9 +32,10 @@ func (h *Handler) hfAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest := strings.TrimPrefix(r.URL.Path, m.Prefix)
 	repoKey, rest, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != hf.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, hf.Format, func() {
 		hfError(w, http.StatusNotFound, "RepoNotFound", "repository not found")
+	})
+	if !isServed {
 		return
 	}
 
@@ -153,6 +154,76 @@ func hfError(w http.ResponseWriter, status int, code, msg string) {
 	})
 }
 
+func (h *Handler) hfRequireRepo(w http.ResponseWriter, r *http.Request, c RepoCheck) bool {
+	allowed, err := h.CanRepo(r, c.Repo, c.Path, c.Action)
+	if err != nil {
+		h.writeError(w, r, err)
+		return false
+	}
+
+	if allowed {
+		return true
+	}
+
+	usable, err := h.usable(r, c.Repo)
+	if err != nil {
+		h.writeError(w, r, err)
+		return false
+	}
+
+	if !usable {
+		hfError(w, http.StatusNotFound, "RepoNotFound", "repository not found")
+		return false
+	}
+
+	code := ""
+	if c.Action == auth.ActionRead {
+		code = "RepoNotFound"
+	}
+
+	hfError(
+		w,
+		http.StatusForbidden,
+		code,
+		"Forbidden: missing '"+string(c.Action)+"' permission on "+c.Repo+"/"+c.Path,
+	)
+
+	return false
+}
+
+type hfMisses struct {
+	closest error
+}
+
+func (m *hfMisses) add(err error) {
+	if m.closest == nil || hfCloseness(err) > hfCloseness(m.closest) {
+		m.closest = err
+	}
+}
+
+func (m *hfMisses) err() error {
+	if m.closest == nil {
+		return hf.ErrRepoNotFound
+	}
+
+	return m.closest
+}
+
+func hfCloseness(err error) int {
+	switch {
+	case errors.Is(err, hf.ErrRepoNotFound):
+		return 0
+	case errors.Is(err, hf.ErrRevisionNotFound):
+		return 1
+	case errors.Is(err, repository.ErrUpstream):
+		return 2
+	case errors.Is(err, hf.ErrEntryNotFound), errors.Is(err, repository.ErrNotFound):
+		return 3
+	default:
+		return 4
+	}
+}
+
 func (h *Handler) hfFail(w http.ResponseWriter, r *http.Request, err error) bool {
 	switch {
 	case err == nil:
@@ -163,6 +234,13 @@ func (h *Handler) hfFail(w http.ResponseWriter, r *http.Request, err error) bool
 		hfError(w, http.StatusNotFound, "RevisionNotFound", err.Error())
 	case errors.Is(err, hf.ErrEntryNotFound), errors.Is(err, repository.ErrNotFound):
 		hfError(w, http.StatusNotFound, "EntryNotFound", "entry not found")
+	case errors.Is(err, hf.ErrOutdatedParent):
+		hfError(
+			w,
+			http.StatusPreconditionFailed,
+			"",
+			"The branch was updated since you opened this page. Please refresh and try again.",
+		)
 	case errors.Is(err, hf.ErrInvalid), errors.Is(err, repository.ErrChecksumMismatch):
 		hfError(w, http.StatusBadRequest, "", err.Error())
 	default:
@@ -183,7 +261,7 @@ func (h *Handler) hfRepoAPI(
 ) {
 	switch {
 	case (op == "revision" || op == "tree" && len(arg) > 0) && r.Method == http.MethodGet:
-		if !h.RequireRepo(w, r, RepoCheck{
+		if !h.hfRequireRepo(w, r, RepoCheck{
 			rp.Name,
 			string(kind) + "/" + id,
 			auth.ActionRead,
@@ -203,7 +281,7 @@ func (h *Handler) hfRepoAPI(
 		})
 	case (op == "refs" && len(arg) == 0 || op == "commits") && r.Method == http.MethodGet ||
 		op == "paths-info" && r.Method == http.MethodPost:
-		if !h.RequireRepo(w, r, RepoCheck{
+		if !h.hfRequireRepo(w, r, RepoCheck{
 			rp.Name,
 			string(kind) + "/" + id,
 			auth.ActionRead,
@@ -354,7 +432,7 @@ func (h *Handler) hfRevisionFiles(
 	id, rev string,
 	withFiles bool,
 ) (map[string]any, []map[string]any, error) {
-	lastErr := error(hf.ErrRepoNotFound)
+	var misses hfMisses
 
 	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		var all []map[string]any
@@ -362,7 +440,7 @@ func (h *Handler) hfRevisionFiles(
 		if m.Class != "remote" {
 			c, err := h.hf.Revision(r.Context(), m.Name, kind, id, rev)
 			if err != nil {
-				lastErr = err
+				misses.add(err)
 				continue
 			}
 
@@ -388,7 +466,7 @@ func (h *Handler) hfRevisionFiles(
 
 		info, err := h.hf.RemoteInfo(r.Context(), m, kind, id, rev)
 		if err != nil {
-			lastErr = err
+			misses.add(err)
 			continue
 		}
 
@@ -400,7 +478,7 @@ func (h *Handler) hfRevisionFiles(
 
 		upstream, err := h.hf.RemoteTree(r.Context(), m, kind, id, sha)
 		if err != nil {
-			lastErr = err
+			misses.add(err)
 			continue
 		}
 
@@ -413,7 +491,7 @@ func (h *Handler) hfRevisionFiles(
 		return info, all, nil
 	}
 
-	return nil, nil, lastErr
+	return nil, nil, misses.err()
 }
 
 func hfNotSupported(w http.ResponseWriter, what string) {
@@ -445,13 +523,13 @@ func (h *Handler) hfWhoami(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) hfRefs(w http.ResponseWriter, r *http.Request, rp repository.Repository, kind hf.Kind, id string) {
-	lastErr := error(hf.ErrRepoNotFound)
+	var misses hfMisses
 
 	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		if m.Class == "remote" {
 			doc, err := h.hf.RemoteAPI(r.Context(), m, kind, id, "refs")
 			if err != nil {
-				lastErr = err
+				misses.add(err)
 				continue
 			}
 
@@ -462,7 +540,7 @@ func (h *Handler) hfRefs(w http.ResponseWriter, r *http.Request, rp repository.R
 
 		refs, err := h.hf.Refs(r.Context(), m.Name, kind, id)
 		if err != nil {
-			lastErr = err
+			misses.add(err)
 			continue
 		}
 
@@ -485,7 +563,7 @@ func (h *Handler) hfRefs(w http.ResponseWriter, r *http.Request, rp repository.R
 		return
 	}
 
-	h.hfFail(w, r, lastErr)
+	h.hfFail(w, r, misses.err())
 }
 
 func (h *Handler) hfCommits(
@@ -495,13 +573,13 @@ func (h *Handler) hfCommits(
 	kind hf.Kind,
 	id, rev string,
 ) {
-	lastErr := error(hf.ErrRepoNotFound)
+	var misses hfMisses
 
 	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
 		if m.Class == "remote" {
-			doc, err := h.hf.RemoteAPI(r.Context(), m, kind, id, "commits/"+rev)
+			doc, err := h.hf.RemoteCommits(r.Context(), m, kind, id, rev)
 			if err != nil {
-				lastErr = err
+				misses.add(err)
 				continue
 			}
 
@@ -512,7 +590,7 @@ func (h *Handler) hfCommits(
 
 		history, err := h.hf.History(r.Context(), m.Name, kind, id, rev)
 		if err != nil {
-			lastErr = err
+			misses.add(err)
 			continue
 		}
 
@@ -532,7 +610,7 @@ func (h *Handler) hfCommits(
 		return
 	}
 
-	h.hfFail(w, r, lastErr)
+	h.hfFail(w, r, misses.err())
 }
 
 const (
@@ -591,7 +669,7 @@ func (h *Handler) hfResolve(
 		return
 	}
 
-	if !h.RequireRepo(w, r, RepoCheck{
+	if !h.hfRequireRepo(w, r, RepoCheck{
 		rp.Name,
 		string(kind) + "/" + id,
 		auth.ActionRead,
@@ -599,20 +677,16 @@ func (h *Handler) hfResolve(
 		return
 	}
 
-	lastErr := error(hf.ErrRepoNotFound)
+	var misses hfMisses
 
 	for _, m := range h.repos.Flatten(r.Context(), rp, id) {
-		var item repository.Item
-
-		sha, err := rev, error(nil)
+		var (
+			sha  string
+			item repository.Item
+			err  error
+		)
 		if m.Class == "remote" {
-			if !hf.IsCommitSHA(rev) {
-				sha, err = h.hf.RemoteSHA(r.Context(), m, kind, id, rev)
-			}
-
-			if err == nil {
-				item, err = h.hf.RemoteFile(r.Context(), m, kind, id, sha, file)
-			}
+			sha, item, err = h.hf.RemoteFile(r.Context(), m, kind, id, rev, file)
 		} else {
 			var c hf.Commit
 			if c, err = h.hf.Revision(r.Context(), m.Name, kind, id, rev); err == nil {
@@ -626,7 +700,7 @@ func (h *Handler) hfResolve(
 				err = hf.ErrEntryNotFound
 			}
 
-			lastErr = err
+			misses.add(err)
 
 			continue
 		}
@@ -682,7 +756,7 @@ func (h *Handler) hfResolve(
 		return
 	}
 
-	h.hfFail(w, r, lastErr)
+	h.hfFail(w, r, misses.err())
 }
 
 func (h *Handler) hfCreateRepo(w http.ResponseWriter, r *http.Request, m Mount, rp repository.Repository) {
@@ -762,7 +836,7 @@ func (h *Handler) hfUploadTarget(
 		return "", false
 	}
 
-	return target, h.RequireRepo(w, r, RepoCheck{
+	return target, h.hfRequireRepo(w, r, RepoCheck{
 		target,
 		p,
 		auth.ActionWrite,
