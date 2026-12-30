@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -92,6 +93,11 @@ func newDebianFixture(t testing.TB) *debianFixture {
 	f.clock.Store(time.Now().Unix())
 	f.svc.now = func() time.Time {
 		return time.Unix(f.clock.Load(), 0)
+	}
+	f.svc.wait = func(ctx context.Context, d time.Duration) error {
+		f.clock.Add(int64(math.Ceil(d.Seconds())))
+
+		return ctx.Err()
 	}
 
 	return f
@@ -179,7 +185,7 @@ func TestDistributionMemberErrors(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	_, err := f.svc.Distribution(cancelled, f.local, "bookworm")
+	_, err := f.svc.collectLists(cancelled, f.local, "bookworm")
 	if err == nil || errors.Is(err, repository.ErrNotFound) {
 		t.Errorf("a distribution every member failed to read = %v, want the members' error", err)
 	}
@@ -533,6 +539,194 @@ func TestDistributionReleaseDateMovesForward(t *testing.T) {
 	if after := f.releaseDate(t, "bookworm"); !after.After(before) {
 		t.Errorf("after deleting the newest package the Date is %s, want later than %s", after, before)
 	}
+
+	previous := f.releaseDate(t, "bookworm")
+
+	for i := range 25 {
+		f.deploy(t, fmt.Sprintf("quick%02d", i), bookworm)
+
+		date := f.releaseDate(t, "bookworm")
+		if !date.After(previous) {
+			t.Errorf("after change %d the Date is %s, want later than %s", i, date, previous)
+		}
+
+		if lead := date.Sub(f.svc.now()); lead > 5*time.Second {
+			t.Errorf("after change %d the Date is %s ahead of the clock, want 5s at most", i, lead)
+		}
+
+		previous = date
+	}
+
+	restricted := repository.WithVisibility(t.Context(), hidingVisibility{
+		repo:   f.local.Name,
+		hidden: "pool/older",
+	})
+	clock := f.clock.Load()
+
+	for i := range 10 {
+		f.deploy(t, fmt.Sprintf("restricted%d", i), bookworm)
+
+		if _, err := f.svc.Distribution(restricted, f.local, "bookworm"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if f.clock.Load() != clock {
+		t.Error("a restricted caller waited for a Date")
+	}
+
+	if date := f.releaseDate(t, "bookworm"); !date.Equal(previous.Add(time.Second)) {
+		t.Errorf("after requests of a restricted caller the Date is %s, want one second after %s", date, previous)
+	}
+
+	f.advance(-time.Hour)
+	f.deploy(t, "after-the-clock-was-set-back", bookworm)
+
+	if lead := f.releaseDate(t, "bookworm").Sub(f.svc.now()); lead > 5*time.Second {
+		t.Errorf("after the clock was set back the Date is %s ahead of it, want 5s at most", lead)
+	}
+}
+
+func TestConcurrentRequestsShareAReleaseDate(t *testing.T) {
+	t.Parallel()
+
+	f := newDebianFixture(t)
+	f.svc.now, f.svc.wait = time.Now, waitFor
+	replicas := []*Service{
+		f.svc,
+		f.restart(),
+	}
+	bookworm := repository.Properties{
+		PropDistribution: {
+			"bookworm",
+		},
+	}
+
+	for i := range 8 {
+		f.deploy(t, fmt.Sprintf("quick%d", i), bookworm)
+		f.releaseDate(t, "bookworm")
+	}
+
+	f.deploy(t, "last", bookworm)
+
+	const requests = 20
+
+	var wg sync.WaitGroup
+
+	releases := make([]string, requests)
+	started := time.Now()
+
+	for i := range requests {
+		wg.Go(func() {
+			d, err := replicas[i%len(replicas)].Distribution(t.Context(), f.local, "bookworm")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+
+			releases[i] = string(d.Release)
+		})
+	}
+
+	wg.Wait()
+
+	if elapsed := time.Since(started); elapsed > requests*time.Second/2 {
+		t.Errorf("%d concurrent requests took %s: they waited one after the other", requests, elapsed)
+	}
+
+	slices.Sort(releases)
+
+	if distinct := slices.Compact(releases); len(distinct) != 1 {
+		t.Errorf("%d concurrent requests got %d different Release files, want 1", requests, len(distinct))
+	}
+
+	date, err := time.Parse(time.RFC1123Z, Field(releases[0], "Date"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if lead := time.Until(date); lead > 5*time.Second {
+		t.Errorf("the Date is %s ahead of the clock, want 5s at most", lead)
+	}
+}
+
+func TestReleaseDatesWhilePackagesAreUploaded(t *testing.T) {
+	t.Parallel()
+
+	f := newDebianFixture(t)
+	f.svc.now, f.svc.wait = time.Now, waitFor
+	replicas := []*Service{
+		f.svc,
+		f.restart(),
+	}
+	bookworm := repository.Properties{
+		PropDistribution: {
+			"bookworm",
+		},
+	}
+	f.deploy(t, "first", bookworm)
+
+	uploaded := make(chan struct{})
+
+	var (
+		wg       sync.WaitGroup
+		mu       sync.Mutex
+		releases = map[time.Time]string{}
+	)
+
+	for client := range 4 {
+		wg.Go(func() {
+			var previous time.Time
+
+			for {
+				select {
+				case <-uploaded:
+					return
+				default:
+				}
+
+				d, err := replicas[client%len(replicas)].Distribution(t.Context(), f.local, "bookworm")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+
+				date, err := time.Parse(time.RFC1123Z, Field(string(d.Release), "Date"))
+				if err != nil {
+					t.Error(err)
+					return
+				}
+
+				if lead := time.Until(date); lead > 5*time.Second {
+					t.Errorf("the Date is %s ahead of the clock, want 5s at most", lead)
+				}
+
+				if date.Before(previous) {
+					t.Errorf("the Date went back from %s to %s", previous, date)
+				}
+
+				previous = date
+
+				mu.Lock()
+
+				if other, found := releases[date]; found && other != string(d.Release) {
+					t.Errorf("two different Release files have the Date %s", date)
+				}
+
+				releases[date] = string(d.Release)
+
+				mu.Unlock()
+			}
+		})
+	}
+
+	for i := range 25 {
+		f.deploy(t, fmt.Sprintf("quick%02d", i), bookworm)
+		time.Sleep(40 * time.Millisecond)
+	}
+
+	close(uploaded)
+	wg.Wait()
 }
 
 func TestSignWithEveryKeyPair(t *testing.T) {

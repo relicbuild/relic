@@ -34,10 +34,16 @@ func TestVersionsUnlistedUpstream(t *testing.T) {
 			`{"@id":"{upstream}/registration/","@type":"RegistrationsBaseUrl/3.6.0"}]}`,
 		"/query": `{"totalHits":0,"data":[]}`,
 		"/registration/paged/index.json": `{"items":[{"@id":"{upstream}/registration/paged/first.json"},` +
-			`{"items":[{"catalogEntry":{"version":"2.0.0+build","listed":true}}]}]}`,
-		"/registration/paged/first.json": `{"items":[{"catalogEntry":{"version":"1.0"}},` +
-			`{"catalogEntry":{"version":"1.1.0","listed":false}}]}`,
-		"/registration/gone/index.json": `{"items":[{"items":[{"catalogEntry":{"version":"1.0.0","listed":false}}]}]}`,
+			`{"items":[{"catalogEntry":{"version":"2.0.0+build","listed":true,"vulnerabilities":"none","deprecation":[]}}]}]}`,
+		"/registration/paged/first.json": `{"items":[{"catalogEntry":{"version":"1.0",` +
+			`"vulnerabilities":[{"advisoryUrl":"https://example.com/a","severity":"2"},` +
+			`{"advisoryUrl":"https://example.com/b","severity":3},` +
+			`{"advisoryUrl":"javascript:alert(1)","severity":"2"},{"advisoryUrl":"https://example.com/c","severity":"high"}],` +
+			`"deprecation":{"reasons":["Legacy","CriticalBugs"],"message":"Use Paged.New","alternatePackage":{"id":"Paged.New","range":"*"}}}},` +
+			`{"catalogEntry":{"version":"1.1.0","listed":false,` +
+			`"deprecation":{"reasons":["Other"],"alternatePackage":{"id":"../x","range":"*"}}}}]}`,
+		"/registration/gone/index.json": `{"items":[{"items":[{"catalogEntry":{"version":"1.0.0","listed":false,` +
+			`"vulnerabilities":[{"advisoryUrl":"https://example.com/a","severity":"2"}],"deprecation":{"reasons":["Legacy"]}}}]}]}`,
 		"/registration/partial/index.json": `{"items":[{"items":[{"catalogEntry":{"version":"1.0.0","listed":false}},` +
 			`{"catalogEntry":{"version":"1.1.0","listed":true}}]}]}`,
 		"/registration/broken/index.json": `{"items":[{"@id":"file:///etc/passwd"}]}`,
@@ -115,9 +121,35 @@ func TestVersionsUnlistedUpstream(t *testing.T) {
 				{
 					Version: "1.0.0",
 					Listed:  true,
+					Vulnerabilities: []nuget.VersionVulnerability{
+						{
+							AdvisoryURL: "https://example.com/a",
+							Severity:    "2",
+						},
+						{
+							AdvisoryURL: "https://example.com/b",
+							Severity:    "3",
+						},
+					},
+					Deprecation: &nuget.Deprecation{
+						Reasons: []string{
+							"Legacy",
+							"CriticalBugs",
+						},
+						Message: "Use Paged.New",
+						AlternatePackage: &nuget.AlternatePackage{
+							ID:    "Paged.New",
+							Range: "*",
+						},
+					},
 				},
 				{
 					Version: "1.1.0",
+					Deprecation: &nuget.Deprecation{
+						Reasons: []string{
+							"Other",
+						},
+					},
 				},
 				{
 					Version: "2.0.0",
@@ -131,6 +163,17 @@ func TestVersionsUnlistedUpstream(t *testing.T) {
 			want: []nuget.RegisteredVersion{
 				{
 					Version: "1.0.0",
+					Vulnerabilities: []nuget.VersionVulnerability{
+						{
+							AdvisoryURL: "https://example.com/a",
+							Severity:    "2",
+						},
+					},
+					Deprecation: &nuget.Deprecation{
+						Reasons: []string{
+							"Legacy",
+						},
+					},
 				},
 			},
 		},
@@ -185,8 +228,8 @@ func TestVersionsUnlistedUpstream(t *testing.T) {
 	}
 
 	got, err := svc.RegisteredVersions(ctx, virtual, "Gone")
-	if err != nil || len(got) != 1 || !got[0].Listed {
-		t.Errorf("a version published to the local member = %+v, %v; want it listed", got, err)
+	if err != nil || len(got) != 1 || !got[0].Listed || got[0].Vulnerabilities != nil || got[0].Deprecation != nil {
+		t.Errorf("a version published to the local member = %+v, %v; want it listed and nothing else", got, err)
 	}
 
 	if results, _, err := svc.Search(ctx, virtual, "gone", 0, 20); err != nil || len(results) != 1 {

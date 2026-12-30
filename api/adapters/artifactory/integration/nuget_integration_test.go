@@ -461,7 +461,9 @@ func TestNuGetFollowsTheUpstreamsListedStateAndVulnerabilities(t *testing.T) {
 			"/index.json": `{"resources":[{"@id":"{upstream}/registration/","@type":"RegistrationsBaseUrl/3.6.0"},` +
 				`{"@id":"{upstream}/vulnerabilities","@type":"VulnerabilityInfo/6.7.0"}]}`,
 			"/flatcontainer/demo/index.json": `{"versions":["1.0.0","1.1.0"]}`,
-			"/registration/demo/index.json": `{"items":[{"items":[{"catalogEntry":{"version":"1.0.0","listed":true}},` +
+			"/registration/demo/index.json": `{"items":[{"items":[{"catalogEntry":{"version":"1.0.0","listed":true,` +
+				`"vulnerabilities":[{"advisoryUrl":"https://example.com/a","severity":"2"}],` +
+				`"deprecation":{"reasons":["Legacy"],"message":"Use Next","alternatePackage":{"id":"Next","range":"*"}}}},` +
 				`{"catalogEntry":{"version":"1.1.0","listed":false}}]}]}`,
 			"/vulnerabilities": `[{"@name":"base","@id":"{upstream}/base.json","@updated":"2026-01-01T00:00:00Z"}]`,
 			"/base.json":       `{"demo":[{"url":"https://example.com/a","severity":2,"versions":"(, 1.1.0)"}]}`,
@@ -528,8 +530,24 @@ func TestNuGetFollowsTheUpstreamsListedStateAndVulnerabilities(t *testing.T) {
 		}
 	}
 
-	if leaf := get("/nuget/v3/nuget/registration/demo/1.1.0.json"); strings.Contains(leaf, `"listed":true`) {
+	if leaf := get("/nuget/v3/nuget/registration/demo/1.1.0.json"); strings.Contains(leaf, `"listed":true`) ||
+		strings.Contains(leaf, "vulnerabilities") || strings.Contains(leaf, "deprecation") {
 		t.Errorf("registration leaf of an unlisted version = %s", leaf)
+	}
+
+	for _, file := range []string{
+		"index.json",
+		"1.0.0.json",
+	} {
+		document := get("/nuget/v3/nuget/registration/demo/" + file)
+		for _, want := range []string{
+			`"vulnerabilities":[{"advisoryUrl":"https://example.com/a","severity":"2"}]`,
+			`"deprecation":{"reasons":["Legacy"],"message":"Use Next","alternatePackage":{"id":"Next","range":"*"}}`,
+		} {
+			if !strings.Contains(document, want) {
+				t.Errorf("registration %s = %s, want %s", file, document, want)
+			}
+		}
 	}
 
 	if feed := get("/nuget/nuget/FindPackagesById()?id='Demo'"); !strings.Contains(feed, ">false</d:Listed>") ||

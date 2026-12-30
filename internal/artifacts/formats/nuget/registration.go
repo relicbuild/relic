@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"golang.org/x/sync/errgroup"
@@ -24,19 +26,89 @@ var registrationTypes = []string{
 	"RegistrationsBaseUrl/3.0.0-beta",
 }
 
-// RegisteredVersion is a package version and whether its publisher lists it.
+// RegisteredVersion is a package version and what its publisher's registry says of it.
 type RegisteredVersion struct {
-	Version string
-	Listed  bool
+	Version         string
+	Listed          bool
+	Vulnerabilities []VersionVulnerability
+	Deprecation     *Deprecation
+}
+
+// VersionVulnerability is an advisory that affects a version.
+type VersionVulnerability struct {
+	AdvisoryURL string `json:"advisoryUrl"`
+	Severity    string `json:"severity"`
+}
+
+// Deprecation says why a version is deprecated and what replaces it.
+type Deprecation struct {
+	Reasons          []string          `json:"reasons"`
+	Message          string            `json:"message,omitempty"`
+	AlternatePackage *AlternatePackage `json:"alternatePackage,omitempty"`
+}
+
+// AlternatePackage is the package that replaces a deprecated one.
+type AlternatePackage struct {
+	ID    string `json:"id"`
+	Range string `json:"range"`
+}
+
+type catalogEntry struct {
+	Version         string          `json:"version"`
+	Listed          *bool           `json:"listed"`
+	Vulnerabilities json.RawMessage `json:"vulnerabilities"`
+	Deprecation     json.RawMessage `json:"deprecation"`
+}
+
+func (e catalogEntry) isListed() bool { return e.Listed == nil || *e.Listed }
+
+func (e catalogEntry) vulnerabilities() []VersionVulnerability {
+	var upstream []struct {
+		AdvisoryURL string          `json:"advisoryUrl"`
+		Severity    json.RawMessage `json:"severity"`
+	}
+	if len(e.Vulnerabilities) == 0 || json.Unmarshal(e.Vulnerabilities, &upstream) != nil {
+		return nil
+	}
+
+	var vulnerabilities []VersionVulnerability
+
+	for _, vulnerability := range upstream {
+		severity, err := strconv.ParseUint(strings.Trim(string(vulnerability.Severity), `"`), 10, 8)
+		if err != nil || !isWebAddress(vulnerability.AdvisoryURL) {
+			continue
+		}
+
+		vulnerabilities = append(vulnerabilities, VersionVulnerability{
+			AdvisoryURL: vulnerability.AdvisoryURL,
+			Severity:    strconv.FormatUint(severity, 10),
+		})
+	}
+
+	return vulnerabilities
+}
+
+func (e catalogEntry) deprecation() *Deprecation {
+	var deprecation *Deprecation
+	if len(e.Deprecation) == 0 || json.Unmarshal(e.Deprecation, &deprecation) != nil || deprecation == nil {
+		return nil
+	}
+
+	if deprecation.Reasons == nil {
+		deprecation.Reasons = []string{}
+	}
+
+	if deprecation.AlternatePackage != nil && !ValidID(deprecation.AlternatePackage.ID) {
+		deprecation.AlternatePackage = nil
+	}
+
+	return deprecation
 }
 
 type registrationPage struct {
 	ID    string `json:"@id"`
 	Items []struct {
-		CatalogEntry struct {
-			Version string `json:"version"`
-			Listed  *bool  `json:"listed"`
-		} `json:"catalogEntry"`
+		CatalogEntry catalogEntry `json:"catalogEntry"`
 	} `json:"items"`
 }
 
@@ -44,22 +116,20 @@ type registrationIndex struct {
 	Items []registrationPage `json:"items"`
 }
 
-func (i registrationIndex) unlisted() map[string]bool {
-	versions := map[string]bool{}
+func (i registrationIndex) entries() map[string]catalogEntry {
+	entries := map[string]catalogEntry{}
 
 	for _, page := range i.Items {
 		for _, item := range page.Items {
-			if item.CatalogEntry.Listed != nil && !*item.CatalogEntry.Listed {
-				versions[strings.ToLower(normalizeVersion(item.CatalogEntry.Version))] = true
-			}
+			entries[strings.ToLower(normalizeVersion(item.CatalogEntry.Version))] = item.CatalogEntry
 		}
 	}
 
-	return versions
+	return entries
 }
 
-// RegisteredVersions is Versions with the listed state of each version, a
-// remote repository's as its upstream gives it.
+// RegisteredVersions is Versions with the listed state, vulnerabilities and
+// deprecation of each version, a remote repository's as its upstream gives them.
 func (s *Service) RegisteredVersions(
 	ctx context.Context,
 	r repository.Repository,
@@ -70,19 +140,23 @@ func (s *Service) RegisteredVersions(
 		return nil, err
 	}
 
-	unlisted := map[string]map[string]bool{}
+	upstream := map[string]map[string]catalogEntry{}
 	registered := make([]RegisteredVersion, 0, len(versions))
 
 	for _, version := range versions {
 		member := members[version]
 
-		if _, isRead := unlisted[member.Name]; !isRead && member.Class == repository.ClassRemote {
-			unlisted[member.Name] = s.unlistedVersions(ctx, member, strings.ToLower(id))
+		if _, isRead := upstream[member.Name]; !isRead && member.Class == repository.ClassRemote {
+			upstream[member.Name] = s.upstreamEntries(ctx, member, strings.ToLower(id))
 		}
 
+		entry := upstream[member.Name][normalizeVersion(version)]
+
 		registered = append(registered, RegisteredVersion{
-			Version: version,
-			Listed:  !unlisted[member.Name][normalizeVersion(version)],
+			Version:         version,
+			Listed:          entry.isListed(),
+			Vulnerabilities: entry.vulnerabilities(),
+			Deprecation:     entry.deprecation(),
 		})
 	}
 
@@ -90,16 +164,41 @@ func (s *Service) RegisteredVersions(
 }
 
 func (s *Service) unlistedVersions(ctx context.Context, r repository.Repository, lower string) map[string]bool {
+	unlisted := map[string]bool{}
+
+	for version, entry := range s.upstreamEntries(ctx, r, lower) {
+		if !entry.isListed() {
+			unlisted[version] = true
+		}
+	}
+
+	return unlisted
+}
+
+func (s *Service) upstreamEntries(
+	ctx context.Context,
+	r repository.Repository,
+	lower string,
+) map[string]catalogEntry {
 	index, err := s.registration(ctx, r, lower)
 	if err != nil {
 		if !errors.Is(err, ErrNotFound) {
-			s.log.WarnContext(ctx, "nuget: listed state unavailable", "repo", r.Name, "id", lower, "error", err)
+			s.log.WarnContext(
+				ctx,
+				"nuget: upstream registration unavailable",
+				"repo",
+				r.Name,
+				"id",
+				lower,
+				"error",
+				err,
+			)
 		}
 
 		return nil
 	}
 
-	return index.unlisted()
+	return index.entries()
 }
 
 func (s *Service) registration(

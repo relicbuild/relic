@@ -45,6 +45,7 @@ type Service struct {
 	keys    *signingkey.Service
 	log     *slog.Logger
 	now     func() time.Time
+	wait    func(context.Context, time.Duration) error
 	indexes *indexcache.Cache[*Dist]
 	kept    *keptLists
 }
@@ -65,6 +66,7 @@ func NewService(
 		keys:  keySvc,
 		log:   log,
 		now:   time.Now,
+		wait:  waitFor,
 	}
 	s.indexes = indexcache.New[*Dist](string(Format), indexcache.DefaultSettings, (*Dist).Size, func() time.Time {
 		return s.now()
@@ -172,8 +174,12 @@ func (d *Dist) Size() int64 {
 // limited to the configured architectures).
 func (s *Service) Distribution(ctx context.Context, r repository.Repository, dist string) (*Dist, error) {
 	sources := s.repos.Sources(ctx, r)
-	if r.Class != repository.ClassVirtual || repository.AnyRestricted(ctx, sources) {
+	if repository.AnyRestricted(ctx, sources) {
 		return s.buildDistribution(ctx, r, dist)
+	}
+
+	if r.Class != repository.ClassVirtual {
+		return s.buildDistribution(repository.Unfiltered(ctx), r, dist)
 	}
 
 	key := r.Name + "\x00" + dist + "\x00" + repository.SourcesKey(sources)
@@ -192,6 +198,50 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 		telemetry.IndexBuilt(ctx, string(Format), string(r.Class), err, time.Since(started))
 	}()
 
+	for build := 1; ; build++ {
+		before, err := s.storedRelease(ctx, r.Name, dist)
+		if err != nil {
+			return nil, err
+		}
+
+		lists, err := s.collectLists(ctx, r, dist)
+		if err != nil {
+			return nil, err
+		}
+
+		idx, release, err := assemble(r.Name, dist, lists.paragraphs)
+		if err != nil {
+			return nil, err
+		}
+
+		digest := sha256Of(release(time.Time{}))
+		if repository.Filtered(ctx) {
+			idx.Release = release(before.filteredDate(digest, lists.modified))
+			return idx, nil
+		}
+
+		date, wait, err := s.releaseDate(ctx, before, digest, build < maxSupersededBuilds)
+		if err != nil {
+			return nil, err
+		}
+
+		if !date.IsZero() {
+			idx.Release = release(date)
+			return idx, nil
+		}
+
+		if err := s.wait(ctx, wait); err != nil {
+			return nil, err
+		}
+	}
+}
+
+type packageLists struct {
+	paragraphs map[string]map[string][]string
+	modified   time.Time
+}
+
+func (s *Service) collectLists(ctx context.Context, r repository.Repository, dist string) (packageLists, error) {
 	paras := map[string]map[string][]string{}
 	seen := map[string]bool{}
 	add := func(comp, arch, p string) {
@@ -263,67 +313,17 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 	}
 
 	if !found && memberErr != nil {
-		return nil, fmt.Errorf("distribution %s: %w", dist, memberErr)
+		return packageLists{}, fmt.Errorf("distribution %s: %w", dist, memberErr)
 	}
 
 	if !found {
-		return nil, repository.ErrNotFound
+		return packageLists{}, repository.ErrNotFound
 	}
 
-	idx, release, err := assemble(r.Name, dist, paras)
-	if err != nil {
-		return nil, err
-	}
-
-	date, err := s.releaseDate(ctx, r.Name, dist, sha256Of(release(time.Time{})), modified)
-	if err != nil {
-		return nil, err
-	}
-
-	idx.Release = release(date)
-
-	return idx, nil
-}
-
-func (s *Service) releaseDate(
-	ctx context.Context,
-	repoKey, dist, digest string,
-	modified time.Time,
-) (time.Time, error) {
-	stored, err := s.db.GetDebianReleaseDate(ctx, database.GetDebianReleaseDateParams{
-		RepoKey:      repoKey,
-		Distribution: dist,
-	})
-
-	found := err == nil
-	if err != nil && !errors.Is(database.NotFound(err), database.ErrNotFound) {
-		return time.Time{}, fmt.Errorf("release date of %s %s: %w", repoKey, dist, err)
-	}
-
-	switch {
-	case found && stored.Digest == digest:
-		return stored.Date, nil
-	case repository.Filtered(ctx) && found && stored.Date.After(modified):
-		return stored.Date, nil
-	case repository.Filtered(ctx):
-		return modified, nil
-	}
-
-	date := s.now().UTC().Truncate(time.Second)
-	if found && !date.After(stored.Date) {
-		date = stored.Date.Add(time.Second)
-	}
-
-	if err := s.db.PutDebianReleaseDate(ctx, database.PutDebianReleaseDateParams{
-		RepoKey:      repoKey,
-		Distribution: dist,
-		Digest:       digest,
-		Date:         date,
-	}); err != nil {
-		return time.Time{}, fmt.Errorf("release date of %s %s: %w", repoKey, dist, err)
-	}
-
-	return date, nil
+	return packageLists{
+		paragraphs: paras,
+		modified:   modified,
+	}, nil
 }
 
 func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, func(time.Time) []byte, error) {

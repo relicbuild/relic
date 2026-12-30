@@ -243,15 +243,25 @@ func (h *Handler) nugetRegistration(
 	items := make([]map[string]any, 0, len(versions))
 	for _, registered := range versions {
 		v := registered.Version
+
+		entry := map[string]any{
+			"@id":            base + "/registration/" + lower + "/" + v + ".json",
+			"id":             id,
+			"version":        v,
+			"listed":         registered.Listed,
+			"packageContent": base + "/flatcontainer/" + lower + "/" + v + "/" + lower + "." + v + ".nupkg",
+		}
+		if len(registered.Vulnerabilities) > 0 {
+			entry["vulnerabilities"] = registered.Vulnerabilities
+		}
+
+		if registered.Deprecation != nil {
+			entry["deprecation"] = registered.Deprecation
+		}
+
 		item := map[string]any{
-			"@id": base + "/registration/" + lower + "/" + v + ".json",
-			"catalogEntry": map[string]any{
-				"@id":            base + "/registration/" + lower + "/" + v + ".json",
-				"id":             id,
-				"version":        v,
-				"listed":         registered.Listed,
-				"packageContent": base + "/flatcontainer/" + lower + "/" + v + "/" + lower + "." + v + ".nupkg",
-			},
+			"@id":            base + "/registration/" + lower + "/" + v + ".json",
+			"catalogEntry":   entry,
 			"packageContent": base + "/flatcontainer/" + lower + "/" + v + "/" + lower + "." + v + ".nupkg",
 		}
 
