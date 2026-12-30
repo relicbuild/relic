@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"html"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -72,7 +73,8 @@ func TestPyPIRepository(t *testing.T) {
 		if r.URL.Path == "/simple/requests/" {
 			_, _ = io.WriteString(
 				w,
-				`<html><body><a href="`+files.URL+`/packages/ab/cd/requests-2.0.0-py3-none-any.whl#sha256=abc" data-requires-python="&gt;=3.7">requests-2.0.0-py3-none-any.whl</a></body></html>`,
+				`<html><body><a href="`+files.URL+`/packages/ab/cd/requests-2.0.0-py3-none-any.whl#sha256=abc" data-requires-python="&gt;=3.7">requests-2.0.0-py3-none-any.whl</a>
+				<a href="`+files.URL+`/packages/ab/ce/requests-2.1.0-py3-none-any.whl#sha256=def" data-yanked="Fails on &gt; 3.12">requests-2.1.0-py3-none-any.whl</a></body></html>`,
 			)
 
 			return
@@ -193,6 +195,76 @@ func TestPyPIRepository(t *testing.T) {
 	if !strings.Contains(rpage, `href="../../packages/packages/ab/cd/requests-2.0.0-py3-none-any.whl#sha256=abc"`) ||
 		!strings.Contains(rpage, `data-requires-python="&gt;=3.7"`) {
 		t.Errorf("remote page = %s", rpage)
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path: "/artifactory/api/storage/py-local/my-pkg/1.0.0/my_pkg-1.0.0.tar.gz" +
+			"?properties=pypi.yanked=Missing%20a%20file",
+	}); resp.StatusCode/100 != 2 {
+		t.Fatalf("yank a local file = %d %s", resp.StatusCode, body)
+	}
+
+	for _, tc := range []struct {
+		project, version, yanked, reason string
+	}{
+		{
+			project: "requests",
+			version: "2.0.0",
+			yanked:  "requests-2.1.0-py3-none-any.whl",
+			reason:  "Fails on > 3.12",
+		},
+		{
+			project: "my-pkg",
+			version: "1.0.0",
+			yanked:  "my_pkg-1.0.0.tar.gz",
+			reason:  "Missing a file",
+		},
+	} {
+		_, page := do(t, srv, call{
+			method: "GET",
+			path:   "/pypi/py/simple/" + tc.project + "/",
+		})
+		if want := ` data-yanked="` + html.EscapeString(tc.reason) + `">` + tc.yanked + "</a>"; strings.Count(
+			page,
+			"data-yanked",
+		) != 1 ||
+			!strings.Contains(page, want) {
+			t.Errorf("simple page of %s lacks %s or marks other files:\n%s", tc.project, want, page)
+		}
+
+		var doc struct {
+			Info struct {
+				Version string `json:"version"`
+				Yanked  bool   `json:"yanked"`
+			} `json:"info"`
+			Releases map[string][]struct {
+				Filename string  `json:"filename"`
+				Yanked   bool    `json:"yanked"`
+				Reason   *string `json:"yanked_reason"`
+			} `json:"releases"`
+		}
+		if code := getJSON(t, srv, "/pypi/py/pypi/"+tc.project+"/json", &doc); code != http.StatusOK {
+			t.Fatalf("JSON index of %s = %d", tc.project, code)
+		}
+
+		if doc.Info.Version != tc.version || doc.Info.Yanked {
+			t.Errorf("JSON index of %s names %+v, want %s, not yanked", tc.project, doc.Info, tc.version)
+		}
+
+		for _, release := range doc.Releases {
+			for _, f := range release {
+				reason := ""
+				if f.Reason != nil {
+					reason = *f.Reason
+				}
+
+				if want := f.Filename == tc.yanked; f.Yanked != want || want && reason != tc.reason ||
+					!want && f.Reason != nil {
+					t.Errorf("JSON index of %s: %s yanked %v for %q", tc.project, f.Filename, f.Yanked, reason)
+				}
+			}
+		}
 	}
 
 	if _, got := do(
@@ -371,7 +443,7 @@ func TestPyPIReupload(t *testing.T) {
 		)
 	}
 
-	as := func(user string) int {
+	as := func(user, password string) int {
 		var body bytes.Buffer
 
 		mw := multipart.NewWriter(&body)
@@ -391,19 +463,27 @@ func TestPyPIReupload(t *testing.T) {
 				noAuth: true,
 				headers: map[string]string{
 					"Content-Type":  mw.FormDataContentType(),
-					"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":Pass-word-1234")),
+					"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password)),
 				},
 			},
 		)
 
 		return resp.StatusCode
 	}
-	if got := as("dev"); got != 409 {
+	if got := as("dev", "Pass-word-1234"); got != 409 {
 		t.Errorf("deploy-only re-upload = %d, want 409", got)
 	}
 
-	if got := as("viewer"); got != 403 {
+	if got := as("viewer", "Pass-word-1234"); got != 403 {
 		t.Errorf("read-only upload = %d, want 403", got)
+	}
+
+	if got := as("__token__", adminToken(t, srv, "username=dev&expires_in=3600")); got != 409 {
+		t.Errorf("re-upload with the token user name and dev's token = %d, want 409", got)
+	}
+
+	if got := as("__token__", "Pass-word-1234"); got != 401 {
+		t.Errorf("upload with the token user name and a password = %d, want 401", got)
 	}
 
 	refusedBeforeTheContent := func() (int, error) {

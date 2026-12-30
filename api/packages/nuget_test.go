@@ -15,14 +15,25 @@ type serviceIndexResource struct {
 func TestNuGetIndexResources(t *testing.T) {
 	t.Parallel()
 
-	rec := httptest.NewRecorder()
-	(&Handler{}).nugetIndex(rec, "https://relic.example.com/nuget/v3/nuget")
+	resources := func(hasVulnerabilities bool) []serviceIndexResource {
+		rec := httptest.NewRecorder()
+		(&Handler{}).nugetIndex(rec, "https://relic.example.com/nuget/v3/nuget", hasVulnerabilities)
 
-	var index struct {
-		Resources []serviceIndexResource `json:"resources"`
+		var index struct {
+			Resources []serviceIndexResource `json:"resources"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &index); err != nil {
+			t.Fatal(err)
+		}
+
+		return index.Resources
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &index); err != nil {
-		t.Fatal(err)
+
+	audited, unaudited := resources(true), resources(false)
+	if slices.ContainsFunc(unaudited, func(resource serviceIndexResource) bool {
+		return resource.Type == "VulnerabilityInfo/6.7.0"
+	}) {
+		t.Errorf("service index without vulnerabilities = %+v, want no VulnerabilityInfo", unaudited)
 	}
 
 	tests := []struct {
@@ -51,6 +62,11 @@ func TestNuGetIndexResources(t *testing.T) {
 			id:       "https://relic.example.com/nuget/v3/nuget/flatcontainer/",
 		},
 		{
+			name:     "restore audit",
+			typeName: "VulnerabilityInfo/6.7.0",
+			id:       "https://relic.example.com/nuget/v3/nuget/vulnerabilities/index.json",
+		},
+		{
 			name:     "symbol push",
 			typeName: "SymbolPackagePublish/4.9.0",
 			id:       "https://relic.example.com/nuget/v3/nuget",
@@ -60,11 +76,11 @@ func TestNuGetIndexResources(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if !slices.Contains(index.Resources, serviceIndexResource{
+			if !slices.Contains(audited, serviceIndexResource{
 				ID:   tt.id,
 				Type: tt.typeName,
 			}) {
-				t.Errorf("service index has no %s at %s: %+v", tt.typeName, tt.id, index.Resources)
+				t.Errorf("service index has no %s at %s: %+v", tt.typeName, tt.id, audited)
 			}
 		})
 	}

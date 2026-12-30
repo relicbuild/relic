@@ -31,6 +31,7 @@ var (
 	ErrRepoNotFound     = errors.New("repository not found")
 	ErrRevisionNotFound = errors.New("revision not found")
 	ErrEntryNotFound    = errors.New("entry not found")
+	ErrOutdatedParent   = errors.New("the parent commit is not the latest commit")
 	ErrInvalid          = errors.New("invalid request")
 )
 
@@ -45,10 +46,11 @@ const lfsStaging = ".hf-lfs"
 const infoCacheSuffix = ".hf.json"
 
 var (
-	idPattern  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,95}(/[A-Za-z0-9][A-Za-z0-9._-]{0,95})?$`)
-	revPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$`)
-	oidPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	idPattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,95}(/[A-Za-z0-9][A-Za-z0-9._-]{0,95})?$`)
+	revPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$`)
+	oidPattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	shaPattern    = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	parentPattern = regexp.MustCompile(`^[0-9A-Fa-f]{5,40}$`)
 )
 
 // Kind is "models" or "datasets" (the <t> in URLs and paths).
@@ -316,13 +318,31 @@ func (s *Service) StageLFS(ctx context.Context, repoKey, oid string, body io.Rea
 type Operation struct {
 	Key   string `json:"key"`
 	Value struct {
-		Path     string `json:"path"`
-		Content  string `json:"content"`
-		Encoding string `json:"encoding"`
-		Oid      string `json:"oid"`
-		Size     int64  `json:"size"`
-		Summary  string `json:"summary"`
+		Path         string `json:"path"`
+		Content      string `json:"content"`
+		Encoding     string `json:"encoding"`
+		Oid          string `json:"oid"`
+		Size         int64  `json:"size"`
+		Summary      string `json:"summary"`
+		ParentCommit string `json:"parentCommit"`
 	} `json:"value"`
+}
+
+func (op Operation) checkParent(latest string) error {
+	parent := op.Value.ParentCommit
+	if op.Key != "header" || parent == "" {
+		return nil
+	}
+
+	if !parentPattern.MatchString(parent) {
+		return fmt.Errorf("%w: invalid parentCommit", ErrInvalid)
+	}
+
+	if !strings.HasPrefix(latest, strings.ToLower(parent)) {
+		return ErrOutdatedParent
+	}
+
+	return nil
 }
 
 // ParseCommit reads a commit's NDJSON operations.
@@ -531,6 +551,16 @@ func (s *Service) RemoteAPI(ctx context.Context, r repository.Repository, kind K
 	return doc, nil
 }
 
+// RemoteCommits is the answer of a remote's upstream Hub API to a request for the commits of rev, decoded.
+func (s *Service) RemoteCommits(ctx context.Context, r repository.Repository, kind Kind, id, rev string) (any, error) {
+	commits, err := s.RemoteAPI(ctx, r, kind, id, "commits/"+rev)
+	if errors.Is(err, ErrRepoNotFound) && !r.Upstream().Offline {
+		return nil, s.missingRevision(ctx, r, kind, id, rev)
+	}
+
+	return commits, err
+}
+
 func commitLock(repoKey string, kind Kind, id, rev string) string {
 	return "huggingface-commit:" + repoKey + "/" + string(kind) + "/" + id + "/" + rev
 }
@@ -550,6 +580,12 @@ func (s *Service) createCommit(
 	prev, prevErr := s.Latest(ctx, repoKey, kind, id, rev)
 	if prevErr != nil && !errors.Is(prevErr, ErrRevisionNotFound) && !errors.Is(prevErr, ErrRepoNotFound) {
 		return Commit{}, prevErr
+	}
+
+	for _, op := range ops {
+		if err := op.checkParent(prev.Oid); err != nil {
+			return Commit{}, err
+		}
 	}
 
 	now := s.now().Truncate(time.Millisecond)
@@ -598,6 +634,10 @@ func (s *Service) createCommit(
 
 	for _, op := range ops {
 		p := op.Value.Path
+		if op.Key == "deletedFolder" {
+			p = strings.TrimSuffix(p, "/")
+		}
+
 		if op.Key != "header" {
 			clean, err := repository.CleanPath(p)
 			if err != nil || clean != p || p == "" {
@@ -672,6 +712,10 @@ func (s *Service) createCommit(
 			if err := s.repos.Delete(ctx, repoKey, target); err != nil && !errors.Is(err, repository.ErrNotFound) {
 				return c, err
 			}
+		case "deletedFolder":
+			if err := s.deleteFolder(ctx, repoKey, target, p); err != nil {
+				return c, err
+			}
 		default:
 			return c, fmt.Errorf("%w: unsupported operation %q", ErrInvalid, op.Key)
 		}
@@ -685,6 +729,23 @@ func (s *Service) createCommit(
 	}
 
 	return c, nil
+}
+
+func (s *Service) deleteFolder(ctx context.Context, repoKey, target, name string) error {
+	folder, err := s.repos.Stat(ctx, repoKey, target)
+	if errors.Is(err, repository.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if !folder.IsFolder() {
+		return fmt.Errorf("%w: %s is not a folder", ErrInvalid, name)
+	}
+
+	return s.repos.Delete(ctx, repoKey, target)
 }
 
 // RemoteInfo fetches revision info from a remote's upstream (cached as
@@ -704,7 +765,7 @@ func (s *Service) RemoteInfo(
 		".hf/"+string(kind)+"/"+id+"/"+rev+infoCacheSuffix,
 	)
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, ErrRepoNotFound
+		return nil, s.missingRevision(ctx, r, kind, id, rev)
 	}
 
 	if err != nil {
@@ -717,6 +778,18 @@ func (s *Service) RemoteInfo(
 	}
 
 	return info, nil
+}
+
+func (s *Service) missingRevision(ctx context.Context, r repository.Repository, kind Kind, id, rev string) error {
+	if rev == DefaultRevision {
+		return ErrRepoNotFound
+	}
+
+	if _, err := s.RemoteInfo(ctx, r, kind, id, DefaultRevision); err != nil {
+		return err
+	}
+
+	return ErrRevisionNotFound
 }
 
 // RemoteTree fetches the recursive file listing of an upstream commit
@@ -797,9 +870,39 @@ func (s *Service) RemoteSHA(ctx context.Context, r repository.Repository, kind K
 	return sha, nil
 }
 
-// RemoteFile resolves a file of an upstream commit, cached at
-// <t>/<id>/<sha>/<file>.
+// RemoteFile resolves a file of rev, a branch, tag or commit of an upstream repository, and the commit it is from.
 func (s *Service) RemoteFile(
+	ctx context.Context,
+	r repository.Repository,
+	kind Kind,
+	id, rev, file string,
+) (string, repository.Item, error) {
+	sha := rev
+
+	if !IsCommitSHA(rev) {
+		var err error
+		if sha, err = s.RemoteSHA(ctx, r, kind, id, rev); err != nil {
+			return "", repository.Item{}, err
+		}
+	}
+
+	item, err := s.remoteCommitFile(ctx, r, kind, id, sha, file)
+	if !errors.Is(err, repository.ErrNotFound) {
+		return sha, item, err
+	}
+
+	if sha == rev {
+		if _, err := s.RemoteInfo(ctx, r, kind, id, sha); err != nil {
+			return "", repository.Item{}, err
+		}
+	}
+
+	return "", repository.Item{}, ErrEntryNotFound
+}
+
+// remoteCommitFile resolves a file of an upstream commit, cached at
+// <t>/<id>/<sha>/<file>.
+func (s *Service) remoteCommitFile(
 	ctx context.Context,
 	r repository.Repository,
 	kind Kind,

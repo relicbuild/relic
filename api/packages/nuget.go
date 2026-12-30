@@ -21,9 +21,10 @@ func (h *Handler) nugetAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest, v3 := strings.CutPrefix(rest, "v3/")
 	repoKey, rest, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != nuget.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, nuget.Format, func() {
 		httperror.Write(w, r, http.StatusNotFound, "repository not found")
+	})
+	if !isServed {
 		return
 	}
 
@@ -43,13 +44,15 @@ func (h *Handler) nugetAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 		httperror.Write(w, r, http.StatusMethodNotAllowed, "method not allowed")
 	case !v3 && h.nugetV2(w, r, m, rp, rest):
 	case rest == "index.json" || rest == "":
-		h.nugetIndex(w, base)
+		h.nugetIndex(w, base, h.nuget.HasVulnerabilities(r.Context(), rp))
 	case strings.HasPrefix(rest, "flatcontainer/"):
 		h.nugetFlat(w, r, rp, strings.TrimPrefix(rest, "flatcontainer/"))
 	case strings.HasPrefix(rest, "registration/"):
 		h.nugetRegistration(w, r, rp, base, strings.TrimPrefix(rest, "registration/"))
 	case rest == "query":
 		h.nugetQuery(w, r, rp, base)
+	case strings.HasPrefix(rest, "vulnerabilities/"):
+		h.nugetVulnerabilities(w, r, rp, base, strings.TrimPrefix(rest, "vulnerabilities/"))
 	case strings.HasPrefix(rest, "symbols/"):
 		h.nugetSymbol(w, r, rp, strings.TrimPrefix(rest, "symbols/"))
 	default:
@@ -57,53 +60,105 @@ func (h *Handler) nugetAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	}
 }
 
-func (h *Handler) nugetIndex(w http.ResponseWriter, base string) {
+func (h *Handler) nugetIndex(w http.ResponseWriter, base string, hasVulnerabilities bool) {
 	type resource struct {
 		ID   string `json:"@id"`
 		Type string `json:"@type"`
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"version": "3.0.0",
-		"resources": []resource{
-			{
-				base + "/flatcontainer/",
-				"PackageBaseAddress/3.0.0",
-			},
-			{
-				base + "/registration/",
-				"RegistrationsBaseUrl",
-			},
-			{
-				base + "/registration/",
-				"RegistrationsBaseUrl/3.6.0",
-			},
-			{
-				base + "/query",
-				"SearchQueryService",
-			},
-			{
-				base + "/query",
-				"SearchQueryService/3.0.0-beta",
-			},
-			{
-				base + "/query",
-				"SearchQueryService/3.0.0-rc",
-			},
-			{
-				base + "/query",
-				"SearchQueryService/3.5.0",
-			},
-			{
-				base,
-				"PackagePublish/2.0.0",
-			},
-			{
-				base,
-				"SymbolPackagePublish/4.9.0",
-			},
+	resources := []resource{
+		{
+			base + "/flatcontainer/",
+			"PackageBaseAddress/3.0.0",
 		},
+		{
+			base + "/registration/",
+			"RegistrationsBaseUrl",
+		},
+		{
+			base + "/registration/",
+			"RegistrationsBaseUrl/3.6.0",
+		},
+		{
+			base + "/query",
+			"SearchQueryService",
+		},
+		{
+			base + "/query",
+			"SearchQueryService/3.0.0-beta",
+		},
+		{
+			base + "/query",
+			"SearchQueryService/3.0.0-rc",
+		},
+		{
+			base + "/query",
+			"SearchQueryService/3.5.0",
+		},
+		{
+			base,
+			"PackagePublish/2.0.0",
+		},
+		{
+			base,
+			"SymbolPackagePublish/4.9.0",
+		},
+	}
+	if hasVulnerabilities {
+		resources = append(resources, resource{
+			base + "/vulnerabilities/index.json",
+			nuget.VulnerabilityInfoType,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version":   "3.0.0",
+		"resources": resources,
 	})
+}
+
+func (h *Handler) nugetVulnerabilities(
+	w http.ResponseWriter,
+	r *http.Request,
+	rp repository.Repository,
+	base, file string,
+) {
+	if !h.RequireRepo(w, r, RepoCheck{
+		rp.Name,
+		"",
+		auth.ActionRead,
+	}) {
+		return
+	}
+
+	if file != "index.json" {
+		pageID, _ := strings.CutSuffix(file, ".json")
+
+		vulnerabilities, err := h.nuget.Vulnerabilities(r.Context(), rp, pageID)
+		if h.nugetFail(w, r, err) {
+			return
+		}
+
+		writeJSON(w, http.StatusOK, vulnerabilities)
+
+		return
+	}
+
+	pages, err := h.nuget.VulnerabilityPages(r.Context(), rp)
+	if h.nugetFail(w, r, err) {
+		return
+	}
+
+	entries := make([]map[string]any, 0, len(pages))
+	for _, page := range pages {
+		entries = append(entries, map[string]any{
+			"@name":    page.ID,
+			"@id":      base + "/vulnerabilities/" + page.ID + ".json",
+			"@updated": page.Updated,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, entries)
 }
 
 func (h *Handler) nugetFlat(w http.ResponseWriter, r *http.Request, rp repository.Repository, rest string) {
@@ -178,7 +233,7 @@ func (h *Handler) nugetRegistration(
 		return
 	}
 
-	versions, err := h.nuget.Versions(r.Context(), rp, id)
+	versions, err := h.nuget.RegisteredVersions(r.Context(), rp, id)
 	if h.nugetFail(w, r, err) {
 		return
 	}
@@ -186,21 +241,22 @@ func (h *Handler) nugetRegistration(
 	lower := strings.ToLower(id)
 
 	items := make([]map[string]any, 0, len(versions))
-	for _, v := range versions {
+	for _, registered := range versions {
+		v := registered.Version
 		item := map[string]any{
 			"@id": base + "/registration/" + lower + "/" + v + ".json",
 			"catalogEntry": map[string]any{
 				"@id":            base + "/registration/" + lower + "/" + v + ".json",
 				"id":             id,
 				"version":        v,
-				"listed":         true,
+				"listed":         registered.Listed,
 				"packageContent": base + "/flatcontainer/" + lower + "/" + v + "/" + lower + "." + v + ".nupkg",
 			},
 			"packageContent": base + "/flatcontainer/" + lower + "/" + v + "/" + lower + "." + v + ".nupkg",
 		}
 
 		if file != "index.json" && strings.EqualFold(v, leaf) {
-			item["listed"] = true
+			item["listed"] = registered.Listed
 			item["registration"] = base + "/registration/" + lower + "/index.json"
 			writeJSON(w, http.StatusOK, item)
 
@@ -219,8 +275,8 @@ func (h *Handler) nugetRegistration(
 		"@id":   base + "/registration/" + lower + "/index.json#page",
 		"count": len(items),
 		"items": items,
-		"lower": versions[0],
-		"upper": versions[len(versions)-1],
+		"lower": versions[0].Version,
+		"upper": versions[len(versions)-1].Version,
 	}
 	writeJSON(
 		w,
@@ -297,7 +353,7 @@ func (h *Handler) nugetPush(w http.ResponseWriter, r *http.Request, rp repositor
 		if err != nil {
 			h.writeError(w, r, err)
 		} else {
-			Forbidden(w, r, string(auth.ActionWrite), target)
+			Forbidden(w, r, string(auth.ActionWrite), rp.Name)
 		}
 
 		return

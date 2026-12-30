@@ -31,9 +31,10 @@ func (h *Handler) conanAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest := strings.TrimPrefix(r.URL.Path, m.Prefix)
 	repoKey, rest, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != conan.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, conan.Format, func() {
 		httperror.Write(w, r, http.StatusNotFound, "repository not found")
+	})
+	if !isServed {
 		return
 	}
 
@@ -108,24 +109,16 @@ func (h *Handler) conanSearch(w http.ResponseWriter, r *http.Request, rp reposit
 	seen := map[string]bool{}
 	results := []string{}
 
+	var misses conanMisses
+
 	for _, m := range h.repos.Sources(r.Context(), rp) {
-		var refs []string
+		refs, err := h.conanRefs(r.Context(), m.Repository, q)
+		if misses.add(err) {
+			continue
+		}
 
-		if m.Class == "remote" {
-			raw, err := h.conan.Upstream(r.Context(), m.Repository, "v2/conans/search?q="+url.QueryEscape(q.Get("q")))
-
-			var v struct {
-				Results []string `json:"results"`
-			}
-			if err == nil && json.Unmarshal(raw, &v) == nil {
-				refs = visibleRefs(r.Context(), m.Name, v.Results)
-			}
-		} else {
-			var err error
-			if refs, err = h.conan.Search(r.Context(), m.Name, q.Get("q"), q.Get("ignorecase") != "False"); err != nil {
-				h.writeError(w, r, err)
-				return
-			}
+		if h.conanFail(w, r, err) {
+			return
 		}
 
 		for _, ref := range refs {
@@ -137,9 +130,57 @@ func (h *Handler) conanSearch(w http.ResponseWriter, r *http.Request, rp reposit
 		}
 	}
 
+	if len(results) == 0 && h.conanFail(w, r, misses.upstream) {
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"results": results,
 	})
+}
+
+func (h *Handler) conanRefs(ctx context.Context, m repository.Repository, q url.Values) ([]string, error) {
+	if m.Class != "remote" {
+		return h.conan.Search(ctx, m.Name, q.Get("q"), q.Get("ignorecase") != "False")
+	}
+
+	var answer struct {
+		Results []string `json:"results"`
+	}
+	if err := h.conan.UpstreamAnswer(
+		ctx,
+		m,
+		"v2/conans/search?q="+url.QueryEscape(q.Get("q")),
+		&answer,
+	); err != nil {
+		return nil, err
+	}
+
+	return visibleRefs(ctx, m.Name, answer.Results), nil
+}
+
+type conanMisses struct {
+	upstream error
+}
+
+func (m *conanMisses) add(err error) bool {
+	switch {
+	case errors.Is(err, conan.ErrNotFound), errors.Is(err, repository.ErrNotFound):
+		return true
+	case errors.Is(err, repository.ErrUpstream):
+		m.upstream = err
+		return true
+	default:
+		return false
+	}
+}
+
+func (m *conanMisses) err() error {
+	if m.upstream != nil {
+		return m.upstream
+	}
+
+	return conan.ErrNotFound
 }
 
 func (h *Handler) conanRef(
@@ -224,37 +265,35 @@ func (h *Handler) conanLatest(
 	api, dir string,
 	local func(context.Context, string) ([]conan.Revision, error),
 ) {
-	var all []conan.Revision
+	var misses conanMisses
 
 	for _, m := range h.repos.Flatten(r.Context(), rp, dir) {
+		var (
+			revs []conan.Revision
+			err  error
+		)
 		if m.Class == "remote" {
-			raw, err := h.conan.Upstream(r.Context(), m, api)
+			revs, err = h.conan.UpstreamLatest(r.Context(), m, api)
+			revs = visibleRevisions(r.Context(), m.Name, dir, revs)
+		} else {
+			revs, err = local(r.Context(), m.Name)
+		}
 
-			var rev conan.Revision
-			if err == nil && json.Unmarshal(raw, &rev) == nil && rev.Revision != "" {
-				all = append(all, visibleRevisions(r.Context(), m.Name, dir, []conan.Revision{
-					rev,
-				})...)
-			}
-
+		if misses.add(err) {
 			continue
 		}
 
-		revs, err := local(r.Context(), m.Name)
 		if h.conanFail(w, r, err) {
 			return
 		}
 
-		all = append(all, revs...)
+		if len(revs) > 0 {
+			writeJSON(w, http.StatusOK, revs[0])
+			return
+		}
 	}
 
-	newest, ok := conan.Newest(all)
-	if !ok {
-		httperror.Write(w, r, http.StatusNotFound, "not found")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, newest)
+	h.conanFail(w, r, misses.err())
 }
 
 func (h *Handler) conanRevisions(
@@ -264,20 +303,27 @@ func (h *Handler) conanRevisions(
 	api, dir string,
 	local func(context.Context, string) ([]conan.Revision, error),
 ) {
-	var lists [][]conan.Revision
+	var (
+		misses conanMisses
+		lists  [][]conan.Revision
+	)
 
 	for _, m := range h.repos.Flatten(r.Context(), rp, dir) {
+		var (
+			revs []conan.Revision
+			err  error
+		)
 		if m.Class == "remote" {
-			if raw, err := h.conan.Upstream(r.Context(), m, api); err == nil {
-				if revs, err := conan.DecodeRevisions(raw); err == nil {
-					lists = append(lists, visibleRevisions(r.Context(), m.Name, dir, revs))
-				}
-			}
+			revs, err = h.conan.UpstreamRevisions(r.Context(), m, api)
+			revs = visibleRevisions(r.Context(), m.Name, dir, revs)
+		} else {
+			revs, err = local(r.Context(), m.Name)
+		}
 
+		if misses.add(err) {
 			continue
 		}
 
-		revs, err := local(r.Context(), m.Name)
 		if h.conanFail(w, r, err) {
 			return
 		}
@@ -287,7 +333,7 @@ func (h *Handler) conanRevisions(
 
 	merged := conan.MergeRevisions(lists...)
 	if len(merged) == 0 {
-		httperror.Write(w, r, http.StatusNotFound, "not found")
+		h.conanFail(w, r, misses.err())
 		return
 	}
 
@@ -304,10 +350,25 @@ func (h *Handler) conanPackages(
 	ref conan.Ref,
 	rrev string,
 ) {
+	var misses conanMisses
+
 	for _, m := range h.repos.Flatten(r.Context(), rp, ref.Dir()) {
 		if m.Class == "remote" {
-			if raw, err := h.conan.Upstream(r.Context(), m, api); err == nil && json.Valid(raw) {
-				writeVisibleKeys(w, r, m.Name, path.Join(ref.Dir(), rrev, "package"), raw)
+			var pkgs map[string]json.RawMessage
+
+			err := h.conan.UpstreamAnswer(r.Context(), m, api, &pkgs)
+			if misses.add(err) {
+				continue
+			}
+
+			if h.conanFail(w, r, err) {
+				return
+			}
+
+			filterKeys(r.Context(), m.Name, path.Join(ref.Dir(), rrev, "package"), pkgs)
+
+			if len(pkgs) > 0 {
+				writeJSON(w, http.StatusOK, pkgs)
 				return
 			}
 
@@ -325,32 +386,39 @@ func (h *Handler) conanPackages(
 		}
 	}
 
+	if h.conanFail(w, r, misses.upstream) {
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{})
 }
 
 func (h *Handler) conanFiles(w http.ResponseWriter, r *http.Request, rp repository.Repository, api, dir string) {
+	var misses conanMisses
+
 	for _, m := range h.repos.Flatten(r.Context(), rp, dir) {
 		if m.Class == "remote" {
-			if raw, err := h.conan.Upstream(r.Context(), m, api); err == nil && json.Valid(raw) {
-				var doc struct {
-					Files map[string]json.RawMessage `json:"files"`
-				}
-				if !repository.Restricted(r.Context(), m.Name) || json.Unmarshal(raw, &doc) != nil {
-					writeBody(w, r, "application/json", raw)
-					return
-				}
+			var answer struct {
+				Files map[string]json.RawMessage `json:"files"`
+			}
 
-				filterKeys(r.Context(), m.Name, dir, doc.Files)
-				writeJSON(w, http.StatusOK, doc)
+			err := h.conan.UpstreamAnswer(r.Context(), m, api, &answer)
+			if misses.add(err) || err == nil && answer.Files == nil {
+				continue
+			}
 
+			if h.conanFail(w, r, err) {
 				return
 			}
 
-			continue
+			filterKeys(r.Context(), m.Name, dir, answer.Files)
+			writeJSON(w, http.StatusOK, answer)
+
+			return
 		}
 
 		files, err := h.conan.Files(r.Context(), m.Name, dir)
-		if errors.Is(err, repository.ErrNotFound) {
+		if misses.add(err) {
 			continue
 		}
 
@@ -365,7 +433,7 @@ func (h *Handler) conanFiles(w http.ResponseWriter, r *http.Request, rp reposito
 		return
 	}
 
-	httperror.Write(w, r, http.StatusNotFound, "not found")
+	h.conanFail(w, r, misses.err())
 }
 
 func (h *Handler) conanDownload(
@@ -374,6 +442,8 @@ func (h *Handler) conanDownload(
 	rp repository.Repository,
 	api, storePath string,
 ) {
+	var misses conanMisses
+
 	for _, m := range h.repos.Flatten(r.Context(), rp, storePath) {
 		var (
 			item repository.Item
@@ -385,7 +455,7 @@ func (h *Handler) conanDownload(
 			item, err = h.repos.Stat(r.Context(), m.Name, storePath)
 		}
 
-		if errors.Is(err, repository.ErrNotFound) || errors.Is(err, repository.ErrUpstream) {
+		if misses.add(err) {
 			continue
 		}
 
@@ -412,7 +482,7 @@ func (h *Handler) conanDownload(
 		return
 	}
 
-	httperror.Write(w, r, http.StatusNotFound, "not found")
+	h.conanFail(w, r, misses.err())
 }
 
 // With X-Checksum-Deploy it only links known content: 201 when stored, 404 so Conan uploads the body.
@@ -592,20 +662,13 @@ func visibleRevisions(ctx context.Context, repoKey, dir string, revs []conan.Rev
 }
 
 func filterKeys(ctx context.Context, repoKey, dir string, m map[string]json.RawMessage) {
+	if !repository.Restricted(ctx, repoKey) {
+		return
+	}
+
 	for k := range m {
 		if !repository.Visible(ctx, repoKey, path.Join(dir, k)) {
 			delete(m, k)
 		}
 	}
-}
-
-func writeVisibleKeys(w http.ResponseWriter, r *http.Request, repoKey, dir string, raw []byte) {
-	var doc map[string]json.RawMessage
-	if !repository.Restricted(r.Context(), repoKey) || json.Unmarshal(raw, &doc) != nil {
-		writeBody(w, r, "application/json", raw)
-		return
-	}
-
-	filterKeys(r.Context(), repoKey, dir, doc)
-	writeJSON(w, http.StatusOK, doc)
 }

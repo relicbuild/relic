@@ -201,6 +201,13 @@ func TestDebianRepository(t *testing.T) {
 			}
 		}
 
+		if resp, byHash := do(t, srv, call{
+			method: "GET",
+			path:   base + "main/binary-amd64/by-hash/SHA256/" + hex.EncodeToString(sum[:]),
+		}); resp.StatusCode != 200 || byHash != packages || !strings.Contains(release, "\nAcquire-By-Hash: yes\n") {
+			t.Errorf("%s Packages by hash = %d, want the served Packages", repoKey, resp.StatusCode)
+		}
+
 		resp, compressed := do(
 			t,
 			srv,

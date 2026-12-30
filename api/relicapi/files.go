@@ -37,7 +37,9 @@ func (d Dependencies) files(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if auth.FromContext(r.Context()).Anonymous() {
+		auth.Challenge(w, r)
 		writeHTTPError(w, connect.NewError(connect.CodeUnauthenticated, "sign in first"))
+
 		return
 	}
 

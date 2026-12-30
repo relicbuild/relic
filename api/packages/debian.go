@@ -1,12 +1,18 @@
 package packages
 
 import (
+	"bytes"
 	"net/http"
 	"strings"
 
 	"relic/internal/artifacts/formats/debian"
 	"relic/internal/artifacts/repository"
 )
+
+var gzipMagic = []byte{
+	0x1f,
+	0x8b,
+}
 
 func (h *Handler) debianIndex(w http.ResponseWriter, r *http.Request, t Target) bool {
 	rest, ok := strings.CutPrefix(t.Path, "dists/")
@@ -21,34 +27,15 @@ func (h *Handler) debianIndex(w http.ResponseWriter, r *http.Request, t Target) 
 
 	dist, file, _ := strings.Cut(rest, "/")
 
-	d, err := h.debian.Distribution(r.Context(), rp, dist)
+	body, err := h.debianFile(r, rp, dist, file)
 	if err != nil {
 		h.writeError(w, r, err)
 		return true
 	}
 
-	var body []byte
-
 	contentType := "text/plain; charset=utf-8"
-
-	switch file {
-	case "Release":
-		body = d.Release
-	case "InRelease", "Release.gpg":
-		if body, err = h.debian.Sign(r.Context(), rp, d.Release, file == "Release.gpg"); err != nil {
-			h.writeError(w, r, err)
-			return true
-		}
-	default:
-		var found bool
-		if body, found = d.Files[file]; !found {
-			h.writeError(w, r, repository.ErrNotFound)
-			return true
-		}
-
-		if strings.HasSuffix(file, ".gz") {
-			contentType = "application/gzip"
-		}
+	if bytes.HasPrefix(body, gzipMagic) {
+		contentType = "application/gzip"
 	}
 
 	w.Header().Set("Content-Type", contentType)
@@ -58,4 +45,32 @@ func (h *Handler) debianIndex(w http.ResponseWriter, r *http.Request, t Target) 
 	}
 
 	return true
+}
+
+func (h *Handler) debianFile(r *http.Request, rp repository.Repository, dist, file string) ([]byte, error) {
+	switch {
+	case file == "Release":
+		return h.debian.Release(r.Context(), rp, dist)
+	case file == "InRelease", file == "Release.gpg":
+		release, err := h.debian.Release(r.Context(), rp, dist)
+		if err != nil {
+			return nil, err
+		}
+
+		return h.debian.Sign(r.Context(), rp, release, file == "Release.gpg")
+	case debian.IsByHash(file):
+		return h.debian.ListByHash(r.Context(), rp, dist, file)
+	}
+
+	d, err := h.debian.Distribution(r.Context(), rp, dist)
+	if err != nil {
+		return nil, err
+	}
+
+	body, found := d.Files[file]
+	if !found {
+		return nil, repository.ErrNotFound
+	}
+
+	return body, nil
 }

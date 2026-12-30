@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -186,6 +187,11 @@ spec: {class: local, format: npm}
 	for _, args := range [][]string{
 		{
 			"banana",
+			"--namespace",
+			"acme",
+		},
+		{
+			"1.2",
 			"--namespace",
 			"acme",
 		},
@@ -413,6 +419,210 @@ spec: {class: local, format: npm}
 		}, args...)...)
 		if err == nil || !strings.Contains(err.Error(), "npm-local is a npm repository") {
 			t.Errorf("%s %s into an npm repository: %v", args[0], args[1], err)
+		}
+	}
+}
+
+func TestPublishingAnExistingVersionSaysThatItExists(t *testing.T) {
+	t.Parallel()
+
+	srv := testServer(t)
+	dir := t.TempDir()
+	admin, publisher := filepath.Join(dir, "admin.yaml"), filepath.Join(dir, "publisher.yaml")
+
+	signIn := func(config, user, password string) {
+		t.Helper()
+
+		if _, err := relic(
+			t,
+			config,
+			password+"\n",
+			"auth",
+			"login",
+			srv.URL,
+			"--user",
+			user,
+			"--password-stdin",
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	signIn(admin, "admin", "password")
+
+	if _, err := relic(t, admin, `apiVersion: relic.build/v1
+kind: Repository
+metadata: {name: go-local}
+spec: {class: local, format: gomod}
+---
+apiVersion: relic.build/v1
+kind: Repository
+metadata: {name: tf-local}
+spec: {class: local, format: terraform}
+---
+apiVersion: relic.build/v1
+kind: User
+metadata: {name: publisher}
+spec: {email: publisher@example.com, password: Publisher-pass-1}
+---
+apiVersion: relic.build/v1
+kind: Permission
+metadata: {name: publishers}
+spec:
+  rules:
+    - resource: repository
+      selector: {repositories: [go-local, tf-local]}
+      include: ["**"]
+      grants: [{user: publisher, actions: [read, write]}]
+`, "apply", "-f", "-"); err != nil {
+		t.Fatal(err)
+	}
+
+	signIn(publisher, "publisher", "Publisher-pass-1")
+
+	module := t.TempDir()
+	for name, content := range map[string]string{
+		"go.mod":  "module example.com/lib\n\ngo 1.22\n",
+		"lib.go":  "package lib\n",
+		"main.tf": "output \"x\" { value = 1 }\n",
+	} {
+		if err := os.WriteFile(filepath.Join(module, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "a Go module",
+			args: []string{
+				"go",
+				"go-local",
+				"v1.0.0",
+			},
+			want: "example.com/lib@v1.0.0 already exists in go-local",
+		},
+		{
+			name: "a Go module version with upper-case letters",
+			args: []string{
+				"go",
+				"go-local",
+				"v1.1.0-RC1",
+			},
+			want: "example.com/lib@v1.1.0-RC1 already exists in go-local",
+		},
+		{
+			name: "a Terraform module",
+			args: []string{
+				"terraform",
+				"tf-local",
+				"1.0.0",
+				"--namespace",
+				"acme",
+				"--provider",
+				"aws",
+				"--name",
+				"network",
+			},
+			want: "acme/network/aws 1.0.0 already exists in tf-local",
+		},
+	} {
+		publish := append([]string{
+			"package",
+			"publish",
+		}, append(tt.args, "--dir", module)...)
+
+		if _, err := relic(t, publisher, "", publish...); err != nil {
+			t.Fatalf("publish %s: %v", tt.name, err)
+		}
+
+		for who, config := range map[string]string{
+			"a publisher":      publisher,
+			"an administrator": admin,
+		} {
+			if _, err := relic(t, config, "", publish...); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("%s publishes %s again = %v, want %q", who, tt.name, err, tt.want)
+			}
+		}
+	}
+
+	for _, upload := range []struct {
+		file string
+		want int
+	}{
+		{
+			file: "v1.1.0-RC1.zip",
+			want: http.StatusForbidden,
+		},
+		{
+			file: "v1.1.0-!r!c1.zip",
+			want: http.StatusForbidden,
+		},
+		{
+			file: "v1.2.0-RC1.zip",
+			want: http.StatusCreated,
+		},
+		{
+			file: "v1.2.0-!r!c1.zip",
+			want: http.StatusForbidden,
+		},
+	} {
+		req, err := http.NewRequestWithContext(
+			t.Context(),
+			http.MethodPut,
+			srv.URL+"/go/go-local/example.com/lib/@v/"+upload.file,
+			strings.NewReader("uploaded as "+upload.file),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req.SetBasicAuth("publisher", "Publisher-pass-1")
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_ = resp.Body.Close()
+
+		if resp.StatusCode != upload.want {
+			t.Errorf("PUT %s = %d, want %d", upload.file, resp.StatusCode, upload.want)
+		}
+	}
+
+	for file, want := range map[string]string{
+		"list":              "v1.0.0\nv1.1.0-RC1\nv1.2.0-RC1\n",
+		"v1.2.0-!r!c1.zip":  "uploaded as v1.2.0-RC1.zip",
+		"v1.1.0-!r!c1.info": `"Version":"v1.1.0-RC1"`,
+		"v1.1.0-!r!c1.mod":  "module example.com/lib\n",
+		"v1.1.0-!r!c1.zip":  "example.com/lib@v1.1.0-RC1/go.mod",
+	} {
+		req, err := http.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			srv.URL+"/go/go-local/example.com/lib/@v/"+file,
+			nil,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req.SetBasicAuth("publisher", "Publisher-pass-1")
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+
+		if err != nil || resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
+			t.Errorf("GET %s = %d %q, %v; want %q", file, resp.StatusCode, body, err, want)
 		}
 	}
 }

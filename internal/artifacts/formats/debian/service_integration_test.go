@@ -18,6 +18,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
 
+	"relic/internal/access/auth"
 	"relic/internal/artifacts/repository"
 	"relic/internal/artifacts/signingkey"
 	"relic/internal/platform/database/databasetest"
@@ -33,6 +34,7 @@ type debianFixture struct {
 	local   repository.Repository
 	virtual repository.Repository
 	clock   atomic.Int64
+	restart func() *Service
 }
 
 func newDebianFixture(t testing.TB) *debianFixture {
@@ -41,7 +43,8 @@ func newDebianFixture(t testing.TB) *debianFixture {
 	ctx := t.Context()
 	log := slog.New(slog.DiscardHandler)
 	db := databasetest.NewDB(t)
-	repos := repository.NewService(db, objectstoretest.NewMemory(), log)
+	blobs := objectstoretest.NewMemory()
+	repos := repository.NewService(db, blobs, log)
 
 	for _, r := range []repository.Repository{
 		{
@@ -71,7 +74,11 @@ func newDebianFixture(t testing.TB) *debianFixture {
 		repos: repos,
 		keys:  signingkey.New(db, nil),
 	}
-	f.svc = NewService(db, repos, f.keys, log)
+	f.svc = NewService(db, repos, f.keys, blobs, log)
+
+	f.restart = func() *Service {
+		return NewService(db, repos, f.keys, blobs, log)
+	}
 
 	var err error
 	if f.local, err = repos.GetRepository(ctx, "deb-local"); err != nil {
@@ -287,6 +294,159 @@ func TestDistributionHidesARestrictedMembersPackages(t *testing.T) {
 		}) {
 			t.Errorf("a caller who may not see pool/hidden gets %v, want shown only", got)
 		}
+	}
+}
+
+func releasedHashes(t *testing.T, release []byte, file string) []string {
+	t.Helper()
+
+	var hashes []string
+
+	for line := range strings.Lines(string(release)) {
+		fields := strings.Fields(line)
+		if len(fields) == 3 && len(fields[0]) == 64 && strings.TrimSuffix(fields[2], ".gz") == file {
+			hashes = append(hashes, fields[0])
+		}
+	}
+
+	if len(hashes) != 2 {
+		t.Fatalf("Release lists %d SHA-256 sums of %s, want 2:\n%s", len(hashes), file, release)
+	}
+
+	return hashes
+}
+
+func TestListByHashServesTheListsOfEarlierReleases(t *testing.T) {
+	t.Parallel()
+
+	const folder = "main/binary-amd64"
+
+	as := func(ctx context.Context, user, hidden string) context.Context {
+		return repository.WithVisibility(auth.WithPrincipal(ctx, auth.Principal{
+			Username: user,
+		}), hidingVisibility{
+			repo:   "deb-local",
+			hidden: hidden,
+		})
+	}
+
+	for _, tt := range []struct {
+		name    string
+		virtual bool
+		reader  func(context.Context) context.Context
+		later   func(context.Context) context.Context
+		want    error
+	}{
+		{
+			name: "a local repository",
+		},
+		{
+			name:    "a virtual repository",
+			virtual: true,
+		},
+		{
+			name: "a caller who sees part of the repository",
+			reader: func(ctx context.Context) context.Context {
+				return as(ctx, "dev", "pool/hidden")
+			},
+			later: func(ctx context.Context) context.Context {
+				return as(ctx, "dev", "pool/hidden")
+			},
+		},
+		{
+			name: "a list of another caller",
+			later: func(ctx context.Context) context.Context {
+				return as(ctx, "dev", "pool/hidden")
+			},
+			want: repository.ErrNotFound,
+		},
+		{
+			name: "a caller who lost sight of a listed package",
+			reader: func(ctx context.Context) context.Context {
+				return as(ctx, "dev", "pool/hidden")
+			},
+			later: func(ctx context.Context) context.Context {
+				return as(ctx, "dev", "pool/first")
+			},
+			want: repository.ErrNotFound,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newDebianFixture(t)
+			bookworm := repository.Properties{
+				PropDistribution: {
+					"bookworm",
+				},
+			}
+			f.deploy(t, "first", bookworm)
+			f.deploy(t, "hidden", bookworm)
+
+			r := f.local
+			if tt.virtual {
+				r = f.virtual
+			}
+
+			reader, later := t.Context(), t.Context()
+			if tt.reader != nil {
+				reader = tt.reader(reader)
+			}
+
+			if tt.later != nil {
+				later = tt.later(later)
+			}
+
+			release, err := f.svc.Release(reader, r, "bookworm")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			f.deploy(t, "second", bookworm)
+			f.advance(time.Hour)
+
+			restarted := f.restart()
+
+			for _, hash := range releasedHashes(t, release, folder+"/Packages") {
+				list, err := restarted.ListByHash(later, r, "bookworm", folder+"/by-hash/SHA256/"+hash)
+				if !errors.Is(err, tt.want) {
+					t.Errorf("the list %s of the earlier Release = %v, want %v", hash, err, tt.want)
+				}
+
+				if err == nil && sha256Of(list) != hash {
+					t.Errorf("the list served for %s has the SHA-256 %s", hash, sha256Of(list))
+				}
+			}
+
+			current, err := restarted.Release(later, r, "bookworm")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, hash := range releasedHashes(t, current, folder+"/Packages") {
+				if _, err := restarted.ListByHash(later, r, "bookworm", folder+"/by-hash/SHA256/"+hash); err != nil {
+					t.Errorf("the list %s of the current Release = %v", hash, err)
+				}
+			}
+
+			for _, address := range []string{
+				folder + "/by-hash/SHA256/" + strings.Repeat("a", 64),
+				folder + "/by-hash/SHA256/../../Packages",
+				folder + "/by-hash/MD5Sum/" + strings.Repeat("a", 32),
+			} {
+				if _, err := restarted.ListByHash(
+					later,
+					r,
+					"bookworm",
+					address,
+				); !errors.Is(
+					err,
+					repository.ErrNotFound,
+				) {
+					t.Errorf("%s = %v, want not found", address, err)
+				}
+			}
+		})
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"relic/internal/access/auth"
 	"relic/internal/artifacts/formats/docker"
 	"relic/internal/artifacts/repository"
+	"relic/internal/platform/objectstore"
 )
 
 type dockerReq struct {
@@ -48,7 +50,7 @@ func (h *Handler) ServeRegistry(w http.ResponseWriter, r *http.Request, m Mount,
 
 		return
 	case "_catalog":
-		h.dockerCatalog(w, r, repoKey)
+		h.dockerCatalog(w, r, base, repoKey)
 		return
 	}
 
@@ -71,9 +73,20 @@ func (h *Handler) ServeRegistry(w http.ResponseWriter, r *http.Request, m Mount,
 		return
 	}
 
-	rp, err := h.repos.GetRepository(r.Context(), req.repo)
+	rp, err := h.KnownRepository(r, req.repo)
+	if err != nil && !errors.Is(err, repository.ErrRepositoryNotFound) {
+		h.writeError(w, r, err)
+		return
+	}
+
 	if err != nil || !docker.Serves(rp.Format) {
+		if auth.FromContext(r.Context()).Anonymous() {
+			dockerChallenge(w)
+			return
+		}
+
 		RegistryError(w, http.StatusNotFound, "NAME_UNKNOWN", "repository name not known to registry")
+
 		return
 	}
 
@@ -444,6 +457,7 @@ func (h *Handler) dockerBlob(w http.ResponseWriter, r *http.Request, req dockerR
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Docker-Content-Digest", req.arg)
 	w.Header().Set("Content-Length", strconv.FormatInt(item.Size, 10))
+	w.Header().Set("Accept-Ranges", "bytes")
 	// Clients read these on HEAD for remote-cache markers.
 	w.Header().Set("X-Checksum-Sha1", item.Checksums.SHA1)
 	w.Header().Set("X-Checksum-Md5", item.Checksums.MD5)
@@ -459,13 +473,45 @@ func (h *Handler) dockerBlob(w http.ResponseWriter, r *http.Request, req dockerR
 		return
 	}
 
-	h.dockerStream(w, r, item)
+	rng, ok := parseRange(r.Header.Get("Range"), item.Size)
+	if !ok {
+		w.Header().Del("Content-Length")
+		w.Header().Set("Content-Range", "bytes */"+strconv.FormatInt(item.Size, 10))
+		RegistryError(
+			w,
+			http.StatusRequestedRangeNotSatisfiable,
+			"RANGE_INVALID",
+			"requested range not satisfiable",
+		)
+
+		return
+	}
+
+	if rng == nil {
+		h.dockerStream(w, r, item)
+		return
+	}
+
+	w.Header().Set("Content-Length", strconv.FormatInt(rng.End-rng.Start+1, 10))
+	w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", rng.Start, rng.End, item.Size))
+	h.dockerStreamRange(w, r, item, rng, http.StatusPartialContent)
 }
 
 func (h *Handler) dockerStream(w http.ResponseWriter, r *http.Request, item repository.Item) {
-	rc, err := h.repos.Open(r.Context(), item, nil)
+	h.dockerStreamRange(w, r, item, nil, http.StatusOK)
+}
+
+func (h *Handler) dockerStreamRange(
+	w http.ResponseWriter,
+	r *http.Request,
+	item repository.Item,
+	rng *objectstore.Range,
+	status int,
+) {
+	rc, err := h.repos.Open(r.Context(), item, rng)
 	if err != nil {
 		w.Header().Del("Content-Length")
+		w.Header().Del("Content-Range")
 		h.dockerFail(w, r, err)
 
 		return
@@ -474,7 +520,7 @@ func (h *Handler) dockerStream(w http.ResponseWriter, r *http.Request, item repo
 		_ = rc.Close()
 	}()
 
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 
 	if _, err := copyBody(w, rc); err != nil {
 		panic(http.ErrAbortHandler)
@@ -636,6 +682,17 @@ func (h *Handler) dockerStartUpload(w http.ResponseWriter, r *http.Request, req 
 				return
 			}
 		}
+
+		mounted, err := h.dockerMount(r, req, target, mount, user)
+		if err != nil {
+			h.dockerFail(w, r, err)
+			return
+		}
+
+		if mounted {
+			writeBlobCreated(w, req, q.Get("mount"))
+			return
+		}
 	}
 
 	id := uuid.NewV4().String()
@@ -673,6 +730,63 @@ func (h *Handler) dockerStartUpload(w http.ResponseWriter, r *http.Request, req 
 	}
 
 	writeUploadStatus(w, req, id, 0, 0, http.StatusAccepted)
+}
+
+// dockerMount links the layer with the hex digest into the target from the image the client names in from. It reports
+// false for every reason not to, so the answer does not tell whether a source the caller cannot read exists.
+func (h *Handler) dockerMount(
+	r *http.Request,
+	req dockerReq,
+	target, hexDigest, user string,
+) (bool, error) {
+	sourceKey, image := req.repo, r.URL.Query().Get("from")
+	if !req.repoInBase {
+		sourceKey, image, _ = strings.Cut(image, "/")
+	}
+
+	if !docker.ValidImage(image) {
+		return false, nil
+	}
+
+	source, err := h.repos.GetRepository(r.Context(), sourceKey)
+	if errors.Is(err, repository.ErrRepositoryNotFound) || err == nil && !docker.Serves(source.Format) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if ok, err := h.CanRepo(r, source.Name, image, auth.ActionRead); err != nil || !ok {
+		return false, err
+	}
+
+	for _, member := range h.repos.Flatten(r.Context(), source, image) {
+		layer, err := h.docker.StoredBlob(r.Context(), member, image, hexDigest)
+		if errors.Is(err, docker.ErrBlobUnknown) {
+			continue
+		}
+
+		if err != nil {
+			return false, err
+		}
+
+		if servable, err := h.CanServe(r, layer); err != nil {
+			return false, err
+		} else if !servable {
+			continue
+		}
+
+		if err := h.RefuseCopy(r.Context(), layer); errors.Is(err, repository.ErrForbidden) {
+			continue
+		} else if err != nil {
+			return false, err
+		}
+
+		return h.docker.MountBlob(r.Context(), target, req.image, hexDigest, user)
+	}
+
+	return false, nil
 }
 
 func parseUploadState(s string) (chunks int, offset int64, ok bool) {
@@ -754,7 +868,7 @@ func (h *Handler) dockerTags(w http.ResponseWriter, r *http.Request, req dockerR
 
 	slices.Sort(tags)
 
-	tags = paginate(slices.Compact(tags), r)
+	tags = paginate(w, r, req.base+req.image+"/tags/list", slices.Compact(tags))
 	if tags == nil {
 		tags = []string{}
 	}
@@ -770,14 +884,14 @@ func (h *Handler) dockerTags(w http.ResponseWriter, r *http.Request, req dockerR
 	})
 }
 
-func (h *Handler) dockerCatalog(w http.ResponseWriter, r *http.Request, only string) {
+func (h *Handler) dockerCatalog(w http.ResponseWriter, r *http.Request, base, only string) {
 	names, err := h.readableImages(r, only)
 	if err != nil {
 		h.writeError(w, r, err)
 		return
 	}
 
-	names = paginate(names, r)
+	names = paginate(w, r, base+"_catalog", names)
 	if names == nil {
 		names = []string{}
 	}
@@ -803,6 +917,11 @@ const (
 )
 
 func (h *Handler) dockerSearch(w http.ResponseWriter, r *http.Request) {
+	if auth.FromContext(r.Context()).Anonymous() {
+		dockerChallenge(w)
+		return
+	}
+
 	q := r.URL.Query()
 	query := strings.ToLower(q.Get("q"))
 
@@ -901,7 +1020,9 @@ func (h *Handler) readableImages(r *http.Request, only string) ([]string, error)
 	return slices.Compact(names), nil
 }
 
-func paginate(list []string, r *http.Request) []string {
+// paginate returns the page of the sorted list that the request asks for with n and last, and links to the next page at
+// address.
+func paginate(w http.ResponseWriter, r *http.Request, address string, list []string) []string {
 	if last := r.URL.Query().Get("last"); last != "" {
 		i, _ := slices.BinarySearch(list, last)
 		for i < len(list) && list[i] <= last {
@@ -913,6 +1034,18 @@ func paginate(list []string, r *http.Request) []string {
 
 	if n, err := strconv.Atoi(r.URL.Query().Get("n")); err == nil && n >= 0 && n < len(list) {
 		list = list[:n]
+
+		if n > 0 {
+			next := url.Values{
+				"n": {
+					strconv.Itoa(n),
+				},
+				"last": {
+					list[n-1],
+				},
+			}
+			w.Header().Set("Link", "<"+address+"?"+next.Encode()+">; rel=\"next\"")
+		}
 	}
 
 	return list

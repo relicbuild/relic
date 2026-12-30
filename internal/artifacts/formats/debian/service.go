@@ -16,6 +16,7 @@ import (
 	"relic/internal/artifacts/repository"
 	"relic/internal/artifacts/signingkey"
 	"relic/internal/platform/database"
+	"relic/internal/platform/objectstore"
 	"relic/internal/platform/telemetry"
 )
 
@@ -45,12 +46,19 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	indexes *indexcache.Cache[*Dist]
+	kept    *keptLists
 }
 
 // NewService returns a Service; it reads the control file of .deb files
 // deployed to Debian repositories, and remotes refresh dists/ like other
-// metadata.
-func NewService(db *database.DB, repos *repository.Service, keySvc *signingkey.Service, log *slog.Logger) *Service {
+// metadata. The lists of earlier Release files are kept in blobs.
+func NewService(
+	db *database.DB,
+	repos *repository.Service,
+	keySvc *signingkey.Service,
+	blobs objectstore.Store,
+	log *slog.Logger,
+) *Service {
 	s := &Service{
 		db:    db,
 		repos: repos,
@@ -61,6 +69,12 @@ func NewService(db *database.DB, repos *repository.Service, keySvc *signingkey.S
 	s.indexes = indexcache.New[*Dist](string(Format), indexcache.DefaultSettings, (*Dist).Size, func() time.Time {
 		return s.now()
 	})
+	s.kept = &keptLists{
+		blobs: blobs,
+		now: func() time.Time {
+			return s.now()
+		},
+	}
 	repos.RegisterHook(Format, s.indexPackage)
 	repos.RegisterMetadata(func(name string) bool {
 		return slices.Contains([]string{
@@ -139,6 +153,8 @@ type Dist struct {
 	Components, Architectures []string
 	Files                     map[string][]byte
 	Release                   []byte
+
+	hashes map[string]string
 }
 
 // Size is the bytes of d's files.
@@ -259,9 +275,7 @@ func (s *Service) buildDistribution(ctx context.Context, r repository.Repository
 		return nil, err
 	}
 
-	digest := sha256.Sum256(release(time.Time{}))
-
-	date, err := s.releaseDate(ctx, r.Name, dist, hex.EncodeToString(digest[:]), modified)
+	date, err := s.releaseDate(ctx, r.Name, dist, sha256Of(release(time.Time{})), modified)
 	if err != nil {
 		return nil, err
 	}
@@ -329,6 +343,7 @@ func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, 
 		Components:    sortedKeys(comps),
 		Architectures: archs,
 		Files:         map[string][]byte{},
+		hashes:        map[string]string{},
 	}
 
 	var files []IndexFile
@@ -352,6 +367,7 @@ func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, 
 
 			base := comp + "/binary-" + arch + "/Packages"
 			d.Files[base], d.Files[base+".gz"] = data, gz
+			d.hashes[base], d.hashes[base+".gz"] = sha256Of(data), sha256Of(gz)
 			files = append(files, IndexFile{
 				base,
 				data,
@@ -371,6 +387,12 @@ func assemble(label, dist string, paras map[string]map[string][]string) (*Dist, 
 	return d, func(date time.Time) []byte {
 		return Release(label, dist, d.Components, archs, files, date)
 	}, nil
+}
+
+func sha256Of(body []byte) string {
+	sum := sha256.Sum256(body)
+
+	return hex.EncodeToString(sum[:])
 }
 
 func (s *Service) localParagraphs(

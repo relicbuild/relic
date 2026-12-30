@@ -61,11 +61,14 @@ func (h *Handler) npmAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 		h.npmLogin(w, r)
 	case strings.HasPrefix(rest, "-/user/token/") && r.Method == http.MethodDelete:
 		h.npmLogout(w, r, strings.TrimPrefix(rest, "-/user/token/"))
+	case !h.RequireKnownRepository(w, r, repoKey):
+	case rest == "-/ping" && reads(r):
+		writeJSON(w, http.StatusOK, struct{}{})
 	case strings.HasPrefix(rest, "-/npm/v1/security/") && r.Method == http.MethodPost:
 		h.npmAudit(w, r, req, rest)
-	case rest == "-/npm/v1/keys" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+	case rest == "-/npm/v1/keys" && reads(r):
 		h.npmSigningKeys(w, r, req)
-	case strings.HasPrefix(rest, "-/npm/v1/attestations/") && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+	case strings.HasPrefix(rest, "-/npm/v1/attestations/") && reads(r):
 		h.npmAttestations(w, r, req, strings.TrimPrefix(rest, "-/npm/v1/attestations/"))
 	case rest == "-/v1/search" && r.Method == http.MethodGet:
 		h.npmSearch(w, r, req)
@@ -76,15 +79,27 @@ func (h *Handler) npmAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	}
 }
 
+func reads(r *http.Request) bool {
+	return r.Method == http.MethodGet || r.Method == http.MethodHead
+}
+
+func validNpmName(r *http.Request, name string) bool {
+	if reads(r) {
+		return npm.ReadableName(name)
+	}
+
+	return npm.ValidName(name)
+}
+
 func (h *Handler) npmPackageRequest(w http.ResponseWriter, r *http.Request, req npmRequest) {
 	name, tail, err := npmPackage(req.rest)
-	if err != nil || !npm.ValidName(name) {
+	if err != nil || !validNpmName(r, name) {
 		httperror.Write(w, r, http.StatusBadRequest, "invalid package name")
 		return
 	}
 
 	switch {
-	case tail == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+	case tail == "" && reads(r):
 		if !h.RequireRepo(w, r, RepoCheck{
 			req.repo,
 			name,
@@ -129,7 +144,7 @@ func (h *Handler) npmPackageRequest(w http.ResponseWriter, r *http.Request, req 
 	case strings.HasPrefix(tail, "-/") && strings.Contains(tail, "/-rev/") && r.Method == http.MethodDelete:
 		file, _, _ := strings.Cut(strings.TrimPrefix(tail, "-/"), "/-rev/")
 		h.npmDeleteTarball(w, r, req, name, file)
-	case strings.HasPrefix(tail, "-/") && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+	case strings.HasPrefix(tail, "-/") && reads(r):
 		// Scoped local tarballs repeat the scope: @s/p/-/@s/p-1.0.0.tgz.
 		file, err := url.PathUnescape(strings.TrimPrefix(tail, "-/"))
 		if err != nil {
@@ -141,9 +156,35 @@ func (h *Handler) npmPackageRequest(w http.ResponseWriter, r *http.Request, req 
 			Repo: req.repo,
 			Path: name + "/-/" + file,
 		})
+	case !strings.Contains(tail, "/") && reads(r):
+		h.npmManifest(w, r, req, name, tail)
 	default:
 		httperror.Write(w, r, http.StatusMethodNotAllowed, "unsupported npm request")
 	}
+}
+
+func (h *Handler) npmManifest(w http.ResponseWriter, r *http.Request, req npmRequest, name, escapedSelector string) {
+	selector, err := url.PathUnescape(escapedSelector)
+	if err != nil {
+		httperror.Write(w, r, http.StatusBadRequest, "invalid package version")
+		return
+	}
+
+	if !h.RequireRepo(w, r, RepoCheck{
+		req.repo,
+		name,
+		auth.ActionRead,
+	}) {
+		return
+	}
+
+	manifest, err := h.npm.Manifest(r.Context(), req.repo, name, selector, req.mount.base(r)+"/"+req.repo)
+	if err != nil {
+		h.npmError(w, r, err)
+		return
+	}
+
+	writeRegistryDocument(w, manifest)
 }
 
 func npmDocumentForm(accept []string) npm.Form {
@@ -331,7 +372,7 @@ func (h *Handler) npmDeleteTarball(w http.ResponseWriter, r *http.Request, req n
 
 func (h *Handler) npmDistTags(w http.ResponseWriter, r *http.Request, req npmRequest, rest string) {
 	name, tail, err := npmPackage(rest)
-	if err != nil || !npm.ValidName(name) || !strings.HasPrefix(tail, "dist-tags") {
+	if err != nil || !validNpmName(r, name) || !strings.HasPrefix(tail, "dist-tags") {
 		httperror.Write(w, r, http.StatusBadRequest, "invalid dist-tags request")
 		return
 	}
@@ -658,7 +699,7 @@ func (h *Handler) npmAttestations(w http.ResponseWriter, r *http.Request, req np
 func writeRegistryDocument(w http.ResponseWriter, document []byte) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(document) //nolint:gosec // G705: the upstream registry's JSON, served as JSON
+	_, _ = w.Write(document) //nolint:gosec // G705: a registry's JSON, served as JSON
 }
 
 func (h *Handler) npmAudit(w http.ResponseWriter, r *http.Request, req npmRequest, apiPath string) {

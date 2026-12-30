@@ -142,7 +142,7 @@ func (h *Handler) hfXetTokenIssue(
 		}
 
 		scope.repository, scope.access = target, hfXetAccessWrite
-	} else if !h.RequireRepo(w, r, RepoCheck{
+	} else if !h.hfRequireRepo(w, r, RepoCheck{
 		rp.Name,
 		scope.hubPath,
 		auth.ActionRead,

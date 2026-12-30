@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,8 +18,18 @@ func TestGoModuleProxy(t *testing.T) {
 		switch r.URL.Path {
 		case "/example.com/!upper/@v/list":
 			_, _ = io.WriteString(w, "v0.1.0\nv0.2.0\n")
+		case "/example.com/candidate/@v/list":
+			_, _ = io.WriteString(w, "v2.0.0-RC1\n")
+		case "/example.com/candidate/@v/v2.0.0-!r!c1.info":
+			_, _ = io.WriteString(w, `{"Version":"v2.0.0-RC1","Time":"2026-01-02T03:04:05Z"}`)
+		case "/example.com/candidate/@v/v2.0.0-!r!c1.mod":
+			_, _ = io.WriteString(w, "module example.com/candidate\n")
+		case "/example.com/candidate/@v/v2.0.0-!r!c1.zip":
+			_, _ = io.WriteString(w, "remote RC1 zip")
 		case "/example.com/!upper/@v/v0.2.0.info":
 			_, _ = io.WriteString(w, `{"Version":"v0.2.0","Time":"2026-01-02T03:04:05Z"}`)
+		case "/example.com/!upper/@v/main.info":
+			_, _ = io.WriteString(w, `{"Version":"v0.2.1-0.20260102030405-0123456789ab","Time":"2026-01-02T03:04:05Z"}`)
 		case "/example.com/!upper/@v/v0.2.0.mod":
 			_, _ = io.WriteString(w, "module example.com/Upper\n")
 		default:
@@ -75,6 +86,19 @@ func TestGoModuleProxy(t *testing.T) {
 			); resp.StatusCode != 201 {
 				t.Fatalf("deploy %s%s = %d", v, ext, resp.StatusCode)
 			}
+		}
+	}
+
+	for ext, body := range map[string]string{
+		".zip": "RC1 zip",
+		".mod": "module example.com/lib/rc\n",
+	} {
+		if resp, reply := do(t, srv, call{
+			method: "PUT",
+			path:   "/go/go-local/example.com/lib/rc/@v/v1.0.0-!r!c1" + ext,
+			body:   body,
+		}); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("deploy v1.0.0-!r!c1%s = %d %s", ext, resp.StatusCode, reply)
 		}
 	}
 
@@ -158,6 +182,84 @@ func TestGoModuleProxy(t *testing.T) {
 			"/artifactory/api/go/go/example.com/!upper/@v/v0.2.0.mod",
 			200,
 			"module example.com/Upper\n",
+		},
+		{
+			"remote branch through virtual",
+			"/artifactory/api/go/go/example.com/!upper/@v/main.info",
+			200,
+			`"Version":"v0.2.1-0.20260102030405-0123456789ab"`,
+		},
+		{
+			"branch without an upstream",
+			"/artifactory/api/go/go-local/example.com/lib/@v/main.info",
+			404,
+			"",
+		},
+		{
+			"branch as a module file",
+			"/artifactory/api/go/go/example.com/!upper/@v/main.mod",
+			404,
+			"",
+		},
+		{
+			"local list of a version with upper-case letters",
+			"/go/go-local/example.com/lib/rc/@v/list",
+			200,
+			"v1.0.0-RC1\n",
+		},
+		{
+			"latest is a version with upper-case letters",
+			"/go/go/example.com/lib/rc/@latest",
+			200,
+			`"Version":"v1.0.0-RC1"`,
+		},
+		{
+			"local info of a version with upper-case letters",
+			"/go/go-local/example.com/lib/rc/@v/v1.0.0-!r!c1.info",
+			200,
+			`"Version":"v1.0.0-RC1"`,
+		},
+		{
+			"mod of a version with upper-case letters through virtual",
+			"/go/go/example.com/lib/rc/@v/v1.0.0-!r!c1.mod",
+			200,
+			"module example.com/lib/rc\n",
+		},
+		{
+			"zip of a version with upper-case letters through virtual",
+			"/artifactory/api/go/go/example.com/lib/rc/@v/v1.0.0-!r!c1.zip",
+			200,
+			"RC1 zip",
+		},
+		{
+			"version with upper-case letters that is not encoded",
+			"/go/go/example.com/lib/rc/@v/v1.0.0-RC1.zip",
+			404,
+			"",
+		},
+		{
+			"remote latest is a version with upper-case letters",
+			"/go/go/example.com/candidate/@latest",
+			200,
+			`"Version":"v2.0.0-RC1"`,
+		},
+		{
+			"remote info of a version with upper-case letters",
+			"/go/go-remote/example.com/candidate/@v/v2.0.0-!r!c1.info",
+			200,
+			`"Time":"2026-01-02T03:04:05Z"`,
+		},
+		{
+			"remote mod of a version with upper-case letters",
+			"/go/go/example.com/candidate/@v/v2.0.0-!r!c1.mod",
+			200,
+			"module example.com/candidate\n",
+		},
+		{
+			"remote zip of a version with upper-case letters",
+			"/go/go/example.com/candidate/@v/v2.0.0-!r!c1.zip",
+			200,
+			"remote RC1 zip",
 		},
 		{
 			"upstream 410 is not found",
@@ -326,6 +428,23 @@ func TestGoModuleUploadedAtItsCaseEncodedPath(t *testing.T) {
 		},
 	)
 
+	for _, c := range []call{
+		{
+			method: "PUT",
+			path:   "/artifactory/api/security/users/publisher",
+			body:   `{"email":"publisher@example.com","password":"Publisher-pass-1"}`,
+		},
+		{
+			method: "POST",
+			path:   "/artifactory/api/v2/security/permissions/publishers",
+			body:   `{"name":"publishers","repo":{"repositories":["go-local"],"actions":{"users":{"publisher":["read","write"]}}}}`,
+		},
+	} {
+		if resp, body := do(t, srv, c); resp.StatusCode/100 != 2 {
+			t.Fatalf("%s %s = %d %s", c.method, c.path, resp.StatusCode, body)
+		}
+	}
+
 	for _, prefix := range []string{
 		"/go/go-local",
 		"/artifactory/api/go/go-local",
@@ -345,11 +464,82 @@ func TestGoModuleUploadedAtItsCaseEncodedPath(t *testing.T) {
 				}
 			}
 
+			for name, want := range map[string]int{
+				"v1.1.0-!r!c1.zip":     http.StatusCreated,
+				"v1.2.0-%21r%21c1.zip": http.StatusCreated,
+				"v1.3.0-RC1.zip":       http.StatusCreated,
+				"v1.3.zip":             http.StatusBadRequest,
+				"v1.3.0-!RC1.mod":      http.StatusBadRequest,
+				"v1.3.0-rc!1.info":     http.StatusBadRequest,
+			} {
+				if resp, reply := do(t, srv, call{
+					method: "PUT",
+					path:   module + "/@v/" + name,
+					body:   "zip",
+				}); resp.StatusCode != want {
+					t.Errorf("upload %s = %d %s, want %d", name, resp.StatusCode, reply, want)
+				}
+			}
+
 			if resp, body := do(t, srv, call{
 				method: "GET",
 				path:   module + "/@v/list",
-			}); resp.StatusCode != http.StatusOK || body != "v1.0.0\n" {
-				t.Errorf("list = %d %q, want v1.0.0", resp.StatusCode, body)
+			}); resp.StatusCode != http.StatusOK || body != "v1.0.0\nv1.1.0-RC1\nv1.2.0-RC1\nv1.3.0-RC1\n" {
+				t.Errorf("list = %d %q, want every accepted upload", resp.StatusCode, body)
+			}
+
+			for version, forms := range map[string][]string{
+				"v1.4.0-!r!c1": {
+					"v1.4.0-RC1",
+					"v1.4.0-!r!c1",
+				},
+				"v1.5.0-!r!c1": {
+					"v1.5.0-!r!c1",
+					"v1.5.0-RC1",
+				},
+			} {
+				for i, want := range []int{
+					http.StatusCreated,
+					http.StatusForbidden,
+				} {
+					if resp, reply := do(t, srv, call{
+						method: "PUT",
+						path:   module + "/@v/" + forms[i] + ".zip",
+						body:   "zip of " + forms[i],
+						noAuth: true,
+						headers: map[string]string{
+							"Authorization": "Basic " + base64.StdEncoding.EncodeToString(
+								[]byte("publisher:Publisher-pass-1"),
+							),
+						},
+					}); resp.StatusCode != want {
+						t.Errorf("upload %d, as %s = %d %s, want %d", i+1, forms[i], resp.StatusCode, reply, want)
+					}
+				}
+
+				if resp, body := do(t, srv, call{
+					method: "GET",
+					path:   module + "/@v/" + version + ".zip",
+				}); resp.StatusCode != http.StatusOK || body != "zip of "+forms[0] {
+					t.Errorf("%s = %d %q, want the first upload", version, resp.StatusCode, body)
+				}
+			}
+
+			if prefix != "/go/go-local" {
+				if resp, reply := do(t, srv, call{
+					method: "PUT",
+					path:   module + "/@v/v1.6.0-RC1.zip;go.version=v1.6.0-RC1",
+					body:   "zip",
+				}); resp.StatusCode != http.StatusCreated {
+					t.Errorf("upload with properties = %d %s, want 201", resp.StatusCode, reply)
+				}
+
+				if resp, body := do(t, srv, call{
+					method: "GET",
+					path:   module + "/@v/v1.6.0-!r!c1.zip",
+				}); resp.StatusCode != http.StatusOK || body != "zip" {
+					t.Errorf("upload with properties, read back = %d %q", resp.StatusCode, body)
+				}
 			}
 
 			if resp, body := do(t, srv, call{

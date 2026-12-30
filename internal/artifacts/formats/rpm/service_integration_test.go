@@ -4,6 +4,7 @@ package rpm
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -280,6 +281,260 @@ func TestRepodataHidesTheUpstreamPackagesPermissionsHide(t *testing.T) {
 		}) || doc.Count != 1 {
 			t.Errorf("%s lists %v (count %d), want shown only", kind, names, doc.Count)
 		}
+	}
+}
+
+func TestRepodataMergesTheFilesMembersPublish(t *testing.T) {
+	t.Parallel()
+
+	advisory := func(id, name string) string {
+		return "<update type=\"security\"><id>" + id + "</id><pkglist><collection><package name=\"" + name +
+			"\" version=\"2\" release=\"1\" epoch=\"0\" arch=\"noarch\"/></collection></pkglist></update>"
+	}
+	group := func(id, name string) string {
+		return "<group><id>" + id + "</id><name>" + id + "</name><packagelist><packagereq>" + name +
+			"</packagereq></packagelist></group>"
+	}
+
+	var ignored []error
+
+	upstreamFiles, err := Build([]Entry{
+		entry(t, testPackage{
+			name:    "shown",
+			version: "1.0",
+			release: "1",
+			arch:    "noarch",
+		}, "Packages/s/shown-1.0-1.noarch.rpm"),
+		entry(t, testPackage{
+			name:    "hidden",
+			version: "1.0",
+			release: "1",
+			arch:    "noarch",
+		}, "Packages/h/hidden-1.0-1.noarch.rpm"),
+	}, []UpstreamMetadata{
+		{
+			Published: PublishedFiles{
+				Advisories: []PublishedFile{
+					publishedText("updateinfo.xml", "<updates>"+advisory("UP-1", "shown")+advisory("UP-2", "hidden")+
+						"</updates>", &ignored),
+				},
+				Groups: []PublishedFile{
+					publishedText("comps.xml", "<comps>"+group("shown-group", "shown")+group("hidden-group", "hidden")+
+						"</comps>", &ignored),
+				},
+			},
+		},
+	}, time.Unix(1_700_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if body, ok := upstreamFiles[strings.TrimPrefix(r.URL.Path, "/repodata/")]; ok {
+			_, _ = w.Write(body)
+			return
+		}
+
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+
+	keepsHidden := virtualOf("rpm-keeps", 0, "rpm-local", "rpm-remote")
+	keepsHidden.Config.Virtual.LocalOnlyPatterns = []string{
+		"hidden",
+	}
+
+	f := newRPMFixture(t, localOf("rpm-local", 0), repository.Repository{
+		Name:   "rpm-remote",
+		Class:  repository.ClassRemote,
+		Format: repository.FormatRPM,
+		Config: repository.Config{
+			Remote: &repository.RemoteConfig{
+				URL: upstream.URL,
+			},
+		},
+	}, virtualOf("rpm", 0, "rpm-local", "rpm-remote"), keepsHidden)
+
+	f.deploy(t, "rpm-local", "", "own")
+	f.deploy(t, "rpm-local", "private", "secret")
+
+	for name, body := range map[string]string{
+		"lists/comps.xml": "<comps>" + group("own-group", "own") + group("secret-group", "secret") + "</comps>",
+		"lists/updateinfo.xml": "<updates>" + advisory("OWN-1", "own") + advisory("OWN-2", "secret") +
+			"</updates>",
+	} {
+		if _, err := f.repos.Deploy(t.Context(), repository.DeployInput{
+			Repository: "rpm-local",
+			Path:       name,
+			Body:       strings.NewReader(body),
+			Size:       int64(len(body)),
+			User:       "test",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	without := func(repo, hidden string) context.Context {
+		return repository.WithVisibility(t.Context(), hidingVisibility{
+			repo:   repo,
+			hidden: hidden,
+		})
+	}
+
+	if _, err := f.svc.Repodata(t.Context(), f.repository(t, "rpm"), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		name       string
+		ctx        context.Context //nolint:containedctx // one per case
+		repository string
+		advisories []string
+		groups     []string
+	}{
+		{
+			name:       "a local repository",
+			ctx:        t.Context(),
+			repository: "rpm-local",
+			advisories: []string{
+				"OWN-1",
+				"OWN-2",
+			},
+			groups: []string{
+				"own-group",
+				"secret-group",
+			},
+		},
+		{
+			name:       "a caller who may not see a local package",
+			ctx:        without("rpm-local", "private/"),
+			repository: "rpm-local",
+			advisories: []string{
+				"OWN-1",
+			},
+			groups: []string{
+				"own-group",
+			},
+		},
+		{
+			name:       "a caller who may not see a local package, through the virtual repository",
+			ctx:        without("rpm-local", "private/"),
+			repository: "rpm",
+			advisories: []string{
+				"OWN-1",
+				"UP-1",
+				"UP-2",
+			},
+			groups: []string{
+				"own-group",
+				"shown-group",
+				"hidden-group",
+			},
+		},
+		{
+			name:       "a caller who may not see the uploaded files",
+			ctx:        without("rpm-local", "lists/"),
+			repository: "rpm-local",
+		},
+		{
+			name:       "a caller who may not see the uploaded files, through the virtual repository",
+			ctx:        without("rpm-local", "lists/"),
+			repository: "rpm",
+			advisories: []string{
+				"UP-1",
+				"UP-2",
+			},
+			groups: []string{
+				"shown-group",
+				"hidden-group",
+			},
+		},
+		{
+			name:       "a virtual repository",
+			ctx:        t.Context(),
+			repository: "rpm",
+			advisories: []string{
+				"OWN-1",
+				"OWN-2",
+				"UP-1",
+				"UP-2",
+			},
+			groups: []string{
+				"own-group",
+				"secret-group",
+				"shown-group",
+				"hidden-group",
+			},
+		},
+		{
+			name:       "a name kept to local members",
+			ctx:        t.Context(),
+			repository: "rpm-keeps",
+			advisories: []string{
+				"OWN-1",
+				"OWN-2",
+				"UP-1",
+			},
+			groups: []string{
+				"own-group",
+				"secret-group",
+				"shown-group",
+			},
+		},
+		{
+			name:       "a caller who may not see a package",
+			ctx:        without("rpm-remote", "Packages/h/"),
+			repository: "rpm",
+			advisories: []string{
+				"OWN-1",
+				"OWN-2",
+				"UP-1",
+			},
+			groups: []string{
+				"own-group",
+				"secret-group",
+				"shown-group",
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			files, err := f.svc.Repodata(tt.ctx, f.repository(t, tt.repository), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			content := publishedContent(t, files)
+
+			for _, id := range []string{
+				"OWN-1",
+				"OWN-2",
+				"UP-1",
+				"UP-2",
+			} {
+				if got := strings.Contains(
+					content["updateinfo"],
+					">"+id+"<",
+				); got != slices.Contains(
+					tt.advisories,
+					id,
+				) {
+					t.Errorf("updateinfo has %s: %v", id, got)
+				}
+			}
+
+			for _, id := range []string{
+				"own-group",
+				"secret-group",
+				"shown-group",
+				"hidden-group",
+			} {
+				if got := strings.Contains(content["group"], "<id>"+id+"</id>"); got != slices.Contains(tt.groups, id) {
+					t.Errorf("group has %s: %v", id, got)
+				}
+			}
+		})
 	}
 }
 

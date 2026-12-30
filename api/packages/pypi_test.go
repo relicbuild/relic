@@ -81,3 +81,87 @@ func TestPreferredLatest(t *testing.T) {
 		})
 	}
 }
+
+func TestLatestReleaseIsNotAYankedOne(t *testing.T) {
+	t.Parallel()
+
+	offered := pypiFile{
+		Filename: "offered",
+	}
+	yanked := pypiFile{
+		Filename: "yanked",
+		Yanked:   true,
+	}
+
+	tests := []struct {
+		name     string
+		releases pypiReleases
+		want     string
+	}{
+		{
+			name: "none",
+		},
+		{
+			name: "the highest release",
+			releases: pypiReleases{
+				"1.9": {
+					offered,
+				},
+				"1.10": {
+					offered,
+				},
+			},
+			want: "1.10",
+		},
+		{
+			name: "a yanked release is passed over",
+			releases: pypiReleases{
+				"1.0": {
+					offered,
+				},
+				"1.1": {
+					yanked,
+				},
+				"1.2": {
+					yanked,
+					yanked,
+				},
+			},
+			want: "1.0",
+		},
+		{
+			name: "a release with one file left",
+			releases: pypiReleases{
+				"1.0": {
+					offered,
+				},
+				"1.1": {
+					yanked,
+					offered,
+				},
+			},
+			want: "1.1",
+		},
+		{
+			name: "yanked releases alone",
+			releases: pypiReleases{
+				"1.0": {
+					yanked,
+				},
+				"1.1": {
+					yanked,
+				},
+			},
+			want: "1.1",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := tt.releases.latest(); got != tt.want {
+				t.Errorf("latest = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -22,6 +22,7 @@ const (
 	gitLFSMaxObjects    = 1000
 	gitLFSMaxBatchBytes = 16 << 20
 	gitLFSMaxObjectSize = 64 << 30
+	gitLFSNoLocks       = "Relic does not support Git LFS file locking"
 )
 
 var gitLFSOid = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -61,13 +62,9 @@ func gitLFSError(w http.ResponseWriter, status int, message string) {
 }
 
 func (h *Handler) gitLFSRepository(w http.ResponseWriter, r *http.Request) (repository.Repository, bool) {
-	rp, err := h.repos.GetRepository(r.Context(), r.PathValue("repo"))
-	if err != nil || rp.Format != repository.FormatGitLFS {
+	return h.servedRepository(w, r, r.PathValue("repo"), repository.FormatGitLFS, func() {
 		gitLFSError(w, http.StatusNotFound, "Git LFS repository not found")
-		return repository.Repository{}, false
-	}
-
-	return rp, true
+	})
 }
 
 type gitLFSBatchObject struct {
@@ -133,7 +130,7 @@ func (h *Handler) gitLFSBatch(w http.ResponseWriter, r *http.Request, m Mount) {
 		if err != nil {
 			h.writeError(w, r, err)
 		} else {
-			gitLFSError(w, http.StatusForbidden, "missing '"+string(action)+"' permission on "+repoKey)
+			gitLFSError(w, http.StatusForbidden, "missing '"+string(action)+"' permission on "+rp.Name)
 		}
 
 		return
@@ -317,10 +314,7 @@ func (h *Handler) gitLFSVerifyLocks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	gitLFSJSON(w, http.StatusOK, map[string]any{
-		"ours":   []any{},
-		"theirs": []any{},
-	})
+	gitLFSError(w, http.StatusNotFound, gitLFSNoLocks)
 }
 
 func (h *Handler) gitLFSListLocks(w http.ResponseWriter, r *http.Request) {
@@ -335,7 +329,7 @@ func (h *Handler) gitLFSListLocks(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) gitLFSNotFound(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/locks") {
-		gitLFSError(w, http.StatusNotImplemented, "Relic does not support Git LFS file locking")
+		gitLFSError(w, http.StatusNotImplemented, gitLFSNoLocks)
 		return
 	}
 

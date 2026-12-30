@@ -251,7 +251,12 @@ func Release(label, dist string, components, archs []string, files []IndexFile, 
 		dist,
 		now.UTC().Format(time.RFC1123Z),
 	)
-	fmt.Fprintf(&b, "Architectures: %s\nComponents: %s\n", strings.Join(archs, " "), strings.Join(components, " "))
+	fmt.Fprintf(
+		&b,
+		"Acquire-By-Hash: yes\nArchitectures: %s\nComponents: %s\n",
+		strings.Join(archs, " "),
+		strings.Join(components, " "),
+	)
 
 	//nolint:gosec // format
 	//nolint:gosec // format

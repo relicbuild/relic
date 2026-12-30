@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"os"
@@ -28,9 +29,10 @@ func (h *Handler) pypiAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest := strings.TrimPrefix(r.URL.Path, m.Prefix)
 	repoKey, rest, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != pypi.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, pypi.Format, func() {
 		httperror.Write(w, r, http.StatusNotFound, "repository not found")
+	})
+	if !isServed {
 		return
 	}
 
@@ -136,6 +138,10 @@ func (h *Handler) pypiProject(w http.ResponseWriter, r *http.Request, rp reposit
 		attrs := ""
 		if l.RequiresPython != "" {
 			attrs = fmt.Sprintf(" data-requires-python=\"%s\"", html.EscapeString(l.RequiresPython))
+		}
+
+		if l.Yanked {
+			attrs += fmt.Sprintf(" data-yanked=\"%s\"", html.EscapeString(l.YankedReason))
 		}
 
 		fmt.Fprintf(&b, "<a href=\"%s\"%s>%s</a><br/>\n", html.EscapeString(href), attrs, html.EscapeString(l.File))
@@ -380,6 +386,35 @@ type pypiFile struct {
 	Digests        map[string]string `json:"digests"`
 	PackageType    string            `json:"packagetype"`
 	RequiresPython *string           `json:"requires_python"`
+	Yanked         bool              `json:"yanked"`
+	YankedReason   *string           `json:"yanked_reason"`
+}
+
+type pypiRelease []pypiFile
+
+func (files pypiRelease) yanked() bool {
+	return len(files) > 0 && !slices.ContainsFunc(files, func(f pypiFile) bool {
+		return !f.Yanked
+	})
+}
+
+type pypiReleases map[string]pypiRelease
+
+func (releases pypiReleases) latest() string {
+	latest := ""
+
+	for _, version := range slices.Sorted(maps.Keys(releases)) {
+		yanked, latestYanked := releases[version].yanked(), releases[latest].yanked()
+
+		switch {
+		case latest == "", latestYanked && !yanked:
+			latest = version
+		case yanked == latestYanked && preferredLatest(version, latest):
+			latest = version
+		}
+	}
+
+	return latest
 }
 
 type pypiJSONDoc struct {
@@ -387,9 +422,11 @@ type pypiJSONDoc struct {
 		Name           string  `json:"name"`
 		Version        string  `json:"version"`
 		RequiresPython *string `json:"requires_python"`
+		Yanked         bool    `json:"yanked"`
+		YankedReason   *string `json:"yanked_reason"`
 	} `json:"info"`
-	URLs     []pypiFile            `json:"urls"`
-	Releases map[string][]pypiFile `json:"releases,omitempty"`
+	URLs     pypiRelease  `json:"urls"`
+	Releases pypiReleases `json:"releases,omitempty"`
 }
 
 func (h *Handler) pypiJSON(w http.ResponseWriter, r *http.Request, rp repository.Repository, name, version string) {
@@ -423,8 +460,7 @@ func (h *Handler) pypiJSON(w http.ResponseWriter, r *http.Request, rp repository
 		up = "../../../"
 	}
 
-	releases := map[string][]pypiFile{}
-	latest := ""
+	releases := pypiReleases{}
 
 	for _, l := range links {
 		_, v, ok := pypi.ParseFilename(l.File)
@@ -457,16 +493,19 @@ func (h *Handler) pypiJSON(w http.ResponseWriter, r *http.Request, rp repository
 			f.RequiresPython = &l.RequiresPython
 		}
 
-		releases[v] = append(releases[v], f)
-		if latest == "" || preferredLatest(v, latest) {
-			latest = v
+		if l.Yanked {
+			f.Yanked, f.YankedReason = true, &l.YankedReason
 		}
+
+		releases[v] = append(releases[v], f)
 	}
 
 	var doc pypiJSONDoc
 
 	doc.Info.Name = norm
+
 	if version == "" {
+		latest := releases.latest()
 		doc.Info.Version, doc.URLs, doc.Releases = latest, releases[latest], releases
 	} else {
 		files, ok := releases[version]
@@ -479,11 +518,15 @@ func (h *Handler) pypiJSON(w http.ResponseWriter, r *http.Request, rp repository
 	}
 
 	if doc.URLs == nil {
-		doc.URLs = []pypiFile{}
+		doc.URLs = pypiRelease{}
 	}
 
 	if len(doc.URLs) > 0 {
 		doc.Info.RequiresPython = doc.URLs[0].RequiresPython
+	}
+
+	if doc.URLs.yanked() {
+		doc.Info.Yanked, doc.Info.YankedReason = true, doc.URLs[0].YankedReason
 	}
 
 	writeJSON(w, http.StatusOK, doc)

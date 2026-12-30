@@ -4,8 +4,8 @@ package npm_test
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -289,6 +289,84 @@ func TestRemotePackumentFollowsEachCaller(t *testing.T) {
 		t.Errorf("unrestricted packument once 1.1.0 is no longer refused = %+v", after)
 	}
 
+	for _, tt := range []struct {
+		name     string
+		ctx      context.Context //nolint:containedctx // the caller of one case
+		selector string
+		want     string
+	}{
+		{
+			name:     "a version",
+			ctx:      t.Context(),
+			selector: "1.0.0",
+			want:     "1.0.0",
+		},
+		{
+			name:     "latest, whose version is cooling down",
+			ctx:      t.Context(),
+			selector: "latest",
+			want:     "1.1.0",
+		},
+		{
+			name:     "another tag",
+			ctx:      t.Context(),
+			selector: "legacy",
+			want:     "1.0.0",
+		},
+		{
+			name:     "a version cooling down",
+			ctx:      t.Context(),
+			selector: "1.2.0",
+		},
+		{
+			name:     "an unknown tag",
+			ctx:      t.Context(),
+			selector: "next",
+		},
+		{
+			name: "a version the caller may not read",
+			ctx: repository.WithVisibility(t.Context(), hiddenPaths{
+				"@acme/pad/-/pad-1.0.0.tgz": true,
+			}),
+			selector: "1.0.0",
+		},
+	} {
+		body, err := svc.Manifest(tt.ctx, "npmjs", "@acme/pad", tt.selector, "http://relic/npm/npmjs")
+		if tt.want == "" {
+			if !errors.Is(err, npm.ErrNotFound) {
+				t.Errorf("manifest of %s = %s, %v; want ErrNotFound", tt.name, body, err)
+			}
+
+			continue
+		}
+
+		var manifest struct {
+			Version string `json:"version"`
+			Dist    struct {
+				Tarball string `json:"tarball"`
+			} `json:"dist"`
+		}
+
+		if err != nil || json.Unmarshal(body, &manifest) != nil || manifest.Version != tt.want ||
+			manifest.Dist.Tarball != "http://relic/npm/npmjs/@acme/pad/-/pad-"+tt.want+".tgz" {
+			t.Errorf("manifest of %s = %s, %v; want %s through Relic", tt.name, body, err, tt.want)
+		}
+	}
+
+	repos.SetVersionGate(refusedVersions{
+		"1.0.0": true,
+	}.gate)
+
+	if body, err := svc.Manifest(
+		t.Context(),
+		"npmjs",
+		"@acme/pad",
+		"1.0.0",
+		"http://relic/npm/npmjs",
+	); !errors.Is(err, npm.ErrNotFound) {
+		t.Errorf("manifest of a refused version = %s, %v; want ErrNotFound", body, err)
+	}
+
 	if ok, err := svc.Offers(t.Context(), "npmjs", "@acme/pad", "1.2.0"); ok || err != nil {
 		t.Errorf("offers a cooling-down version = %v, %v", ok, err)
 	}
@@ -321,7 +399,7 @@ func TestAbbreviatedPackument(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tarball := base64.StdEncoding.EncodeToString([]byte("tarball"))
+	tarball := encodedTarball(t, "module.exports = 1")
 	if err := svc.Publish(t.Context(), "npm-local", publishDocument(t, `{"name":"demo","versions":{
 	  "1.0.0":{"name":"demo","version":"1.0.0","readme":"long","scripts":{"test":"t"},"bin":{"demo":"cli.js"},
 	    "dist":{"tarball":"http://relic/npm/demo/-/demo-1.0.0.tgz"}}},

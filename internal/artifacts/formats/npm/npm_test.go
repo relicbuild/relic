@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -27,6 +28,51 @@ func TestValidName(t *testing.T) {
 	} {
 		if got := ValidName(name); got != want {
 			t.Errorf("ValidName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestReadableName(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]bool{
+		"lodash":                 true,
+		"JSONStream":             true,
+		"@Scope/Pkg":             true,
+		"":                       false,
+		"../JSONStream":          false,
+		"A/B":                    false,
+		"A%2fB":                  false,
+		"-A":                     false,
+		"A\nB":                   false,
+		strings.Repeat("A", 215): false,
+	} {
+		if got := ReadableName(name); got != want {
+			t.Errorf("ReadableName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestValidVersionNumber(t *testing.T) {
+	t.Parallel()
+
+	for version, want := range map[string]bool{
+		"1.0.0":              true,
+		"1.0.0-rc.1":         true,
+		"1.0.0+build.5":      true,
+		"1.0.0-rc.1+build.5": true,
+		"":                   false,
+		"abc":                false,
+		"1":                  false,
+		"1.0":                false,
+		"v1.0.0":             false,
+		"01.0.0":             false,
+		"1.0.0/../2":         false,
+		"1.0.0 ":             false,
+		"1.0.0.0":            false,
+	} {
+		if got := validVersionNumber(version); got != want {
+			t.Errorf("validVersionNumber(%q) = %v, want %v", version, got, want)
 		}
 	}
 }

@@ -71,6 +71,9 @@ func (h *Handler) rpmRepodata(w http.ResponseWriter, r *http.Request, t Target) 
 		}
 
 		contentType = "application/gzip"
+		if strings.HasSuffix(file, ".xml") {
+			contentType = "text/xml; charset=utf-8"
+		}
 	}
 
 	writeRepodataFile(w, r, contentType, body)

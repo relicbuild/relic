@@ -202,6 +202,7 @@ func TestPackagesAndRelease(t *testing.T) {
 	)
 	for _, want := range []string{
 		"Suite: bookworm\n",
+		"Acquire-By-Hash: yes\n",
 		"Components: main\n",
 		"Architectures: amd64\n",
 		"SHA256:\n ",

@@ -442,3 +442,265 @@ func TestConanRepository(t *testing.T) {
 		t.Error("the remote search never reached the upstream")
 	}
 }
+
+func TestConanVirtualMembers(t *testing.T) {
+	t.Parallel()
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/conans/cover/1.0/_/_/latest":
+			_, _ = w.Write([]byte(`{"revision":"public","time":"2099-01-01T00:00:00Z"}`))
+		case "/v2/conans/cover/1.0/_/_/revisions":
+			_, _ = w.Write([]byte(`{"revisions":[{"revision":"public","time":"2099-01-01T00:00:00Z"}]}`))
+		case "/v2/conans/zlib/1.3/_/_/latest":
+			_, _ = w.Write([]byte(`{"revision":"zlib1","time":"2026-01-01T00:00:00Z"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(upstream.Close)
+
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+
+	webPage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("<html>maintenance</html>"))
+	}))
+	t.Cleanup(webPage.Close)
+
+	srv := server(t)
+
+	for _, repo := range []struct {
+		name, config string
+	}{
+		{
+			name:   "local-a",
+			config: `{"rclass":"local","packageType":"conan"}`,
+		},
+		{
+			name:   "local-b",
+			config: `{"rclass":"local","packageType":"conan"}`,
+		},
+		{
+			name:   "public",
+			config: `{"rclass":"remote","packageType":"conan","url":"` + upstream.URL + `"}`,
+		},
+		{
+			name:   "broken",
+			config: `{"rclass":"remote","packageType":"conan","url":"` + broken.URL + `"}`,
+		},
+		{
+			name:   "web-page",
+			config: `{"rclass":"remote","packageType":"conan","url":"` + webPage.URL + `"}`,
+		},
+		{
+			name:   "a-first",
+			config: `{"rclass":"virtual","packageType":"conan","repositories":["local-a","local-b","public"]}`,
+		},
+		{
+			name:   "b-first",
+			config: `{"rclass":"virtual","packageType":"conan","repositories":["local-b","local-a","public"]}`,
+		},
+		{
+			name:   "nested",
+			config: `{"rclass":"virtual","packageType":"conan","repositories":["a-first"]}`,
+		},
+		{
+			name:   "nested-twice",
+			config: `{"rclass":"virtual","packageType":"conan","repositories":["nested"]}`,
+		},
+		{
+			name:   "with-broken",
+			config: `{"rclass":"virtual","packageType":"conan","repositories":["broken","local-a"]}`,
+		},
+	} {
+		createChecksumRepository(t, srv, repo.name, repo.config)
+	}
+
+	for _, upload := range []struct {
+		repo, path string
+	}{
+		{
+			repo: "local-a",
+			path: "/revisions/first/files/conanfile.py",
+		},
+		{
+			repo: "local-a",
+			path: "/revisions/first/files/conanmanifest.txt",
+		},
+		{
+			repo: "local-b",
+			path: "/revisions/second/files/conanmanifest.txt",
+		},
+		{
+			repo: "local-b",
+			path: "/revisions/first/packages/pid1/revisions/p1/files/conanmanifest.txt",
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "PUT",
+			path:   "/conan/" + upload.repo + "/v2/conans/cover/1.0/_/_" + upload.path,
+			body:   upload.repo + upload.path,
+		}); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("upload %s to %s = %d %s", upload.path, upload.repo, resp.StatusCode, body)
+		}
+	}
+
+	const cover = "/v2/conans/cover/1.0/_/_"
+
+	for _, tt := range []struct {
+		name, repo, path string
+		status           int
+		want             string
+	}{
+		{
+			name:   "the first member answers, not the newest revision",
+			repo:   "a-first",
+			path:   cover + "/latest",
+			status: http.StatusOK,
+			want:   `{"revision":"first"`,
+		},
+		{
+			name:   "another order gives another member's revision",
+			repo:   "b-first",
+			path:   cover + "/latest",
+			status: http.StatusOK,
+			want:   `{"revision":"second"`,
+		},
+		{
+			name:   "a later member answers for a recipe the first ones lack",
+			repo:   "a-first",
+			path:   "/v2/conans/zlib/1.3/_/_/latest",
+			status: http.StatusOK,
+			want:   `{"revision":"zlib1"`,
+		},
+		{
+			name:   "a later member answers for a package the first ones lack",
+			repo:   "a-first",
+			path:   cover + "/revisions/first/packages/pid1/latest",
+			status: http.StatusOK,
+			want:   `{"revision":"p1"`,
+		},
+		{
+			name:   "a virtual repository in another one",
+			repo:   "nested",
+			path:   cover + "/latest",
+			status: http.StatusOK,
+			want:   `{"revision":"first"`,
+		},
+		{
+			name:   "a file two virtual repositories down",
+			repo:   "nested-twice",
+			path:   cover + "/revisions/first/files/conanfile.py",
+			status: http.StatusOK,
+			want:   "local-a/revisions/first/files/conanfile.py",
+		},
+		{
+			name:   "a search two virtual repositories down",
+			repo:   "nested-twice",
+			path:   "/v2/conans/search?q=cover*",
+			status: http.StatusOK,
+			want:   "cover/1.0@_/_",
+		},
+		{
+			name:   "a missing recipe",
+			repo:   "a-first",
+			path:   "/v2/conans/missing/1.0/_/_/latest",
+			status: http.StatusNotFound,
+		},
+		{
+			name:   "latest of a remote that is down",
+			repo:   "broken",
+			path:   cover + "/latest",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "revisions of a remote that is down",
+			repo:   "broken",
+			path:   cover + "/revisions",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "packages of a remote that is down",
+			repo:   "broken",
+			path:   cover + "/revisions/first/search",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "files of a remote that is down",
+			repo:   "broken",
+			path:   cover + "/revisions/first/files",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "a file of a remote that is down",
+			repo:   "broken",
+			path:   cover + "/revisions/first/files/conanfile.py",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "a search of a remote that is down",
+			repo:   "broken",
+			path:   "/v2/conans/search?q=cover*",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "a remote that answers with a web page",
+			repo:   "web-page",
+			path:   cover + "/latest",
+			status: http.StatusBadGateway,
+		},
+		{
+			name:   "a member has the recipe while another is down",
+			repo:   "with-broken",
+			path:   cover + "/latest",
+			status: http.StatusOK,
+			want:   `{"revision":"first"`,
+		},
+		{
+			name:   "a search with results while a member is down",
+			repo:   "with-broken",
+			path:   "/v2/conans/search?q=cover*",
+			status: http.StatusOK,
+			want:   "cover/1.0@_/_",
+		},
+		{
+			name:   "no member has the recipe while one is down",
+			repo:   "with-broken",
+			path:   "/v2/conans/missing/1.0/_/_/latest",
+			status: http.StatusBadGateway,
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "GET",
+			path:   "/conan/" + tt.repo + tt.path,
+		}); resp.StatusCode != tt.status || !strings.Contains(body, tt.want) {
+			t.Errorf("%s: %d %s, want %d with %q", tt.name, resp.StatusCode, body, tt.status, tt.want)
+		}
+	}
+
+	_, body := do(t, srv, call{
+		method: "GET",
+		path:   "/conan/a-first" + cover + "/revisions",
+	})
+
+	var listed struct {
+		Revisions []struct {
+			Revision string `json:"revision"`
+		} `json:"revisions"`
+	}
+	if err := json.Unmarshal([]byte(body), &listed); err != nil {
+		t.Fatal(err)
+	}
+
+	order := make([]string, 0, len(listed.Revisions))
+	for _, r := range listed.Revisions {
+		order = append(order, r.Revision)
+	}
+
+	if got := strings.Join(order, " "); got != "first second public" {
+		t.Errorf("revisions = %s, want them in member order: first second public", got)
+	}
+}

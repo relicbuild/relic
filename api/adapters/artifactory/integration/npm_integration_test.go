@@ -204,6 +204,93 @@ func TestNpmRegistry(t *testing.T) {
 		t.Errorf("dist = %+v", v.Dist)
 	}
 
+	for _, tt := range []struct {
+		name, path string
+		status     int
+		version    string
+	}{
+		{
+			name:    "a version",
+			path:    "/left-pad/1.0.0",
+			status:  200,
+			version: "1.0.0",
+		},
+		{
+			name:    "a tag",
+			path:    "/left-pad/latest",
+			status:  200,
+			version: "1.1.0",
+		},
+		{
+			name:    "a version of a scoped package",
+			path:    "/@acme/ui/2.0.0",
+			status:  200,
+			version: "2.0.0",
+		},
+		{
+			name:    "a tag of a scoped package with an escaped name",
+			path:    "/@acme%2fui/latest",
+			status:  200,
+			version: "2.0.0",
+		},
+		{
+			name:   "an unknown version",
+			path:   "/left-pad/9.9.9",
+			status: 404,
+		},
+		{
+			name:   "a version of an unknown package",
+			path:   "/nope/1.0.0",
+			status: 404,
+		},
+	} {
+		var manifest struct {
+			Version string `json:"version"`
+			Dist    struct {
+				Tarball string `json:"tarball"`
+			} `json:"dist"`
+		}
+
+		code := getJSON(t, srv, base+tt.path, &manifest)
+		if code != tt.status || manifest.Version != tt.version {
+			t.Errorf("%s: %s = %d %+v, want %d %s", tt.name, tt.path, code, manifest, tt.status, tt.version)
+		}
+
+		if code == 200 && !strings.Contains(manifest.Dist.Tarball, "/artifactory/api/npm/npm-local/") {
+			t.Errorf("%s: tarball %s, want it through Relic", tt.name, manifest.Dist.Tarball)
+		}
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   base + "/left-pad/1.0.0",
+		body:   "{}",
+	}); resp.StatusCode != 405 {
+		t.Errorf("PUT of a version = %d %s, want 405", resp.StatusCode, body)
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "GET",
+		path:   base + "/-/ping?write=true",
+	}); resp.StatusCode != 200 || strings.TrimSpace(body) != "{}" {
+		t.Errorf("ping = %d %s, want 200 {}", resp.StatusCode, body)
+	}
+
+	if resp, _ := do(t, srv, call{
+		method: "GET",
+		path:   "/artifactory/api/npm/no-such-repository/-/ping",
+	}); resp.StatusCode != 404 {
+		t.Errorf("ping of an unknown repository = %d, want 404", resp.StatusCode)
+	}
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   base + "/LeftPad",
+		body:   publishDoc("LeftPad", "1.0.0", npmTarball(t, "LeftPad", "1.0.0")),
+	}); resp.StatusCode != 400 {
+		t.Errorf("publish of a new name with upper case letters = %d %s, want 400", resp.StatusCode, body)
+	}
+
 	resp, body := do(t, srv, call{
 		method: "GET",
 		path:   base + "/left-pad/-/left-pad-1.0.0.tgz",
@@ -607,6 +694,13 @@ func TestNpmRemoteAndVirtual(t *testing.T) {
 			)
 		case "/upstream-pkg/-/upstream-pkg-3.0.0.tgz":
 			_, _ = w.Write(tgz)
+		case "/JSONStream":
+			_, _ = io.WriteString(
+				w,
+				`{"name":"JSONStream","dist-tags":{"latest":"1.3.5"},"versions":{"1.3.5":{"name":"JSONStream","version":"1.3.5","dist":{"tarball":"`+upstreamURL+`/JSONStream/-/JSONStream-1.3.5.tgz"}}}}`,
+			)
+		case "/JSONStream/-/JSONStream-1.3.5.tgz":
+			_, _ = w.Write(npmTarball(t, "JSONStream", "1.3.5"))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -671,6 +765,7 @@ func TestNpmRemoteAndVirtual(t *testing.T) {
 	for _, name := range []string{
 		"local-pkg",
 		"upstream-pkg",
+		"JSONStream",
 	} {
 		var d packument
 		if code := getJSON(t, srv, "/artifactory/api/npm/npm/"+name, &d); code != 200 || len(d.Versions) != 1 {
@@ -689,6 +784,87 @@ func TestNpmRemoteAndVirtual(t *testing.T) {
 			}); resp.StatusCode != 200 {
 				t.Errorf("GET %s = %d", path, resp.StatusCode)
 			}
+		}
+	}
+
+	var selected struct {
+		Version string `json:"version"`
+	}
+	if code := getJSON(t, srv, "/npm/npm-remote/JSONStream/latest", &selected); code != 200 ||
+		selected.Version != "1.3.5" {
+		t.Errorf("latest manifest of the remote's JSONStream = %d %+v", code, selected)
+	}
+
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(down.Close)
+
+	for _, r := range []struct {
+		name, config string
+	}{
+		{
+			name:   "npm-down",
+			config: `{"rclass":"remote","packageType":"npm","url":"` + down.URL + `"}`,
+		},
+		{
+			name:   "npm-with-down",
+			config: `{"rclass":"virtual","packageType":"npm","repositories":["npm-local","npm-down"]}`,
+		},
+		{
+			name:   "npm-with-both",
+			config: `{"rclass":"virtual","packageType":"npm","repositories":["npm-down","npm-local","npm-remote"]}`,
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "PUT",
+			path:   "/artifactory/api/repositories/" + r.name,
+			body:   r.config,
+		}); resp.StatusCode/100 != 2 {
+			t.Fatalf("create %s = %d %s", r.name, resp.StatusCode, body)
+		}
+	}
+
+	for _, tt := range []struct {
+		name, path string
+		status     int
+	}{
+		{
+			name:   "a package of a remote that fails",
+			path:   "npm-down/upstream-pkg",
+			status: 502,
+		},
+		{
+			name:   "a package no member has while a remote fails",
+			path:   "npm-with-down/upstream-pkg",
+			status: 502,
+		},
+		{
+			name:   "a version of it",
+			path:   "npm-with-down/upstream-pkg/3.0.0",
+			status: 502,
+		},
+		{
+			name:   "a package another member has",
+			path:   "npm-with-down/local-pkg",
+			status: 200,
+		},
+		{
+			name:   "a package the next remote has",
+			path:   "npm-with-both/upstream-pkg",
+			status: 200,
+		},
+		{
+			name:   "a package no working member has",
+			path:   "npm/nope",
+			status: 404,
+		},
+	} {
+		if resp, body := do(t, srv, call{
+			method: "GET",
+			path:   "/artifactory/api/npm/" + tt.path,
+		}); resp.StatusCode != tt.status {
+			t.Errorf("%s = %d %s, want %d", tt.name, resp.StatusCode, body, tt.status)
 		}
 	}
 

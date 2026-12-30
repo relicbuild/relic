@@ -1,6 +1,8 @@
 package packages
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -21,9 +23,10 @@ func (h *Handler) gemsAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest := strings.TrimPrefix(r.URL.Path, m.Prefix)
 	repoKey, rest, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != gems.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, gems.Format, func() {
 		httperror.Write(w, r, http.StatusNotFound, "repository not found")
+	})
+	if !isServed {
 		return
 	}
 
@@ -68,32 +71,12 @@ func (h *Handler) gemsAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 			h.dockerStream(w, r, item)
 		}
 	case rest == "versions":
-		locals, err := h.gems.Locals(r.Context(), rp)
+		versions, err := h.gems.Versions(r.Context(), rp)
 		if h.gemsFail(w, r, err) {
 			return
 		}
 
-		infos := map[string][]byte{}
-		for _, spec := range locals {
-			if _, ok := infos[spec.Name]; !ok {
-				infos[spec.Name], _ = h.gems.Info(r.Context(), rp, spec.Name, locals)
-			}
-		}
-
-		body, err := h.gems.Versions(r.Context(), rp, locals, infos)
-		if h.gemsFail(w, r, err) {
-			return
-		}
-
-		defer func() {
-			_ = body.Close()
-		}()
-
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-
-		if r.Method != http.MethodHead {
-			_, _ = io.Copy(w, body)
-		}
+		serveGemsIndex(w, r, versions)
 	case strings.HasPrefix(rest, "info/"):
 		name := strings.TrimPrefix(rest, "info/")
 
@@ -107,7 +90,7 @@ func (h *Handler) gemsAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 			return
 		}
 
-		writeBody(w, r, "text/plain; charset=utf-8", info)
+		serveGemsIndex(w, r, gems.NewIndexFile(info))
 	case rest == "specs.4.8.gz" || rest == "latest_specs.4.8.gz" || rest == "prerelease_specs.4.8.gz":
 		locals, err := h.gems.Locals(r.Context(), rp)
 		if h.gemsFail(w, r, err) {
@@ -128,6 +111,22 @@ func (h *Handler) gemsAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func serveGemsIndex(w http.ResponseWriter, r *http.Request, file gems.IndexFile) {
+	content := file.Reader(r.Context())
+
+	defer func() {
+		_ = content.Close()
+	}()
+
+	digest := base64.StdEncoding.EncodeToString(file.SHA256)
+
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("ETag", `"`+hex.EncodeToString(file.MD5)+`"`)
+	w.Header().Set("Digest", "sha-256="+digest)
+	w.Header().Set("Repr-Digest", "sha-256=:"+digest+":")
+	http.ServeContent(w, r, "", time.Time{}, content)
 }
 
 func (h *Handler) gemsSpecsIndex(

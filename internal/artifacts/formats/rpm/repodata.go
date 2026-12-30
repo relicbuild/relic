@@ -2,9 +2,6 @@ package rpm
 
 import (
 	"bytes"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -27,14 +24,16 @@ type Entry struct {
 	Modified int64
 }
 
-// UpstreamMetadata opens a remote repository's decompressed primary,
-// filelists and other metadata.
+// UpstreamMetadata opens a member's decompressed primary, filelists and other
+// metadata, and the further files the member publishes. A member without
+// package metadata of its own leaves the first three nil.
 type UpstreamMetadata struct {
 	Primary   func() (io.ReadCloser, error)
 	Filelists func() (io.ReadCloser, error)
 	Other     func() (io.ReadCloser, error)
 	// Hidden are the package IDs (pkgid checksums) left out.
-	Hidden map[string]bool
+	Hidden    map[string]bool
+	Published PublishedFiles
 }
 
 // Repodata is a generated repodata folder: its files by name.
@@ -90,18 +89,22 @@ var metadataKinds = []metadataKind{
 
 type dataFile struct {
 	kind         string
-	compressed   []byte
+	name         string
+	body         []byte
 	checksum     string
 	openChecksum string
 	openSize     int64
 }
 
+func (d dataFile) location() string { return d.checksum + "-" + d.name }
+
 // Build generates the repodata of entries and of the upstream repositories'
 // metadata, which keeps each upstream package's location.
 func Build(entries []Entry, upstreams []UpstreamMetadata, now time.Time) (Repodata, error) {
-	files := Repodata{}
-
-	var data []dataFile
+	var (
+		data      []dataFile
+		published PublishedFiles
+	)
 
 	for _, k := range metadataKinds {
 		d, err := k.build(entries, upstreams)
@@ -109,17 +112,30 @@ func Build(entries []Entry, upstreams []UpstreamMetadata, now time.Time) (Repoda
 			return nil, fmt.Errorf("%s: %w", k.name, err)
 		}
 
-		files[repodataName(d)] = d.compressed
 		data = append(data, d)
 	}
 
-	files[RepoMD] = repoMD(data, now)
+	for _, u := range upstreams {
+		published.Advisories = append(published.Advisories, u.Published.Advisories...)
+		published.Groups = append(published.Groups, u.Published.Groups...)
+		published.Modules = append(published.Modules, u.Published.Modules...)
+	}
+
+	merged, err := published.merged()
+	if err != nil {
+		return nil, err
+	}
+
+	data = append(data, merged...)
+	files := Repodata{
+		RepoMD: repoMD(data, now),
+	}
+
+	for _, d := range data {
+		files[d.location()] = d.body
+	}
 
 	return files, nil
-}
-
-func repodataName(d dataFile) string {
-	return d.checksum + "-" + d.kind + ".xml.gz"
 }
 
 type upstreamSource struct {
@@ -171,13 +187,7 @@ func (k metadataKind) build(entries []Entry, upstreams []UpstreamMetadata) (data
 		total += max(count-len(u.Hidden), 0)
 	}
 
-	var compressed bytes.Buffer
-
-	gz := gzip.NewWriter(&compressed)
-	openHash := sha256.New()
-	out := &countingWriter{
-		w: io.MultiWriter(gz, openHash),
-	}
+	out := newCompressedFile()
 
 	_, _ = fmt.Fprintf(
 		out,
@@ -202,23 +212,7 @@ func (k metadataKind) build(entries []Entry, upstreams []UpstreamMetadata) (data
 
 	_, _ = fmt.Fprintf(out, "</%s>\n", k.root)
 
-	if out.err != nil {
-		return dataFile{}, out.err
-	}
-
-	if err := gz.Close(); err != nil {
-		return dataFile{}, err
-	}
-
-	sum := sha256.Sum256(compressed.Bytes())
-
-	return dataFile{
-		kind:         k.name,
-		compressed:   compressed.Bytes(),
-		checksum:     hex.EncodeToString(sum[:]),
-		openChecksum: hex.EncodeToString(openHash.Sum(nil)),
-		openSize:     out.n,
-	}, nil
+	return out.finish(k.name, k.name+".xml.gz")
 }
 
 func packageCount(decoder *xml.Decoder) (int, error) {
@@ -265,30 +259,40 @@ func (p packageID) id() string {
 	return p.PkgID
 }
 
-func hiddenPackages(
+// packageVisibility are the packages of a repository by whether a caller sees
+// them: the IDs of the hidden ones and the names of the others.
+type packageVisibility struct {
+	hiddenIDs  map[string]bool
+	shownNames map[string]bool
+}
+
+func readPackageVisibility(
 	openPrimary func() (io.ReadCloser, error),
 	hide func(name, location string) bool,
-) (map[string]bool, error) {
+) (packageVisibility, error) {
 	body, err := openPrimary()
 	if err != nil {
-		return nil, err
+		return packageVisibility{}, err
 	}
 
 	defer func() {
 		_ = body.Close()
 	}()
 
-	hidden := map[string]bool{}
+	packages := packageVisibility{
+		hiddenIDs:  map[string]bool{},
+		shownNames: map[string]bool{},
+	}
 	decoder := xml.NewDecoder(body)
 
 	for {
 		tok, err := decoder.Token()
 		if errors.Is(err, io.EOF) {
-			return hidden, nil
+			return packages, nil
 		}
 
 		if err != nil {
-			return nil, err
+			return packageVisibility{}, err
 		}
 
 		start, ok := tok.(xml.StartElement)
@@ -298,11 +302,13 @@ func hiddenPackages(
 
 		var p packageID
 		if err := decoder.DecodeElement(&p, &start); err != nil {
-			return nil, err
+			return packageVisibility{}, err
 		}
 
 		if hide(p.Name, p.Location.Href) {
-			hidden[p.id()] = true
+			packages.hiddenIDs[p.id()] = true
+		} else {
+			packages.shownNames[p.Name] = true
 		}
 	}
 }
@@ -366,9 +372,15 @@ type recorder struct {
 	r    io.Reader
 	buf  []byte
 	base int64
+	// limit is the most bytes kept, 0 for no limit.
+	limit int
 }
 
 func (r *recorder) Read(p []byte) (int, error) {
+	if r.limit > 0 && len(r.buf) > r.limit {
+		return 0, fmt.Errorf("an element is %w", errOversized)
+	}
+
 	n, err := r.r.Read(p)
 	r.buf = append(r.buf, p[:n]...)
 
@@ -422,11 +434,19 @@ func repoMD(data []dataFile, now time.Time) []byte {
 	for _, d := range data {
 		fmt.Fprintf(&b, "  <data type=\"%s\">\n", d.kind)
 		fmt.Fprintf(&b, "    <checksum type=\"sha256\">%s</checksum>\n", d.checksum)
-		fmt.Fprintf(&b, "    <open-checksum type=\"sha256\">%s</open-checksum>\n", d.openChecksum)
-		fmt.Fprintf(&b, "    <location href=\"repodata/%s\"/>\n", repodataName(d))
+
+		if d.openChecksum != "" {
+			fmt.Fprintf(&b, "    <open-checksum type=\"sha256\">%s</open-checksum>\n", d.openChecksum)
+		}
+
+		fmt.Fprintf(&b, "    <location href=\"repodata/%s\"/>\n", d.location())
 		fmt.Fprintf(&b, "    <timestamp>%d</timestamp>\n", now.Unix())
-		fmt.Fprintf(&b, "    <size>%d</size>\n", len(d.compressed))
-		fmt.Fprintf(&b, "    <open-size>%d</open-size>\n", d.openSize)
+		fmt.Fprintf(&b, "    <size>%d</size>\n", len(d.body))
+
+		if d.openChecksum != "" {
+			fmt.Fprintf(&b, "    <open-size>%d</open-size>\n", d.openSize)
+		}
+
 		b.WriteString("  </data>\n")
 	}
 

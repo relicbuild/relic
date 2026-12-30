@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -372,6 +373,9 @@ const SessionCookie = "relic_session"
 // UIHeader must accompany cookie-authenticated writes.
 const UIHeader = "X-Relic-UI"
 
+// TokenUsername is the user name Python clients send with a token; the token names its user.
+const TokenUsername = "__token__"
+
 func browserAPI(path string) bool {
 	return httperror.RelicAPI(path)
 }
@@ -507,6 +511,10 @@ func (a *Authenticator) password(ctx context.Context, username, password string)
 		}
 
 		password = plain
+	}
+
+	if username == TokenUsername && a.tokens != nil {
+		return a.bearer(ctx, password)
 	}
 
 	if strings.Count(password, ".") == 2 && a.tokens != nil {
@@ -665,12 +673,27 @@ func Require(access Access, h http.Handler) http.Handler {
 	})
 }
 
-// Unauthorized writes a 401 with a Basic challenge, except for the APIs the
-// web UI calls.
-func Unauthorized(w http.ResponseWriter, r *http.Request) {
-	if !browserAPI(r.URL.Path) {
+// Challenge asks for Basic credentials in the header of a 401, except for the
+// APIs the web UI calls. The file routes, which other clients use too,
+// challenge every request the web UI did not send.
+func Challenge(w http.ResponseWriter, r *http.Request) {
+	if !browserAPI(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/api/v1/files/") && !sentByWebUI(r) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Relic"`)
 	}
+}
 
+// Unauthorized writes a 401 with a Challenge.
+func Unauthorized(w http.ResponseWriter, r *http.Request) {
+	Challenge(w, r)
 	httperror.Write(w, r, http.StatusUnauthorized, "Bad credentials")
+}
+
+func sentByWebUI(r *http.Request) bool {
+	if r.Header.Get(UIHeader) != "" {
+		return true
+	}
+
+	referer, err := url.Parse(r.Referer())
+
+	return err == nil && referer.Host != "" && referer.Host == r.Host
 }

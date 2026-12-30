@@ -14,9 +14,23 @@ func TestWrite(t *testing.T) {
 		_, _ = w.Write([]byte(`{"legacy": "` + message + `"}`))
 	})
 
+	Register("/npm-errors/", WriteWithErrorField)
+
 	tests := []struct {
 		path, want string
 	}{
+		{
+			"/npm-errors/libs/app",
+			`"error": "Bad credentials"`,
+		},
+		{
+			"/npm-errors/libs/app",
+			`"message": "Bad credentials"`,
+		},
+		{
+			"/npm-errors/libs/app",
+			`"code": "unauthenticated"`,
+		},
 		{
 			"/legacy/api/repositories",
 			`"legacy": "Bad credentials"`,

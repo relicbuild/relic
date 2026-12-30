@@ -175,8 +175,8 @@ func TestGitLFSRepository(t *testing.T) {
 		method: "POST",
 		path:   endpoint + "/locks/verify",
 		body:   `{}`,
-	}); resp.StatusCode != 200 || !strings.Contains(body, `"ours":[]`) {
-		t.Errorf("locks verify = %d %s", resp.StatusCode, body)
+	}); resp.StatusCode != 404 || !strings.Contains(body, "does not support Git LFS file locking") {
+		t.Errorf("locks verify = %d %s, want 404", resp.StatusCode, body)
 	}
 
 	if resp, body := do(t, srv, call{

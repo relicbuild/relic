@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -21,6 +23,9 @@ import (
 
 	relicv1 "relic/api/gen/relic/v1"
 	"relic/api/gen/relic/v1/relicv1connect"
+	"relic/internal/platform/database"
+	"relic/internal/scanning/endoflife"
+	"relic/internal/scanning/scan"
 )
 
 func digestOf(s string) string {
@@ -210,6 +215,59 @@ func TestDockerRegistry(t *testing.T) {
 		t.Errorf("blob = %q", got)
 	}
 
+	for _, tt := range []struct {
+		name         string
+		rangeHeader  string
+		status       int
+		body         string
+		contentRange string
+	}{
+		{
+			name:         "the middle",
+			rangeHeader:  "bytes=1-3",
+			status:       206,
+			body:         "aye",
+			contentRange: "bytes 1-3/5",
+		},
+		{
+			name:         "the rest",
+			rangeHeader:  "bytes=3-",
+			status:       206,
+			body:         "er",
+			contentRange: "bytes 3-4/5",
+		},
+		{
+			name:         "past the end",
+			rangeHeader:  "bytes=5-",
+			status:       416,
+			contentRange: "bytes */5",
+		},
+		{
+			name:   "no range",
+			status: 200,
+			body:   "layer",
+		},
+	} {
+		resp, got := do(t, srv, call{
+			method: "GET",
+			path:   "/v2/docker/org/app/blobs/" + layer,
+			headers: map[string]string{
+				"Range": tt.rangeHeader,
+			},
+		})
+		if resp.StatusCode != tt.status || resp.Header.Get("Content-Range") != tt.contentRange ||
+			resp.Header.Get("Accept-Ranges") != "bytes" || tt.body != "" && got != tt.body ||
+			tt.status == 416 && !strings.Contains(got, "RANGE_INVALID") {
+			t.Errorf(
+				"%s of a layer = %d %q, Content-Range %q",
+				tt.name,
+				resp.StatusCode,
+				got,
+				resp.Header.Get("Content-Range"),
+			)
+		}
+	}
+
 	member := "docker-local"
 
 	for level := 7; level >= 1; level-- {
@@ -336,8 +394,8 @@ func TestDockerRegistry(t *testing.T) {
 		method: "GET",
 		path:   "/v1/search?q=app",
 		noAuth: true,
-	}); resp.StatusCode != 200 || strings.Contains(found, "org/app") {
-		t.Errorf("anonymous docker search = %d %s, want no image the caller cannot read", resp.StatusCode, found)
+	}); resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") == "" || strings.Contains(found, "org/app") {
+		t.Errorf("anonymous docker search = %d %s, want a challenge", resp.StatusCode, found)
 	}
 
 	if resp, found := do(t, srv, call{
@@ -1207,6 +1265,278 @@ func TestDockerPushCannotReachLayersThePusherCannotRead(t *testing.T) {
 	}
 }
 
+func TestDockerMountsALayerOfAnotherRepository(t *testing.T) {
+	t.Parallel()
+
+	srv, db := serverDB(t)
+
+	const (
+		cached   = "a cached layer"
+		uncached = "a layer only the upstream has"
+	)
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, layer := range []string{
+			cached,
+			uncached,
+		} {
+			if r.URL.Path == "/v2/org/app/blobs/"+digestOf(layer) {
+				_, _ = io.WriteString(w, layer)
+				return
+			}
+		}
+
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(upstream.Close)
+
+	for _, name := range []string{
+		"source",
+		"target",
+		"private",
+		"blocked",
+	} {
+		do(t, srv, call{
+			method: "PUT",
+			path:   "/artifactory/api/repositories/" + name,
+			body:   `{"rclass":"local","packageType":"docker"}`,
+		})
+	}
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/joined",
+		body:   `{"rclass":"virtual","packageType":"docker","repositories":["source"]}`,
+	})
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/repositories/hub",
+		body:   `{"rclass":"remote","packageType":"docker","url":"` + upstream.URL + `"}`,
+	})
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/security/users/dev",
+		body:   `{"email":"d@example.com","password":"Dev-pass-12345"}`,
+	})
+	do(t, srv, call{
+		method: "POST",
+		path:   "/artifactory/api/v2/security/permissions/dev-read",
+		body: `{"name":"dev-read","repo":{"repositories":["source","joined","hub","blocked"],"exclude-patterns":["secret/**"],` +
+			`"actions":{"users":{"dev":["read"]}}}}`,
+	})
+	do(t, srv, call{
+		method: "POST",
+		path:   "/artifactory/api/v2/security/permissions/dev-write",
+		body:   `{"name":"dev-write","repo":{"repositories":["target"],"actions":{"users":{"dev":["read","write"]}}}}`,
+	})
+
+	as := func(c call) (reply, string) {
+		c.noAuth = true
+		c.headers = map[string]string{
+			"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte("dev:Dev-pass-12345")),
+		}
+
+		return do(t, srv, c)
+	}
+
+	shared := pushBlob(t, srv, "source/org/app", "a shared layer")
+	viaVirtual := pushBlob(t, srv, "source/org/app", "a layer for the virtual repository")
+	inRepository := pushBlob(t, srv, "source/org/app", "a layer for the registry address")
+	secret := pushBlob(t, srv, "source/secret/app", "a secret layer")
+	private := pushBlob(t, srv, "private/org/app", "a private layer")
+
+	blocked := pushBlob(t, srv, "blocked/org/app", "a blocked layer")
+
+	if resp, body := as(call{
+		method: "GET",
+		path:   "/v2/hub/org/app/blobs/" + digestOf(cached),
+	}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("a layer of the remote repository = %d %s", resp.StatusCode, body)
+	}
+
+	blockEndOfLife(t, srv, db, "blocked", strings.TrimPrefix(blocked, "sha256:"))
+
+	if resp, body := as(call{
+		method: "GET",
+		path:   "/v2/blocked/org/app/blobs/" + blocked,
+	}); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("the blocked layer = %d %s, want 403", resp.StatusCode, body)
+	}
+
+	missing := digestOf("never stored")
+
+	for _, tt := range []struct {
+		name string
+		base string
+		from string
+		blob string
+		want int
+	}{
+		{
+			name: "an image the caller may read",
+			from: "source/org/app",
+			blob: shared,
+			want: http.StatusCreated,
+		},
+		{
+			name: "an image of a virtual repository",
+			from: "joined/org/app",
+			blob: viaVirtual,
+			want: http.StatusCreated,
+		},
+		{
+			name: "an image the caller may not read",
+			from: "source/secret/app",
+			blob: secret,
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a layer of an unreadable image under a readable name",
+			from: "source/org/app",
+			blob: secret,
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a repository the caller may not read",
+			from: "private/org/app",
+			blob: private,
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a repository that does not exist",
+			from: "nowhere/org/app",
+			blob: private,
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a layer the source does not have",
+			from: "source/org/app",
+			blob: missing,
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a layer a policy blocks",
+			from: "blocked/org/app",
+			blob: blocked,
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a layer a remote repository has stored",
+			from: "hub/org/app",
+			blob: digestOf(cached),
+			want: http.StatusCreated,
+		},
+		{
+			name: "a layer only the upstream of a remote repository has",
+			from: "hub/org/app",
+			blob: digestOf(uncached),
+			want: http.StatusAccepted,
+		},
+		{
+			name: "a name relative to the registry address of the repository",
+			base: "/artifactory/api/docker/target/v2/",
+			from: "source/org/app",
+			blob: inRepository,
+			want: http.StatusAccepted,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			base := tt.base
+			if base == "" {
+				base = "/v2/target/"
+			}
+
+			resp, body := as(call{
+				method: "POST",
+				path:   base + "copied/app/blobs/uploads/?mount=" + tt.blob + "&from=" + tt.from,
+			})
+			if resp.StatusCode != tt.want || body != "" {
+				t.Fatalf("mount = %d %s, want %d", resp.StatusCode, body, tt.want)
+			}
+
+			stored, _ := as(call{
+				method: "HEAD",
+				path:   base + "copied/app/blobs/" + tt.blob,
+			})
+			if (stored.StatusCode == http.StatusOK) != (tt.want == http.StatusCreated) {
+				t.Errorf("the layer in the target = %d after a mount with %d", stored.StatusCode, tt.want)
+			}
+		})
+	}
+
+	config := pushBlob(t, srv, "target/copied/app", "{}")
+	if resp, body := as(call{
+		method: "PUT",
+		path:   "/v2/target/copied/app/manifests/1.0",
+		body:   manifestJSON(config, shared),
+	}); resp.StatusCode != http.StatusCreated {
+		t.Errorf("push of an image with a mounted layer = %d %s", resp.StatusCode, body)
+	}
+}
+
+// blockEndOfLife blocks the download of the stored content sha from repository with a policy.
+func blockEndOfLife(t *testing.T, srv *httptest.Server, db *database.DB, repository, sha string) {
+	t.Helper()
+
+	importMatchedSBOM(t, db, sha, "layer", `{"bomFormat":"CycloneDX","components":[`+
+		`{"type":"library","name":"Django","version":"4.2.11","purl":"pkg:pypi/django@4.2.11"}]}`)
+
+	if resp, body := do(t, srv, call{
+		method: "PUT",
+		path:   "/api/v1/end-of-life-data",
+		body:   endOfLifeDump,
+	}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("import = %d %s", resp.StatusCode, body)
+	}
+
+	svc := scan.NewService(db, nil, scan.Syft{}, scan.Grype{}, scan.Limits{}, slog.New(slog.DiscardHandler))
+	svc.SetOperationalRisk(endoflife.NewCatalog(db, nil))
+
+	if n, err := svc.CheckOperationalRisks(t.Context()); err != nil || n == 0 {
+		t.Fatalf("check = %d, %v", n, err)
+	}
+
+	scans := relicv1connect.NewScanServiceClient(apiClient(relicHTTP("admin", "password"), srv.URL))
+	if _, err := scans.PutPolicy(t.Context(), &relicv1.PutPolicyRequest{
+		Policy: &relicv1.Policy{
+			Name: "no-end-of-life",
+			Kind: relicv1.PolicyKind_POLICY_KIND_SECURITY,
+			Rules: []*relicv1.PolicyRule{
+				{
+					Name:          "past-end-of-life",
+					EndOfLife:     true,
+					MinSeverity:   relicv1.Severity_SEVERITY_HIGH,
+					BlockDownload: true,
+				},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := scans.PutWatch(t.Context(), &relicv1.PutWatchRequest{
+		Watch: &relicv1.Watch{
+			Name:   "end-of-life",
+			Active: true,
+			Scopes: []*relicv1.WatchScope{
+				{
+					Kind: relicv1.WatchScopeKind_WATCH_SCOPE_KIND_REPOSITORY,
+					Names: []string{
+						repository,
+					},
+				},
+			},
+			Policies: []string{
+				"no-end-of-life",
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestImmutableRegistryRefusesMovingATag(t *testing.T) {
 	t.Parallel()
 
@@ -1278,6 +1608,163 @@ func TestDockerTagList(t *testing.T) {
 		},
 	}); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("push = %d", resp.StatusCode)
+	}
+
+	for _, push := range []struct {
+		image, tag string
+	}{
+		{
+			image: "app",
+			tag:   "1.1",
+		},
+		{
+			image: "app",
+			tag:   "2.0",
+		},
+		{
+			image: "secret/app",
+			tag:   "1.0",
+		},
+	} {
+		pushBlob(t, srv, "docker-local/"+push.image, "{}")
+		pushBlob(t, srv, "docker-local/"+push.image, "layer")
+
+		if resp, body := do(t, srv, call{
+			method: "PUT",
+			path:   "/v2/docker-local/" + push.image + "/manifests/" + push.tag,
+			body:   manifestJSON(config, layer),
+		}); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("push %s:%s = %d %s", push.image, push.tag, resp.StatusCode, body)
+		}
+	}
+
+	do(t, srv, call{
+		method: "PUT",
+		path:   "/artifactory/api/security/users/dev",
+		body:   `{"email":"d@example.com","password":"Dev-pass-12345"}`,
+	})
+	do(t, srv, call{
+		method: "POST",
+		path:   "/artifactory/api/v2/security/permissions/dev",
+		body: `{"name":"dev","repo":{"repositories":["docker-local"],"include-patterns":["app/**"],` +
+			`"actions":{"users":{"dev":["read"]}}}}`,
+	})
+
+	for _, tt := range []struct {
+		name   string
+		path   string
+		asDev  bool
+		listed []string
+		pages  int
+	}{
+		{
+			name: "tags one by one",
+			path: "/v2/docker-local/app/tags/list?n=1",
+			listed: []string{
+				"1.0",
+				"1.1",
+				"2.0",
+			},
+			pages: 3,
+		},
+		{
+			name: "tags at the registry address of the repository",
+			path: "/artifactory/api/docker/docker-local/v2/app/tags/list?n=2",
+			listed: []string{
+				"1.0",
+				"1.1",
+				"2.0",
+			},
+			pages: 2,
+		},
+		{
+			name: "tags after a tag",
+			path: "/v2/docker-local/app/tags/list?last=1.0",
+			listed: []string{
+				"1.1",
+				"2.0",
+			},
+			pages: 1,
+		},
+		{
+			name:  "a page of no tags",
+			path:  "/v2/docker-local/app/tags/list?n=0",
+			pages: 1,
+		},
+		{
+			name: "the catalog",
+			path: "/v2/_catalog?n=1",
+			listed: []string{
+				"docker-local/app",
+				"docker-local/secret/app",
+			},
+			pages: 2,
+		},
+		{
+			name:  "the catalog of a caller who may read one image",
+			path:  "/v2/_catalog?n=1",
+			asDev: true,
+			listed: []string{
+				"docker-local/app",
+			},
+			pages: 1,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var listed []string
+
+			pages := 0
+
+			for next := tt.path; next != "" && pages < 10; pages++ {
+				c := call{
+					method: "GET",
+					path:   next,
+				}
+				if tt.asDev {
+					c.noAuth = true
+					c.headers = map[string]string{
+						"Authorization": "Basic " + base64.StdEncoding.EncodeToString([]byte("dev:Dev-pass-12345")),
+					}
+				}
+
+				resp, body := do(t, srv, c)
+
+				var page struct {
+					Tags         []string
+					Repositories []string
+				}
+				if err := json.Unmarshal([]byte(body), &page); err != nil || resp.StatusCode != http.StatusOK {
+					t.Fatalf("%s = %d %s", next, resp.StatusCode, body)
+				}
+
+				listed = append(append(listed, page.Tags...), page.Repositories...)
+
+				link := resp.Header.Get("Link")
+				address, isNext := strings.CutSuffix(link, ">; rel=\"next\"")
+
+				if link != "" && (!isNext || !strings.HasPrefix(address, "</")) {
+					t.Fatalf("Link = %q", link)
+				}
+
+				next = strings.TrimPrefix(address, "<")
+			}
+
+			if !slices.Equal(listed, tt.listed) || pages != tt.pages {
+				t.Errorf("%d pages list %v, want %d pages with %v", pages, listed, tt.pages, tt.listed)
+			}
+		})
+	}
+
+	for _, tag := range []string{
+		"1.1",
+		"2.0",
+	} {
+		if resp, _ := do(t, srv, call{
+			method: "DELETE",
+			path:   "/v2/docker-local/app/manifests/" + tag,
+		}); resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("delete %s = %d", tag, resp.StatusCode)
+		}
 	}
 
 	tests := []struct {

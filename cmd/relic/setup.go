@@ -210,14 +210,9 @@ var setupClients = map[string]setupClient{
 		steps: func(e setupEnv) ([]setupStep, error) {
 			return []setupStep{
 				{
-					file: ".m2/settings.xml",
-					mode: 0o600,
-					content: "<settings>\n  <servers>\n    <server>\n      <id>" + e.repo + "</id>\n      <username>" +
-						xmlEscape(
-							e.user,
-						) + "</username>\n      <password>" + xmlEscape(e.token) + "</password>\n    </server>\n" +
-						"  </servers>\n  <mirrors>\n    <mirror>\n      <id>" + e.repo + "</id>\n      <mirrorOf>*</mirrorOf>\n" +
-						"      <url>" + xmlEscape(e.url) + "</url>\n    </mirror>\n  </mirrors>\n</settings>\n",
+					file:    ".m2/settings.xml",
+					mode:    0o600,
+					content: mavenSettings(e),
 				},
 			}, nil
 		},
@@ -629,18 +624,18 @@ var setupClients = map[string]setupClient{
 		formats: []relicv1.Format{
 			relicv1.Format_FORMAT_CARGO,
 		},
-		short: "~/.cargo/config.toml (the sparse registry) and credentials.toml (its token)",
+		short: "config.toml (the sparse registry) and credentials.toml (its token) in CARGO_HOME or ~/.cargo",
 		steps: func(e setupEnv) ([]setupStep, error) {
 			return []setupStep{
 				{
-					file:  ".cargo/config.toml",
+					file:  filepath.Join(cargoHome(e), "config.toml"),
 					block: true,
 					mode:  0o644,
 					content: "[registries." + e.repo + "]\nindex = \"sparse+" + e.url + "\"\n" +
 						"credential-provider = [\"cargo:token\"]\n",
 				},
 				{
-					file:    ".cargo/credentials.toml",
+					file:    filepath.Join(cargoHome(e), "credentials.toml"),
 					block:   true,
 					mode:    0o600,
 					content: "[registries." + e.repo + "]\ntoken = \"Bearer " + e.token + "\"\n",
@@ -1015,6 +1010,32 @@ func terraformConfigFile(e setupEnv) string {
 	}
 
 	return ".terraformrc"
+}
+
+func cargoHome(e setupEnv) string {
+	if home := homeEnvironment(e)("CARGO_HOME"); filepath.IsAbs(home) {
+		return home
+	}
+
+	return ".cargo"
+}
+
+func mavenSettings(e setupEnv) string {
+	address := xmlEscape(e.url)
+	policies := "        <releases><enabled>true</enabled></releases>\n" +
+		"        <snapshots><enabled>true</enabled></snapshots>\n"
+
+	return "<settings>\n  <servers>\n    <server>\n      <id>" + e.repo + "</id>\n" +
+		"      <username>" + xmlEscape(e.user) + "</username>\n" +
+		"      <password>" + xmlEscape(e.token) + "</password>\n    </server>\n  </servers>\n" +
+		"  <mirrors>\n    <mirror>\n      <id>" + e.repo + "</id>\n      <mirrorOf>*</mirrorOf>\n" +
+		"      <url>" + address + "</url>\n    </mirror>\n  </mirrors>\n" +
+		"  <profiles>\n    <profile>\n      <id>relic</id>\n" +
+		"      <repositories><repository>\n        <id>central</id>\n        <url>" + address + "</url>\n" +
+		policies + "      </repository></repositories>\n" +
+		"      <pluginRepositories><pluginRepository>\n        <id>central</id>\n        <url>" + address + "</url>\n" +
+		policies + "      </pluginRepository></pluginRepositories>\n    </profile>\n  </profiles>\n" +
+		"  <activeProfiles>\n    <activeProfile>relic</activeProfile>\n  </activeProfiles>\n</settings>\n"
 }
 
 func poetryRepository(repo string) string {

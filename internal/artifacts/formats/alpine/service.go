@@ -82,6 +82,19 @@ func (s *Service) indexPackage(ctx context.Context, r repository.Repository, ite
 		return nil
 	}
 
+	if name := packageFileName(pkg.Stanza()); name != item.Name {
+		s.log.WarnContext(
+			ctx,
+			"leaving an apk out of the index: apk would ask for another file name",
+			"repo",
+			r.Name,
+			"path",
+			item.Path(),
+			"want",
+			name,
+		)
+	}
+
 	return s.repos.SetProperties(ctx, item, repository.Properties{
 		PropIndex: {
 			pkg.Stanza(),
@@ -198,8 +211,7 @@ func (s *Service) memberStanzas(
 
 		visible := list[:0]
 		for _, st := range list {
-			name := field(st, "P")
-			if !m.Hides(name) && repository.Visible(ctx, m.Name, path.Join(dir, name+"-"+field(st, "V")+".apk")) {
+			if !m.Hides(field(st, "P")) && repository.Visible(ctx, m.Name, path.Join(dir, packageFileName(st))) {
 				visible = append(visible, st)
 			}
 		}
@@ -235,7 +247,7 @@ func (s *Service) memberStanzas(
 			return nil, time.Time{}, false, err
 		}
 
-		if st := props[PropIndex]; len(st) > 0 {
+		if st := props[PropIndex]; len(st) > 0 && k.Name == packageFileName(st[0]) {
 			out = append(out, rewriteArch(st[0], path.Base(dir)))
 
 			if k.Modified.After(modified) {
@@ -245,6 +257,12 @@ func (s *Service) memberStanzas(
 	}
 
 	return out, modified, true, nil
+}
+
+// packageFileName is the file name apk asks for to install the package of
+// stanza.
+func packageFileName(stanza string) string {
+	return field(stanza, "P") + "-" + field(stanza, "V") + ".apk"
 }
 
 func rewriteArch(stanza, arch string) string {

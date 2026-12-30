@@ -17,9 +17,10 @@ func (h *Handler) nixAPI(w http.ResponseWriter, r *http.Request, m Mount) {
 	rest := strings.TrimPrefix(r.URL.Path, m.Prefix)
 	repoKey, p, _ := strings.Cut(rest, "/")
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != nix.Format {
+	rp, isServed := h.servedRepository(w, r, repoKey, nix.Format, func() {
 		httperror.Write(w, r, http.StatusNotFound, "No Nix repository "+repoKey)
+	})
+	if !isServed {
 		return
 	}
 

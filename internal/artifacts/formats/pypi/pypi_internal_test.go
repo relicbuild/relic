@@ -1,6 +1,95 @@
 package pypi
 
-import "testing"
+import (
+	"net/url"
+	"testing"
+)
+
+func TestParseSimpleReadsYankedFiles(t *testing.T) {
+	t.Parallel()
+
+	base, err := url.Parse("https://index.example.com/simple/demo/")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name       string
+		attributes string
+		want       Link
+	}{
+		{
+			name:       "not yanked",
+			attributes: `href="demo-1.0.tar.gz" data-requires-python="&gt;=3.8"`,
+			want: Link{
+				RequiresPython: ">=3.8",
+			},
+		},
+		{
+			name:       "yanked with a reason",
+			attributes: `href="demo-1.0.tar.gz" data-requires-python="&gt;=3.8" data-yanked="It&#x27;s broken"`,
+			want: Link{
+				RequiresPython: ">=3.8",
+				Yanked:         true,
+				YankedReason:   "It's broken",
+			},
+		},
+		{
+			name:       "yanked with an empty reason",
+			attributes: `data-yanked="" href="demo-1.0.tar.gz"`,
+			want: Link{
+				Yanked: true,
+			},
+		},
+		{
+			name:       "yanked without a value",
+			attributes: `href="demo-1.0.tar.gz" data-yanked`,
+			want: Link{
+				Yanked: true,
+			},
+		},
+		{
+			name:       "yanked without a value, before the address",
+			attributes: `data-yanked href="demo-1.0.tar.gz"`,
+			want: Link{
+				Yanked: true,
+			},
+		},
+		{
+			name:       "single quotes",
+			attributes: `href='demo-1.0.tar.gz' data-yanked='a "bad" file'`,
+			want: Link{
+				Yanked:       true,
+				YankedReason: `a "bad" file`,
+			},
+		},
+		{
+			name:       "a reason with an unescaped angle bracket",
+			attributes: `href="demo-1.0.tar.gz" data-yanked="needs Python > 3.8"`,
+			want: Link{
+				Yanked:       true,
+				YankedReason: "needs Python > 3.8",
+			},
+		},
+		{
+			name:       "the attribute named in another one's value",
+			attributes: `href="demo-1.0.tar.gz" title="data-yanked"`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tt.want.File = "demo-1.0.tar.gz"
+			tt.want.Href = "https://index.example.com/simple/demo/demo-1.0.tar.gz"
+
+			links := parseSimple("<html><body><a "+tt.attributes+">demo-1.0.tar.gz</a><br/></body></html>", base, nil)
+			if len(links) != 1 || links[0] != tt.want {
+				t.Errorf("parseSimple = %+v, want %+v", links, tt.want)
+			}
+		})
+	}
+}
 
 func TestFilenameMatches(t *testing.T) {
 	t.Parallel()

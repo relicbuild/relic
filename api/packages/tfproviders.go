@@ -28,9 +28,10 @@ func (h *Handler) terraformProviders(w http.ResponseWriter, r *http.Request, m M
 		return
 	}
 
-	rp, err := h.repos.GetRepository(r.Context(), repoKey)
-	if err != nil || rp.Format != repository.FormatTerraform {
+	rp, isServed := h.servedRepository(w, r, repoKey, repository.FormatTerraform, func() {
 		httperror.Write(w, r, http.StatusNotFound, "repository not found")
+	})
+	if !isServed {
 		return
 	}
 

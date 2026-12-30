@@ -19,7 +19,7 @@ import (
 type V2Entry struct {
 	ID, Version, Description, Authors string
 	Dependencies                      string
-	Prerelease                        bool
+	Prerelease, Unlisted              bool
 	Size                              int64
 	Published                         time.Time
 }
@@ -32,8 +32,9 @@ func (s *Service) V2Entries(ctx context.Context, r repository.Repository, id str
 	lower := strings.ToLower(id)
 
 	type source struct {
-		remote repository.Repository
-		item   *repository.Item
+		remote     repository.Repository
+		item       *repository.Item
+		isUnlisted bool
 	}
 
 	found := map[string]source{}
@@ -51,11 +52,14 @@ func (s *Service) V2Entries(ctx context.Context, r repository.Repository, id str
 				return nil, err
 			}
 
-			for _, listed := range versions {
-				v := strings.ToLower(listed)
+			unlisted := s.unlistedVersions(ctx, m, lower)
+
+			for _, version := range versions {
+				v := strings.ToLower(version)
 				if _, ok := found[v]; !ok {
 					found[v] = source{
-						remote: m,
+						remote:     m,
+						isUnlisted: unlisted[normalizeVersion(v)],
 					}
 					order = append(order, v)
 				}
@@ -100,6 +104,7 @@ func (s *Service) V2Entries(ctx context.Context, r repository.Repository, id str
 				ID:         id,
 				Version:    v,
 				Prerelease: strings.Contains(v, "-"),
+				Unlisted:   src.isUnlisted,
 			}
 
 			var (

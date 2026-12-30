@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"relic/internal/access/auth"
+	"relic/internal/platform/httperror"
 	"relic/internal/platform/httpserver"
 	"relic/internal/platform/telemetry"
 )
@@ -164,11 +165,13 @@ func ConfigureAuth(a *auth.Authenticator) {
 
 // RegisterPaths counts the requests under Relic's mounts toward the
 // packages family in the HTTP metrics, and the registry v1 API's toward the
-// container registry's.
+// container registry's, and answers errors under the npm mount with the field
+// npm prints.
 func RegisterPaths() {
 	for _, p := range NativePrefixes {
 		telemetry.RegisterFamily(p, "packages")
 	}
 
 	telemetry.RegisterFamily(RegistryV1Prefix, "container-registry")
+	httperror.Register("/npm/", httperror.WriteWithErrorField)
 }
