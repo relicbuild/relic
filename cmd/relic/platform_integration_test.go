@@ -235,6 +235,87 @@ func TestTokenCommands(t *testing.T) {
 		t.Errorf("token create --expires-in 10m --refreshable = %q %v", out, err)
 	}
 
+	type tokenPair struct {
+		AccessToken  string
+		RefreshToken string
+		ExpiresIn    string
+	}
+
+	var created, renewed tokenPair
+
+	if err := json.Unmarshal([]byte(out), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	unsigned := filepath.Join(dir, "none.yaml")
+	refresh := []string{
+		"--url",
+		serverURL(t, config),
+		"auth",
+		"token",
+		"refresh",
+		"--refresh-token-stdin",
+		"-o",
+		"json",
+	}
+
+	out, err = relic(t, unsigned, created.RefreshToken+"\n", refresh...)
+	if err != nil {
+		t.Fatalf("token refresh = %q %v", out, err)
+	}
+
+	if err := json.Unmarshal([]byte(out), &renewed); err != nil {
+		t.Fatal(err)
+	}
+
+	if renewed.AccessToken == "" || renewed.AccessToken == created.AccessToken || renewed.ExpiresIn != "600" ||
+		renewed.RefreshToken == "" || renewed.RefreshToken == created.RefreshToken {
+		t.Errorf("token refresh = %s, want another pair with the same lifetime", out)
+	}
+
+	for name, tt := range map[string]struct {
+		token string
+		works bool
+	}{
+		"the renewed token": {
+			token: renewed.AccessToken,
+			works: true,
+		},
+		"the replaced token": {
+			token: created.AccessToken,
+		},
+	} {
+		if _, err := relic(
+			t,
+			unsigned,
+			"",
+			"--url",
+			serverURL(t, config),
+			"--token",
+			tt.token,
+			"repository",
+			"list",
+		); (err == nil) != tt.works {
+			t.Errorf("%s: %v, want it to work %t", name, err, tt.works)
+		}
+	}
+
+	for name, refreshToken := range map[string]string{
+		"a used refresh token":    created.RefreshToken,
+		"an unknown one":          "nope",
+		"no refresh token":        "",
+		"an access token instead": renewed.AccessToken,
+	} {
+		if out, err := relic(t, unsigned, refreshToken, refresh...); err == nil {
+			t.Errorf("token refresh with %s = %q, want an error", name, out)
+		}
+	}
+
+	if _, err := relic(t, config, "", "auth", "token", "create", "--scope", "groups"); err == nil ||
+		!strings.Contains(err.Error(), "--scope groups needs --group") {
+		t.Errorf("--scope groups without --group = %v, want an error", err)
+	}
+
 	if _, err := relic(
 		t,
 		config,

@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connectproto"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -325,7 +327,7 @@ func buildGetCmd(g *globals) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:     "get <name> <number>",
-		Short:   "Show a published build run: its sources, artifacts and dependencies",
+		Short:   "Show a published build run: its sources, promotions, artifacts and dependencies",
 		Example: "  relic build get app 42\n  relic build get app 42 -o yaml",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -345,6 +347,10 @@ func buildGetCmd(g *globals) *cobra.Command {
 
 			return printMessage(cmd.OutOrStdout(), output, r, func(w io.Writer) error {
 				printBuildRun(w, r)
+
+				if err := printBuildPromotions(w, r.GetPromotions()); err != nil {
+					return err
+				}
 
 				table := terminal.Table{
 					Headers: []string{
@@ -398,6 +404,34 @@ func printBuildRun(w io.Writer, r *relicv1.GetBuildRunResponse) {
 	for _, v := range r.GetVcs() {
 		_, _ = fmt.Fprintln(w, "source", strings.TrimSpace(v.GetUrl()+" "+v.GetBranch()+" "+v.GetRevision()))
 	}
+}
+
+func printBuildPromotions(w io.Writer, promotions []*relicv1.BuildPromotion) error {
+	if len(promotions) == 0 {
+		return nil
+	}
+
+	table := terminal.Table{
+		Headers: []string{
+			"PROMOTED",
+			"STATUS",
+			"REPOSITORY",
+			"BY",
+			"COMMENT",
+		},
+	}
+
+	for _, p := range promotions {
+		table.Rows = append(table.Rows, []string{
+			localTime(p.GetCreated(), time.DateTime),
+			tableCell(p.GetStatus()),
+			p.GetRepository(),
+			p.GetUser(),
+			tableCell(p.GetComment()),
+		})
+	}
+
+	return table.Print(w)
 }
 
 var secretEnv = []string{
@@ -690,47 +724,83 @@ func parseBuildRef(ref string) (name, number string, err error) {
 	return ref[:i], ref[i+1:], nil
 }
 
-// buildProperties are the build.name, build.number and build.timestamp
-// properties of a file uploaded for a build run; the run's file is saved so
-// its start is fixed.
-func (g *globals) buildProperties(ref string) (url.Values, error) {
+type buildUpload struct {
+	name     string
+	number   string
+	started  time.Time
+	isNewRun bool
+}
+
+func (g *globals) startUpload(ref string) (buildUpload, error) {
 	name, number, err := parseBuildRef(ref)
 	if err != nil {
-		return nil, err
+		return buildUpload{}, err
 	}
 
-	var started time.Time
+	upload := buildUpload{
+		name:   name,
+		number: number,
+	}
 
 	err = g.updateBuild(name, number, func(run *relicv1.PublishedBuildRun) error {
-		started = run.GetStarted().AsTime()
+		_, err := g.recordedBuild(name, number)
+		upload.isNewRun = errors.Is(err, fs.ErrNotExist)
+		upload.started = run.GetStarted().AsTime()
 
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
 
-	return url.Values{
-		"build.name": {
-			name,
-		},
-		"build.number": {
-			number,
-		},
-		"build.timestamp": {
-			strconv.FormatInt(started.UnixMilli(), 10),
-		},
-	}, nil
+	return upload, err
 }
 
-func (g *globals) addArtifact(build, moduleID string, it *relicv1.Item) error {
-	name, number, err := parseBuildRef(build)
+func (u buildUpload) properties() url.Values {
+	return url.Values{
+		"build.name": {
+			u.name,
+		},
+		"build.number": {
+			u.number,
+		},
+		"build.timestamp": {
+			strconv.FormatInt(u.started.UnixMilli(), 10),
+		},
+	}
+}
+
+func isEmptyRun(run *relicv1.PublishedBuildRun) bool {
+	return len(run.GetModules()) == 0 && len(run.GetVcs()) == 0 && len(run.GetProperties()) == 0
+}
+
+func (g *globals) forgetUnusedRun(u buildUpload) error {
+	if !u.isNewRun {
+		return nil
+	}
+
+	unlock, err := g.lockBuild(u.name, u.number)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	run, err := g.recordedBuild(u.name, u.number)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !isEmptyRun(run) {
+		return nil
+	}
+
 	if err != nil {
 		return err
 	}
 
-	return g.updateBuild(name, number, func(run *relicv1.PublishedBuildRun) error {
-		m := module(run, cmp.Or(moduleID, name), "generic")
+	return g.forgetBuild(u.name, u.number)
+}
+
+func (g *globals) addArtifact(u buildUpload, moduleID string, it *relicv1.Item) error {
+	return g.updateBuild(u.name, u.number, func(run *relicv1.PublishedBuildRun) error {
+		if isEmptyRun(run) {
+			run.Started = timestamppb.New(u.started)
+		}
+
+		m := module(run, cmp.Or(moduleID, u.name), "generic")
 		m.Artifacts = append(m.Artifacts, &relicv1.BuildArtifact{
 			Name:   it.GetName(),
 			Path:   it.GetRepository() + "/" + it.GetPath(),
@@ -1149,7 +1219,8 @@ func buildPromoteCmd(g *globals) *cobra.Command {
 		Short: "Move or copy a run's artifacts to a repository, recording a status",
 		Long: "Moves (or with --copy copies) the run's artifacts, and with --dependencies its dependencies, " +
 			"to the target repository, and records --status and --comment on the run. Without a target " +
-			"only the status is recorded.",
+			"only the status is recorded. When one file cannot be promoted, the command lists what is " +
+			"in the way, exits with 1, changes nothing and records no status.",
 		Example: "  relic build promote app 42 libs-release --status released --props release=1.0\n" +
 			"  relic build promote app 42 libs-staging --copy --dry-run",
 		Args:              cobra.RangeArgs(2, 3),
@@ -1189,7 +1260,10 @@ func buildPromoteCmd(g *globals) *cobra.Command {
 				},
 			)
 			if err != nil {
-				return fmt.Errorf("promote %s/%s: %w", name, number, err)
+				return errors.Join(
+					printRefusedPromotion(cmd.OutOrStdout(), output, err),
+					fmt.Errorf("promote %s/%s: %w", name, number, err),
+				)
 			}
 
 			failed := slices.ContainsFunc(r.GetMessages(), func(m *relicv1.PromotionMessage) bool {
@@ -1197,24 +1271,8 @@ func buildPromoteCmd(g *globals) *cobra.Command {
 			})
 
 			if err := printMessage(cmd.OutOrStdout(), output, r, func(w io.Writer) error {
-				if len(r.GetMessages()) > 0 {
-					table := terminal.Table{
-						Headers: []string{
-							"LEVEL",
-							"MESSAGE",
-						},
-					}
-
-					for _, m := range r.GetMessages() {
-						table.Rows = append(table.Rows, []string{
-							m.GetLevel(),
-							tableCell(m.GetText()),
-						})
-					}
-
-					if err := table.Print(w); err != nil {
-						return err
-					}
+				if err := printPromotionMessages(w, r); err != nil {
+					return err
 				}
 
 				switch {
@@ -1248,6 +1306,50 @@ func buildPromoteCmd(g *globals) *cobra.Command {
 	outputFlag(cmd, &output)
 
 	return cmd
+}
+
+func printPromotionMessages(w io.Writer, r *relicv1.PromoteBuildRunResponse) error {
+	if len(r.GetMessages()) == 0 {
+		return nil
+	}
+
+	table := terminal.Table{
+		Headers: []string{
+			"LEVEL",
+			"MESSAGE",
+		},
+	}
+
+	for _, m := range r.GetMessages() {
+		table.Rows = append(table.Rows, []string{
+			m.GetLevel(),
+			tableCell(m.GetText()),
+		})
+	}
+
+	return table.Print(w)
+}
+
+func printRefusedPromotion(w io.Writer, output string, err error) error {
+	ce, ok := errors.AsType[*connect.Error](err)
+	if !ok {
+		return nil
+	}
+
+	for _, detail := range ce.Details() {
+		m, err := connectproto.UnmarshalErrorDetail(detail)
+		if err != nil {
+			continue
+		}
+
+		if r, ok := m.(*relicv1.PromoteBuildRunResponse); ok {
+			return printMessage(w, output, r, func(w io.Writer) error {
+				return printPromotionMessages(w, r)
+			})
+		}
+	}
+
+	return nil
 }
 
 func completeRepositoriesAt(g *globals, i int) cobra.CompletionFunc {

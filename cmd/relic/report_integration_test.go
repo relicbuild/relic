@@ -3,8 +3,10 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http/httptest"
 	"path/filepath"
@@ -87,13 +89,40 @@ func TestReport(t *testing.T) {
 		"charts/demo-0.1.0.tgz",
 		"--fail-on",
 		"critical",
-	); err == nil || !strings.Contains(err.Error(), "not scanned yet") {
+	); err == nil || !strings.Contains(err.Error(), "charts/demo-0.1.0.tgz has no scan: unavailable") {
 		t.Errorf("--fail-on before the scan: %v", err)
 	}
 
 	out, err = relic(t, config, "", "security", "report", "charts/README.md", "--fail-on", "critical")
-	if err != nil || !strings.HasPrefix(out, "charts/README.md: none\n") {
+	if err != nil || !strings.HasPrefix(out, "charts/README.md: none (Relic Scan does not read this type of file)\n") {
 		t.Errorf("report of a file no scanner reads = %q %v", out, err)
+	}
+
+	put(t, config, dir, "charts/docs/guide.md", "guide")
+
+	if out, err := relic(t, config, "", "security", "report", "charts/docs", "--fail-on", "critical"); err == nil ||
+		!strings.Contains(err.Error(), "charts/docs is a folder without an image") {
+		t.Errorf("report of a folder without an image = %q %v, want an error", out, err)
+	}
+
+	const platformManifest = `{"schemaVersion":2,"platform":"amd64"}`
+
+	platformSHA := fmt.Sprintf("%x", sha256.Sum256([]byte(platformManifest)))
+	put(t, config, dir, "charts/app/1.0/list.manifest.json", `{"schemaVersion":2,"manifests":[
+		{"digest":"sha256:`+platformSHA+`","size":1,"platform":{"os":"linux","architecture":"amd64"}},
+		{"digest":"sha256:`+strings.Repeat("a", 64)+`","size":1,"platform":{"os":"linux","architecture":"arm64"}},
+		{"digest":"sha256:`+strings.Repeat("b", 64)+`","size":1,"platform":{"os":"unknown","architecture":"unknown"}}]}`)
+
+	if out, err := relic(t, config, "", "security", "report", "charts/app/1.0", "--fail-on", "critical"); err == nil ||
+		!strings.Contains(err.Error(), "charts/app/1.0 has no scan: skipped (no platform image is stored)") {
+		t.Errorf("report of an image without a stored platform = %q %v, want an error", out, err)
+	}
+
+	put(t, config, dir, "charts/app/sha256__"+platformSHA+"/manifest.json", platformManifest)
+
+	if out, err := relic(t, config, "", "security", "report", "charts/app/1.0", "--fail-on", "critical"); err == nil ||
+		!strings.Contains(err.Error(), "charts/app/1.0 has no scan: unavailable (linux/amd64: ") {
+		t.Errorf("report of an image whose platform is not scanned = %q %v, want an error", out, err)
 	}
 
 	it, err := relic(t, config, "", "api", "repositories/charts/items/demo-0.1.0.tgz")
@@ -121,12 +150,17 @@ func TestReport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := db.FinishScanArtifact(ctx, database.FinishScanArtifactParams{
-		Sha256: sha,
-		Status: scan.StatusDone,
-		Now:    now,
-	}); err != nil {
-		t.Fatal(err)
+	for _, scanned := range []string{
+		sha,
+		platformSHA,
+	} {
+		if err := db.FinishScanArtifact(ctx, database.FinishScanArtifactParams{
+			Sha256: scanned,
+			Status: scan.StatusDone,
+			Now:    now,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	for _, i := range []database.InsertIssueParams{
@@ -172,6 +206,33 @@ func TestReport(t *testing.T) {
 		Urls:          []string{},
 	}); err != nil {
 		t.Fatal(err)
+	}
+
+	if err := db.InsertFinding(ctx, database.InsertFindingParams{
+		Sha256:         platformSHA,
+		VulnID:         "CVE-2022-37434",
+		Purl:           "pkg:apk/alpine/zlib@1.2.12-r1",
+		PackageName:    "zlib",
+		PackageVersion: "1.2.12-r1",
+		Severity:       "critical",
+		Cves:           []string{},
+		FixedVersions:  []string{},
+		Cvss:           []byte(`[]`),
+		Urls:           []string{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var platformExit exitCode
+
+	out, err = relic(t, config, "", "security", "report", "charts/app/1.0", "--fail-on", "critical")
+	if !errors.As(err, &platformExit) || platformExit != 1 ||
+		!strings.HasPrefix(out, "charts/app/1.0: done\n") ||
+		!hasTableRowWith(out, "linux/amd64", "done", "1", "app/sha256__"+platformSHA) ||
+		!hasTableRowWith(out, "linux/arm64", "none (not stored)") ||
+		!hasTableRowWith(out, "critical", "CVE-2022-37434") ||
+		strings.Contains(out, "unknown/unknown") {
+		t.Errorf("report of a multi-platform image = %q %v, want its platforms and exit status 1", out, err)
 	}
 
 	if err := db.InsertReachability(ctx, database.InsertReachabilityParams{

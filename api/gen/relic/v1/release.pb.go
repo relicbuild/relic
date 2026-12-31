@@ -1905,7 +1905,8 @@ func (x *ExportReleaseRequest) GetVersion() string {
 
 type ExportReleaseResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// archive is the stored archive; download it from /api/v1/files/.
+	// archive is the stored archive; download it from
+	// /api/v1/releases/<name>/versions/<version>/archive.
 	Archive       *Item `protobuf:"bytes,1,opt,name=archive,proto3" json:"archive,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -56,6 +56,9 @@ const (
 	// SecurityServiceCreateTokenProcedure is the procedure name of the SecurityService's CreateToken
 	// RPC.
 	SecurityServiceCreateTokenProcedure = "/relic.v1.SecurityService/CreateToken"
+	// SecurityServiceRefreshTokenProcedure is the procedure name of the SecurityService's RefreshToken
+	// RPC.
+	SecurityServiceRefreshTokenProcedure = "/relic.v1.SecurityService/RefreshToken"
 	// SecurityServiceListTokensProcedure is the procedure name of the SecurityService's ListTokens RPC.
 	SecurityServiceListTokensProcedure = "/relic.v1.SecurityService/ListTokens"
 	// SecurityServiceRevokeTokenProcedure is the procedure name of the SecurityService's RevokeToken
@@ -155,6 +158,13 @@ var (
 			Procedure:  SecurityServiceCreateTokenProcedure,
 		}
 	})
+	securityServiceRefreshTokenSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_relic_v1_security_proto.Services().ByName("SecurityService").Methods().ByName("RefreshToken"),
+			Procedure:  SecurityServiceRefreshTokenProcedure,
+		}
+	})
 	securityServiceListTokensSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -193,6 +203,10 @@ type SecurityServiceClient interface {
 	// CreateToken issues an access token for the caller, with the caller's
 	// permissions. It is returned once.
 	CreateToken(context.Context, *v1.CreateTokenRequest) (*v1.CreateTokenResponse, error)
+	// RefreshToken exchanges the refresh token of a refreshable access token for
+	// a new pair with the same scope and lifetime, and revokes the old pair. The
+	// refresh token is the credential: the call needs no other.
+	RefreshToken(context.Context, *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error)
 	// ListTokens returns access tokens without their secrets: the caller's
 	// own, or for an administrator or a viewer everyone's (or one user's).
 	ListTokens(context.Context, *v1.ListTokensRequest) (*v1.ListTokensResponse, error)
@@ -229,6 +243,10 @@ type SecurityServiceHandler interface {
 	// CreateToken issues an access token for the caller, with the caller's
 	// permissions. It is returned once.
 	CreateToken(context.Context, *v1.CreateTokenRequest) (*v1.CreateTokenResponse, error)
+	// RefreshToken exchanges the refresh token of a refreshable access token for
+	// a new pair with the same scope and lifetime, and revokes the old pair. The
+	// refresh token is the credential: the call needs no other.
+	RefreshToken(context.Context, *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error)
 	// ListTokens returns access tokens without their secrets: the caller's
 	// own, or for an administrator or a viewer everyone's (or one user's).
 	ListTokens(context.Context, *v1.ListTokensRequest) (*v1.ListTokensResponse, error)
@@ -255,6 +273,7 @@ func RegisterSecurityServiceHandler(server *connect.Server, svc SecurityServiceH
 		connect.Method{Spec: securityServicePutPermissionSpec(), Handler: adapter.putPermission},
 		connect.Method{Spec: securityServiceDeletePermissionSpec(), Handler: adapter.deletePermission},
 		connect.Method{Spec: securityServiceCreateTokenSpec(), Handler: adapter.createToken},
+		connect.Method{Spec: securityServiceRefreshTokenSpec(), Handler: adapter.refreshToken},
 		connect.Method{Spec: securityServiceListTokensSpec(), Handler: adapter.listTokens},
 		connect.Method{Spec: securityServiceRevokeTokenSpec(), Handler: adapter.revokeToken},
 	)
@@ -313,6 +332,10 @@ func (UnimplementedSecurityServiceHandler) DeletePermission(context.Context, *v1
 
 func (UnimplementedSecurityServiceHandler) CreateToken(context.Context, *v1.CreateTokenRequest) (*v1.CreateTokenResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "relic.v1.SecurityService.CreateToken is not implemented")
+}
+
+func (UnimplementedSecurityServiceHandler) RefreshToken(context.Context, *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "relic.v1.SecurityService.RefreshToken is not implemented")
 }
 
 func (UnimplementedSecurityServiceHandler) ListTokens(context.Context, *v1.ListTokensRequest) (*v1.ListTokensResponse, error) {
@@ -426,6 +449,14 @@ func (c *securityServiceClient) DeletePermission(ctx context.Context, req *v1.De
 func (c *securityServiceClient) CreateToken(ctx context.Context, req *v1.CreateTokenRequest) (*v1.CreateTokenResponse, error) {
 	var res v1.CreateTokenResponse
 	if err := c.client.CallUnary(ctx, securityServiceCreateTokenSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *securityServiceClient) RefreshToken(ctx context.Context, req *v1.RefreshTokenRequest) (*v1.RefreshTokenResponse, error) {
+	var res v1.RefreshTokenResponse
+	if err := c.client.CallUnary(ctx, securityServiceRefreshTokenSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -599,6 +630,18 @@ func (h securityServiceHandler) createToken(ctx context.Context, _ connect.Spec,
 		return err
 	}
 	res, err := h.svc.CreateToken(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h securityServiceHandler) refreshToken(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RefreshTokenRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RefreshToken(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package buildinfo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,8 +29,11 @@ type Promotion struct {
 	Dependencies bool
 	// Copy keeps the files where they are; otherwise they move.
 	Copy bool
-	// FailFast stops at the first file that fails.
+	// FailFast stops at the first refused file instead of listing them all.
 	FailFast bool
+	// Partial promotes the files it can and reports the others; without it one
+	// refused file refuses the promotion before anything is copied.
+	Partial bool
 	// DryRun reports what would happen and changes nothing.
 	DryRun bool
 	// Properties are set on the promoted files.
@@ -58,7 +62,10 @@ type Message struct {
 	Text  string
 }
 
-var errOverwriteNeedsDelete = fmt.Errorf("%w: overwriting needs delete permission", repository.ErrForbidden)
+var (
+	errNotPermitted         = fmt.Errorf("%w", repository.ErrForbidden)
+	errOverwriteNeedsDelete = fmt.Errorf("%w: overwriting needs delete permission", errNotPermitted)
+)
 
 // Promote copies or moves a build's artifacts (and optionally dependencies)
 // to the target repository, sets properties on them, and records the status.
@@ -85,122 +92,17 @@ func (s *Service) Promote(
 		return nil, fmt.Errorf("%w: targetRepo or status is required", ErrInvalid)
 	}
 
-	items, err := s.buildItems(ctx, b, itemQuery{
-		sourceRepository: req.SourceRepository,
-		dependencies:     req.Dependencies,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	var msgs []Message
+	var report promotionReport
 
 	if req.TargetRepository != "" {
-		if _, err := s.repos.GetRepository(ctx, req.TargetRepository); err != nil {
-			return nil, err
-		}
-
-		for _, it := range items {
-			if it.Repository == req.TargetRepository {
-				continue
-			}
-
-			target := repository.Item{
-				Repository: req.TargetRepository,
-				Parent:     it.Parent,
-				Name:       it.Name,
-			}
-			if !check(it, auth.ActionRead) || (!req.Copy && !check(it, auth.ActionDelete)) ||
-				!check(target, auth.ActionWrite) {
-				msgs = append(
-					msgs,
-					Message{
-						Level: LevelWarning,
-						Text:  fmt.Sprintf("skipped %s/%s: permission denied", it.Repository, it.Path()),
-					},
-				)
-
-				continue
-			}
-
-			err := s.repos.Copy(
-				ctx,
-				repository.CopyInput{
-					Source:                it,
-					DestinationRepository: req.TargetRepository,
-					DestinationPath:       it.Path(),
-					Move:                  !req.Copy,
-					DryRun:                req.DryRun,
-					User:                  user,
-					RefuseFile:            s.refuseFile,
-					RefuseOverwrite: func(_ context.Context, existing repository.Item) error {
-						if check(existing, auth.ActionDelete) {
-							return nil
-						}
-
-						return errOverwriteNeedsDelete
-					},
-				},
-			)
-			if errors.Is(err, errOverwriteNeedsDelete) {
-				msgs = append(
-					msgs,
-					Message{
-						Level: LevelWarning,
-						Text: fmt.Sprintf(
-							"skipped %s/%s: permission denied: overwriting %s/%s needs delete permission",
-							it.Repository,
-							it.Path(),
-							req.TargetRepository,
-							it.Path(),
-						),
-					},
-				)
-
-				continue
-			}
-
-			if err == nil && !req.DryRun && len(req.Properties) > 0 {
-				var promoted repository.Item
-				if promoted, err = s.repos.Stat(ctx, req.TargetRepository, it.Path()); err == nil {
-					err = s.repos.SetProperties(ctx, promoted, repository.Properties(req.Properties), false)
-				}
-			}
-
-			if err != nil {
-				msgs = append(
-					msgs,
-					Message{
-						Level: LevelError,
-						Text:  fmt.Sprintf("failed to promote %s/%s: %v", it.Repository, it.Path(), err),
-					},
-				)
-				if req.FailFast {
-					return msgs, fmt.Errorf("promote %s/%s: %w", it.Repository, it.Path(), err)
-				}
-
-				continue
-			}
-
-			msgs = append(
-				msgs,
-				Message{
-					Level: LevelInfo,
-					Text: fmt.Sprintf(
-						"%s %s/%s to %s/%s",
-						promotionVerb(req),
-						it.Repository,
-						it.Path(),
-						req.TargetRepository,
-						it.Path(),
-					),
-				},
-			)
+		report, err = s.promoteFiles(ctx, b, req, user, check)
+		if err != nil {
+			return report.messages, err
 		}
 	}
 
-	if req.DryRun {
-		return msgs, nil
+	if req.DryRun || report.isRefused() {
+		return report.messages, nil
 	}
 
 	status := req.Status
@@ -218,10 +120,300 @@ func (s *Service) Promote(
 		Created:    s.now(),
 	})
 	if err != nil {
-		return msgs, fmt.Errorf("record promotion: %w", err)
+		return report.messages, fmt.Errorf("record promotion: %w", err)
 	}
 
-	return msgs, nil
+	return report.messages, nil
+}
+
+func (s *Service) promoteFiles(
+	ctx context.Context,
+	b database.Build,
+	req Promotion,
+	user string,
+	check ItemCheck,
+) (promotionReport, error) {
+	if _, err := s.repos.GetRepository(ctx, req.TargetRepository); err != nil {
+		return promotionReport{}, err
+	}
+
+	stored, err := s.buildFiles(ctx, b, itemQuery{
+		sourceRepository: req.SourceRepository,
+		dependencies:     req.Dependencies,
+	})
+	if err != nil {
+		return promotionReport{}, err
+	}
+
+	items := slices.DeleteFunc(stored.items, func(it repository.Item) bool {
+		return it.Repository == req.TargetRepository
+	})
+	report := promotionReport{
+		files: len(items),
+	}
+
+	if req.SourceRepository == "" {
+		report.files += len(stored.missing)
+
+		for _, artifact := range stored.missing {
+			report.refuse(req, artifact, repository.ErrNotFound)
+		}
+	}
+
+	if req.SourceRepository != "" && len(stored.items) == 0 && len(stored.missing) > 0 {
+		inTarget, err := s.buildFiles(ctx, b, itemQuery{
+			sourceRepository: req.TargetRepository,
+		})
+		if err != nil {
+			return report, err
+		}
+
+		if len(inTarget.missing) > 0 {
+			return report.withoutSource(req)
+		}
+	}
+
+	copies, err := s.promotableFiles(ctx, items, req, user, check, &report)
+	if err != nil {
+		return report, err
+	}
+
+	switch {
+	case req.DryRun:
+		for _, in := range copies {
+			report.promoted(req, in.Source)
+		}
+
+		return report, nil
+	case req.Partial:
+		err := s.promoteEach(ctx, copies, req, &report)
+
+		return report, err
+	case report.refused > 0:
+		return report, report.refusal()
+	case len(copies) == 0:
+		return report, nil
+	}
+
+	if err := s.repos.CopyAll(ctx, copies); err != nil {
+		return report, fmt.Errorf("promote to %s: %w", req.TargetRepository, err)
+	}
+
+	for _, in := range copies {
+		report.promoted(req, in.Source)
+
+		if err := s.setPromotionProperties(ctx, in.Source, req); err != nil {
+			return report, err
+		}
+	}
+
+	return report, nil
+}
+
+func (s *Service) promotableFiles(
+	ctx context.Context,
+	items []repository.Item,
+	req Promotion,
+	user string,
+	check ItemCheck,
+	report *promotionReport,
+) ([]repository.CopyInput, error) {
+	copies := make([]repository.CopyInput, 0, len(items))
+
+	for _, it := range items {
+		if req.FailFast && report.refused > 0 {
+			break
+		}
+
+		in := repository.CopyInput{
+			Source:                it,
+			DestinationRepository: req.TargetRepository,
+			DestinationPath:       it.Path(),
+			Move:                  !req.Copy,
+			User:                  user,
+			RefuseFile:            s.refuseFile,
+			RefuseOverwrite: func(_ context.Context, existing repository.Item) error {
+				if check(existing, auth.ActionDelete) {
+					return nil
+				}
+
+				return errOverwriteNeedsDelete
+			},
+		}
+
+		err := req.permitted(it, check)
+		if err == nil {
+			trial := in
+			trial.DryRun = true
+			err = s.repos.Copy(ctx, trial)
+		}
+
+		switch {
+		case err == nil:
+			copies = append(copies, in)
+		case refusesFile(err):
+			report.refuse(req, storedPath(it), err)
+		default:
+			return nil, fmt.Errorf("check %s: %w", storedPath(it), err)
+		}
+	}
+
+	return copies, nil
+}
+
+func (s *Service) promoteEach(
+	ctx context.Context,
+	copies []repository.CopyInput,
+	req Promotion,
+	report *promotionReport,
+) error {
+	for _, in := range copies {
+		err := s.repos.Copy(ctx, in)
+		if err == nil {
+			err = s.setPromotionProperties(ctx, in.Source, req)
+		}
+
+		switch {
+		case err == nil:
+			report.promoted(req, in.Source)
+		case refusesFile(err):
+			report.refuse(req, storedPath(in.Source), err)
+		default:
+			return fmt.Errorf("promote %s: %w", storedPath(in.Source), err)
+		}
+	}
+
+	return nil
+}
+
+func (s *Service) setPromotionProperties(ctx context.Context, source repository.Item, req Promotion) error {
+	if len(req.Properties) == 0 {
+		return nil
+	}
+
+	promoted, err := s.repos.Stat(ctx, req.TargetRepository, source.Path())
+	if err != nil {
+		return err
+	}
+
+	return s.repos.SetProperties(ctx, promoted, repository.Properties(req.Properties), false)
+}
+
+func (req Promotion) permitted(it repository.Item, check ItemCheck) error {
+	target := repository.Item{
+		Repository: req.TargetRepository,
+		Parent:     it.Parent,
+		Name:       it.Name,
+	}
+
+	switch {
+	case !check(it, auth.ActionRead):
+		return fmt.Errorf("%w: no read permission", errNotPermitted)
+	case !req.Copy && !check(it, auth.ActionDelete):
+		return fmt.Errorf("%w: moving needs delete permission", errNotPermitted)
+	case !check(target, auth.ActionWrite):
+		return fmt.Errorf("%w: no write permission on %s", errNotPermitted, storedPath(target))
+	}
+
+	return nil
+}
+
+func storedPath(it repository.Item) string { return it.Repository + "/" + it.Path() }
+
+var fileRefusals = []error{
+	repository.ErrForbidden,
+	repository.ErrNotFound,
+	repository.ErrConflict,
+	repository.ErrFileExists,
+	repository.ErrHeld,
+	repository.ErrImmutable,
+	repository.ErrInvalidPath,
+	repository.ErrInvalidProperty,
+	repository.ErrNotLocal,
+	repository.ErrQuotaExceeded,
+	repository.ErrSelfCopy,
+	repository.ErrTooLarge,
+}
+
+func refusesFile(err error) bool {
+	return slices.ContainsFunc(fileRefusals, func(refusal error) bool {
+		return errors.Is(err, refusal)
+	})
+}
+
+type promotionReport struct {
+	messages     []Message
+	files        int
+	refused      int
+	copied       int
+	firstRefusal error
+}
+
+func (r *promotionReport) refuse(req Promotion, file string, err error) {
+	if r.refused == 0 {
+		r.firstRefusal = fmt.Errorf("%s: %w", file, err)
+	}
+
+	r.refused++
+
+	message := Message{
+		Level: LevelError,
+		Text:  fmt.Sprintf("cannot promote %s: %v", file, err),
+	}
+	if req.Partial && (errors.Is(err, errNotPermitted) || errors.Is(err, repository.ErrNotFound)) {
+		message = Message{
+			Level: LevelWarning,
+			Text:  fmt.Sprintf("skipped %s: %v", file, err),
+		}
+	}
+
+	r.messages = append(r.messages, message)
+}
+
+func (r promotionReport) withoutSource(req Promotion) (promotionReport, error) {
+	err := fmt.Errorf("%w: %s", ErrNoArtifactInSource, req.SourceRepository)
+	level := LevelError
+
+	if req.Partial {
+		level = LevelWarning
+	}
+
+	r.refused++
+	r.messages = append(r.messages, Message{
+		Level: level,
+		Text:  err.Error(),
+	})
+
+	if req.DryRun || req.Partial {
+		return r, nil
+	}
+
+	return r, err
+}
+
+func (r *promotionReport) promoted(req Promotion, source repository.Item) {
+	r.copied++
+	r.messages = append(r.messages, Message{
+		Level: LevelInfo,
+		Text: fmt.Sprintf(
+			"%s %s to %s/%s",
+			promotionVerb(req),
+			storedPath(source),
+			req.TargetRepository,
+			source.Path(),
+		),
+	})
+}
+
+func (r *promotionReport) isRefused() bool { return r.refused > 0 && r.copied == 0 }
+
+func (r *promotionReport) refusal() error {
+	return fmt.Errorf(
+		"nothing was promoted, %d of %d files cannot be: %w",
+		r.refused,
+		r.files,
+		r.firstRefusal,
+	)
 }
 
 func promotionVerb(req Promotion) string {
@@ -253,6 +445,12 @@ type itemQuery struct {
 type recordedFile struct {
 	sha1 string
 	path string
+	name string
+}
+
+type buildFiles struct {
+	items   []repository.Item
+	missing []string
 }
 
 // match says how surely a stored file is one a build run recorded.
@@ -265,10 +463,10 @@ const (
 	matchBuildRun
 )
 
-func (s *Service) buildItems(ctx context.Context, b database.Build, query itemQuery) ([]repository.Item, error) {
+func (s *Service) buildFiles(ctx context.Context, b database.Build, query itemQuery) (buildFiles, error) {
 	arts, err := s.db.ListBuildArtifacts(ctx, b.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list build artifacts: %w", err)
+		return buildFiles{}, fmt.Errorf("list build artifacts: %w", err)
 	}
 
 	files := make([]recordedFile, 0, len(arts))
@@ -276,17 +474,26 @@ func (s *Service) buildItems(ctx context.Context, b database.Build, query itemQu
 		files = append(files, recordedFile{
 			sha1: a.Sha1,
 			path: a.Path,
+			name: a.Name,
 		})
 	}
 
 	items, err := s.recordedItems(ctx, b, files, query, true)
-	if err != nil || !query.dependencies {
-		return items, err
+	if err != nil {
+		return buildFiles{}, err
+	}
+
+	found := buildFiles{
+		items:   items,
+		missing: missingFiles(files, items),
+	}
+	if !query.dependencies {
+		return found, nil
 	}
 
 	deps, err := s.db.ListBuildDependencies(ctx, b.ID)
 	if err != nil {
-		return nil, fmt.Errorf("list build dependencies: %w", err)
+		return buildFiles{}, fmt.Errorf("list build dependencies: %w", err)
 	}
 
 	depFiles := make([]recordedFile, 0, len(deps))
@@ -297,8 +504,36 @@ func (s *Service) buildItems(ctx context.Context, b database.Build, query itemQu
 	}
 
 	depItems, err := s.recordedItems(ctx, b, depFiles, query, false)
+	if err != nil {
+		return buildFiles{}, err
+	}
 
-	return append(items, depItems...), err
+	for _, dependency := range depItems {
+		if !slices.ContainsFunc(items, func(it repository.Item) bool {
+			return it.ID == dependency.ID
+		}) {
+			found.items = append(found.items, dependency)
+		}
+	}
+
+	return found, nil
+}
+
+func missingFiles(files []recordedFile, items []repository.Item) []string {
+	stored := make(map[string]bool, len(items))
+	for _, it := range items {
+		stored[it.Checksums.SHA1] = true
+	}
+
+	var missing []string
+
+	for _, f := range files {
+		if name := cmp.Or(f.path, f.name); !stored[f.sha1] && !slices.Contains(missing, name) {
+			missing = append(missing, name)
+		}
+	}
+
+	return missing
 }
 
 func (s *Service) recordedItems(
@@ -335,6 +570,7 @@ func (s *Service) recordedItems(
 			Sha1s:           sha1s,
 			SourceRepo:      query.sourceRepository,
 			ExcludedFormats: excludedFormats,
+			TrashRepository: s.repos.TrashRepository(),
 		},
 	)
 	if err != nil {
@@ -422,14 +658,14 @@ func (s *Service) Artifacts(
 		return nil, err
 	}
 
-	items, err := s.buildItems(ctx, b, itemQuery{})
+	stored, err := s.buildFiles(ctx, b, itemQuery{})
 	if err != nil {
 		return nil, err
 	}
 
 	var out []repository.Item
 
-	for _, it := range items {
+	for _, it := range stored.items {
 		if check(it, auth.ActionRead) {
 			out = append(out, it)
 		}
@@ -550,7 +786,7 @@ func (s *Service) deleteRunFiles(
 	check ItemCheck,
 ) error {
 	if deleteArtifacts {
-		items, err := s.buildItems(ctx, database.Build{
+		stored, err := s.buildFiles(ctx, database.Build{
 			ID:      r.ID,
 			Project: project,
 			Name:    name,
@@ -563,7 +799,7 @@ func (s *Service) deleteRunFiles(
 			return err
 		}
 
-		for _, it := range items {
+		for _, it := range stored.items {
 			if slices.ContainsFunc(kept, func(f runFiles) bool {
 				return f.records(it, r.Number)
 			}) {
@@ -651,14 +887,24 @@ func contains(list []string, v string) bool {
 }
 
 // Items returns the stored files for a build run's artifacts and, with
-// withDeps, its dependencies.
+// withDeps, its dependencies. It fails with ErrArtifactNotStored when no
+// repository holds an artifact.
 func (s *Service) Items(ctx context.Context, project, name, number string, withDeps bool) ([]repository.Item, error) {
 	b, err := s.run(ctx, project, name, number)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.buildItems(ctx, b, itemQuery{
+	stored, err := s.buildFiles(ctx, b, itemQuery{
 		dependencies: withDeps,
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	if len(stored.missing) > 0 {
+		return nil, fmt.Errorf("%s of build %s/%s: %w", stored.missing[0], name, number, ErrArtifactNotStored)
+	}
+
+	return stored.items, nil
 }

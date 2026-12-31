@@ -3,6 +3,7 @@ package relicapi
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect/v2"
 	packageurl "github.com/package-url/packageurl-go"
@@ -12,6 +13,7 @@ import (
 	"relic/internal/artifacts/repository"
 	"relic/internal/scanning/endoflife"
 	"relic/internal/scanning/scan"
+	"relic/internal/scanning/scan/policy"
 )
 
 func (s *scanServer) CheckPackage(
@@ -75,24 +77,104 @@ func (s *scanServer) CheckPackage(
 		})
 	}
 
-	violations, err := s.d.ScanPolicies.PackageViolations(ctx, purl.ToString(), repo, risks)
+	origins, err := s.packageOrigins(ctx, repo, purl)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, v := range violations {
-		out.Refusals = append(out.Refusals, &relicv1.PackageRefusal{
-			Kind:   relicv1.PackageRefusalKind_PACKAGE_REFUSAL_KIND_POLICY,
-			Reason: v.Issue + " violates policy " + v.Policy + " (watch " + v.Watch + ")",
-			Policy: v.Policy,
-			Watch:  v.Watch,
-			Rule:   v.Rule,
-		})
+	violations, err := s.d.ScanPolicies.PackageViolations(ctx, purl.ToString(), origins, risks)
+	if err != nil {
+		return nil, err
 	}
+
+	out.Refusals = append(out.Refusals, policyRefusals(violations, seesPolicies(auth.FromContext(ctx)))...)
 
 	out.Allowed = len(out.Refusals) == 0
 
 	return out, nil
+}
+
+func seesPolicies(p auth.Principal) bool { return p.Admin || p.Viewer }
+
+func policyRefusals(violations []policy.Match, named bool) []*relicv1.PackageRefusal {
+	var (
+		out  []*relicv1.PackageRefusal
+		seen = map[string]bool{}
+	)
+
+	for _, v := range violations {
+		refusal := &relicv1.PackageRefusal{
+			Kind:   relicv1.PackageRefusalKind_PACKAGE_REFUSAL_KIND_POLICY,
+			Reason: v.Issue + " violates a policy",
+		}
+
+		if named {
+			refusal.Reason = v.Issue + " violates policy " + v.Policy + " (watch " + v.Watch + ")"
+			refusal.Policy, refusal.Watch, refusal.Rule = v.Policy, v.Watch, v.Rule
+		} else if seen[refusal.GetReason()] {
+			continue
+		}
+
+		seen[refusal.GetReason()] = true
+
+		out = append(out, refusal)
+	}
+
+	return out
+}
+
+func (s *scanServer) packageOrigins(ctx context.Context, repo string, purl packageurl.PackageURL) ([]string, error) {
+	caller := auth.FromContext(ctx)
+
+	var candidates []repository.Repository
+
+	switch {
+	case repo != "":
+		r, err := s.d.Repositories.GetRepository(ctx, repo)
+		if err != nil {
+			return nil, err
+		}
+
+		candidates = s.d.Repositories.Flatten(ctx, r, packageName(purl))
+	case seesPolicies(caller):
+		return []string{
+			policy.EveryRepository,
+		}, nil
+	default:
+		var err error
+		if candidates, err = s.d.Repositories.ListRepositories(ctx, "", ""); err != nil {
+			return nil, err
+		}
+	}
+
+	perms, err := s.d.Security.Permissions(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var origins []string
+
+	for _, r := range candidates {
+		if caller.Viewer || perms.CanReadRepository(caller.Subject(), auth.Repository{
+			Name:  r.Name,
+			Class: string(r.Class),
+		}) {
+			origins = append(origins, r.Name)
+		}
+	}
+
+	return origins, nil
+}
+
+func packageName(purl packageurl.PackageURL) string {
+	switch {
+	case purl.Namespace == "":
+		return purl.Name
+	case purl.Type == packageurl.TypeMaven:
+		return strings.ReplaceAll(purl.Namespace, ".", "/") + "/" + purl.Name
+	default:
+		return purl.Namespace + "/" + purl.Name
+	}
 }
 
 // packageRisks are the operational risks of the version purl names, from

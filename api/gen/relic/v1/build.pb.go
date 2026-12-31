@@ -578,23 +578,104 @@ func (x *VcsSource) GetBranch() string {
 	return ""
 }
 
+// BuildPromotion is a status a promotion recorded on a build run.
+type BuildPromotion struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Status  string                 `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	Comment string                 `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
+	// repository is the target the files went to; empty for a status only.
+	Repository string `protobuf:"bytes,3,opt,name=repository,proto3" json:"repository,omitempty"`
+	// user is who promoted the run.
+	User          string                 `protobuf:"bytes,4,opt,name=user,proto3" json:"user,omitempty"`
+	Created       *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created,proto3" json:"created,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BuildPromotion) Reset() {
+	*x = BuildPromotion{}
+	mi := &file_relic_v1_build_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BuildPromotion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BuildPromotion) ProtoMessage() {}
+
+func (x *BuildPromotion) ProtoReflect() protoreflect.Message {
+	mi := &file_relic_v1_build_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BuildPromotion.ProtoReflect.Descriptor instead.
+func (*BuildPromotion) Descriptor() ([]byte, []int) {
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *BuildPromotion) GetStatus() string {
+	if x != nil {
+		return x.Status
+	}
+	return ""
+}
+
+func (x *BuildPromotion) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
+}
+
+func (x *BuildPromotion) GetRepository() string {
+	if x != nil {
+		return x.Repository
+	}
+	return ""
+}
+
+func (x *BuildPromotion) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
+}
+
+func (x *BuildPromotion) GetCreated() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Created
+	}
+	return nil
+}
+
 type GetBuildRunResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Number  string                 `protobuf:"bytes,2,opt,name=number,proto3" json:"number,omitempty"`
 	Started *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=started,proto3" json:"started,omitempty"`
 	// agent is the CI tool that published it (name and version).
-	Agent         string            `protobuf:"bytes,4,opt,name=agent,proto3" json:"agent,omitempty"`
-	Vcs           []*VcsSource      `protobuf:"bytes,5,rep,name=vcs,proto3" json:"vcs,omitempty"`
-	Modules       []*BuildModule    `protobuf:"bytes,6,rep,name=modules,proto3" json:"modules,omitempty"`
-	Properties    map[string]string `protobuf:"bytes,7,rep,name=properties,proto3" json:"properties,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Agent      string            `protobuf:"bytes,4,opt,name=agent,proto3" json:"agent,omitempty"`
+	Vcs        []*VcsSource      `protobuf:"bytes,5,rep,name=vcs,proto3" json:"vcs,omitempty"`
+	Modules    []*BuildModule    `protobuf:"bytes,6,rep,name=modules,proto3" json:"modules,omitempty"`
+	Properties map[string]string `protobuf:"bytes,7,rep,name=properties,proto3" json:"properties,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// promotions are the run's promotions, oldest first.
+	Promotions    []*BuildPromotion `protobuf:"bytes,8,rep,name=promotions,proto3" json:"promotions,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetBuildRunResponse) Reset() {
 	*x = GetBuildRunResponse{}
-	mi := &file_relic_v1_build_proto_msgTypes[9]
+	mi := &file_relic_v1_build_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -606,7 +687,7 @@ func (x *GetBuildRunResponse) String() string {
 func (*GetBuildRunResponse) ProtoMessage() {}
 
 func (x *GetBuildRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[9]
+	mi := &file_relic_v1_build_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -619,7 +700,7 @@ func (x *GetBuildRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildRunResponse.ProtoReflect.Descriptor instead.
 func (*GetBuildRunResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{9}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetBuildRunResponse) GetName() string {
@@ -671,6 +752,13 @@ func (x *GetBuildRunResponse) GetProperties() map[string]string {
 	return nil
 }
 
+func (x *GetBuildRunResponse) GetPromotions() []*BuildPromotion {
+	if x != nil {
+		return x.Promotions
+	}
+	return nil
+}
+
 type ListBuildRunsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Project       string                 `protobuf:"bytes,1,opt,name=project,proto3" json:"project,omitempty"`
@@ -681,7 +769,7 @@ type ListBuildRunsRequest struct {
 
 func (x *ListBuildRunsRequest) Reset() {
 	*x = ListBuildRunsRequest{}
-	mi := &file_relic_v1_build_proto_msgTypes[10]
+	mi := &file_relic_v1_build_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -693,7 +781,7 @@ func (x *ListBuildRunsRequest) String() string {
 func (*ListBuildRunsRequest) ProtoMessage() {}
 
 func (x *ListBuildRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[10]
+	mi := &file_relic_v1_build_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -706,7 +794,7 @@ func (x *ListBuildRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBuildRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListBuildRunsRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{10}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListBuildRunsRequest) GetProject() string {
@@ -732,7 +820,7 @@ type ListBuildRunsResponse struct {
 
 func (x *ListBuildRunsResponse) Reset() {
 	*x = ListBuildRunsResponse{}
-	mi := &file_relic_v1_build_proto_msgTypes[11]
+	mi := &file_relic_v1_build_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -744,7 +832,7 @@ func (x *ListBuildRunsResponse) String() string {
 func (*ListBuildRunsResponse) ProtoMessage() {}
 
 func (x *ListBuildRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[11]
+	mi := &file_relic_v1_build_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -757,7 +845,7 @@ func (x *ListBuildRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBuildRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListBuildRunsResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{11}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListBuildRunsResponse) GetRuns() []*BuildRun {
@@ -782,7 +870,7 @@ type DeleteBuildRunsRequest struct {
 
 func (x *DeleteBuildRunsRequest) Reset() {
 	*x = DeleteBuildRunsRequest{}
-	mi := &file_relic_v1_build_proto_msgTypes[12]
+	mi := &file_relic_v1_build_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +882,7 @@ func (x *DeleteBuildRunsRequest) String() string {
 func (*DeleteBuildRunsRequest) ProtoMessage() {}
 
 func (x *DeleteBuildRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[12]
+	mi := &file_relic_v1_build_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +895,7 @@ func (x *DeleteBuildRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteBuildRunsRequest.ProtoReflect.Descriptor instead.
 func (*DeleteBuildRunsRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{12}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteBuildRunsRequest) GetProject() string {
@@ -853,7 +941,7 @@ type DeleteBuildRunsResponse struct {
 
 func (x *DeleteBuildRunsResponse) Reset() {
 	*x = DeleteBuildRunsResponse{}
-	mi := &file_relic_v1_build_proto_msgTypes[13]
+	mi := &file_relic_v1_build_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -865,7 +953,7 @@ func (x *DeleteBuildRunsResponse) String() string {
 func (*DeleteBuildRunsResponse) ProtoMessage() {}
 
 func (x *DeleteBuildRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[13]
+	mi := &file_relic_v1_build_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -878,7 +966,7 @@ func (x *DeleteBuildRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteBuildRunsResponse.ProtoReflect.Descriptor instead.
 func (*DeleteBuildRunsResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{13}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{14}
 }
 
 type ApplyBuildRetentionRequest struct {
@@ -898,7 +986,7 @@ type ApplyBuildRetentionRequest struct {
 
 func (x *ApplyBuildRetentionRequest) Reset() {
 	*x = ApplyBuildRetentionRequest{}
-	mi := &file_relic_v1_build_proto_msgTypes[14]
+	mi := &file_relic_v1_build_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -910,7 +998,7 @@ func (x *ApplyBuildRetentionRequest) String() string {
 func (*ApplyBuildRetentionRequest) ProtoMessage() {}
 
 func (x *ApplyBuildRetentionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[14]
+	mi := &file_relic_v1_build_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -923,7 +1011,7 @@ func (x *ApplyBuildRetentionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyBuildRetentionRequest.ProtoReflect.Descriptor instead.
 func (*ApplyBuildRetentionRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{14}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ApplyBuildRetentionRequest) GetProject() string {
@@ -976,7 +1064,7 @@ type ApplyBuildRetentionResponse struct {
 
 func (x *ApplyBuildRetentionResponse) Reset() {
 	*x = ApplyBuildRetentionResponse{}
-	mi := &file_relic_v1_build_proto_msgTypes[15]
+	mi := &file_relic_v1_build_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -988,7 +1076,7 @@ func (x *ApplyBuildRetentionResponse) String() string {
 func (*ApplyBuildRetentionResponse) ProtoMessage() {}
 
 func (x *ApplyBuildRetentionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[15]
+	mi := &file_relic_v1_build_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1001,7 +1089,7 @@ func (x *ApplyBuildRetentionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyBuildRetentionResponse.ProtoReflect.Descriptor instead.
 func (*ApplyBuildRetentionResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{15}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{16}
 }
 
 type PromoteBuildRunRequest struct {
@@ -1019,9 +1107,12 @@ type PromoteBuildRunRequest struct {
 	// dependencies promotes the run's dependencies too.
 	Dependencies bool `protobuf:"varint,8,opt,name=dependencies,proto3" json:"dependencies,omitempty"`
 	// copy keeps the files where they are; otherwise they move.
-	Copy     bool `protobuf:"varint,9,opt,name=copy,proto3" json:"copy,omitempty"`
+	Copy bool `protobuf:"varint,9,opt,name=copy,proto3" json:"copy,omitempty"`
+	// fail_fast stops at the first file that cannot be promoted instead of
+	// listing them all.
 	FailFast bool `protobuf:"varint,10,opt,name=fail_fast,json=failFast,proto3" json:"fail_fast,omitempty"`
-	// dry_run reports what would happen and changes nothing.
+	// dry_run reports what would happen and changes nothing. Files that cannot
+	// be promoted are messages of level error.
 	DryRun bool `protobuf:"varint,11,opt,name=dry_run,json=dryRun,proto3" json:"dry_run,omitempty"`
 	// properties are set on the promoted files.
 	Properties    map[string]*PropertyValues `protobuf:"bytes,12,rep,name=properties,proto3" json:"properties,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -1031,7 +1122,7 @@ type PromoteBuildRunRequest struct {
 
 func (x *PromoteBuildRunRequest) Reset() {
 	*x = PromoteBuildRunRequest{}
-	mi := &file_relic_v1_build_proto_msgTypes[16]
+	mi := &file_relic_v1_build_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1134,7 @@ func (x *PromoteBuildRunRequest) String() string {
 func (*PromoteBuildRunRequest) ProtoMessage() {}
 
 func (x *PromoteBuildRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[16]
+	mi := &file_relic_v1_build_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1147,7 @@ func (x *PromoteBuildRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromoteBuildRunRequest.ProtoReflect.Descriptor instead.
 func (*PromoteBuildRunRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{16}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *PromoteBuildRunRequest) GetProject() string {
@@ -1155,7 +1246,7 @@ type PromotionMessage struct {
 
 func (x *PromotionMessage) Reset() {
 	*x = PromotionMessage{}
-	mi := &file_relic_v1_build_proto_msgTypes[17]
+	mi := &file_relic_v1_build_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1167,7 +1258,7 @@ func (x *PromotionMessage) String() string {
 func (*PromotionMessage) ProtoMessage() {}
 
 func (x *PromotionMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[17]
+	mi := &file_relic_v1_build_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1180,7 +1271,7 @@ func (x *PromotionMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromotionMessage.ProtoReflect.Descriptor instead.
 func (*PromotionMessage) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{17}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PromotionMessage) GetLevel() string {
@@ -1206,7 +1297,7 @@ type PromoteBuildRunResponse struct {
 
 func (x *PromoteBuildRunResponse) Reset() {
 	*x = PromoteBuildRunResponse{}
-	mi := &file_relic_v1_build_proto_msgTypes[18]
+	mi := &file_relic_v1_build_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +1309,7 @@ func (x *PromoteBuildRunResponse) String() string {
 func (*PromoteBuildRunResponse) ProtoMessage() {}
 
 func (x *PromoteBuildRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[18]
+	mi := &file_relic_v1_build_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +1322,7 @@ func (x *PromoteBuildRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromoteBuildRunResponse.ProtoReflect.Descriptor instead.
 func (*PromoteBuildRunResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{18}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PromoteBuildRunResponse) GetMessages() []*PromotionMessage {
@@ -1259,7 +1350,7 @@ type PublishedBuildRun struct {
 
 func (x *PublishedBuildRun) Reset() {
 	*x = PublishedBuildRun{}
-	mi := &file_relic_v1_build_proto_msgTypes[19]
+	mi := &file_relic_v1_build_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1362,7 @@ func (x *PublishedBuildRun) String() string {
 func (*PublishedBuildRun) ProtoMessage() {}
 
 func (x *PublishedBuildRun) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[19]
+	mi := &file_relic_v1_build_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1375,7 @@ func (x *PublishedBuildRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishedBuildRun.ProtoReflect.Descriptor instead.
 func (*PublishedBuildRun) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{19}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *PublishedBuildRun) GetName() string {
@@ -1354,7 +1445,7 @@ type PublishBuildRunRequest struct {
 
 func (x *PublishBuildRunRequest) Reset() {
 	*x = PublishBuildRunRequest{}
-	mi := &file_relic_v1_build_proto_msgTypes[20]
+	mi := &file_relic_v1_build_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1366,7 +1457,7 @@ func (x *PublishBuildRunRequest) String() string {
 func (*PublishBuildRunRequest) ProtoMessage() {}
 
 func (x *PublishBuildRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[20]
+	mi := &file_relic_v1_build_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1379,7 +1470,7 @@ func (x *PublishBuildRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishBuildRunRequest.ProtoReflect.Descriptor instead.
 func (*PublishBuildRunRequest) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{20}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PublishBuildRunRequest) GetProject() string {
@@ -1404,7 +1495,7 @@ type PublishBuildRunResponse struct {
 
 func (x *PublishBuildRunResponse) Reset() {
 	*x = PublishBuildRunResponse{}
-	mi := &file_relic_v1_build_proto_msgTypes[21]
+	mi := &file_relic_v1_build_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1416,7 +1507,7 @@ func (x *PublishBuildRunResponse) String() string {
 func (*PublishBuildRunResponse) ProtoMessage() {}
 
 func (x *PublishBuildRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_relic_v1_build_proto_msgTypes[21]
+	mi := &file_relic_v1_build_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1429,7 +1520,7 @@ func (x *PublishBuildRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishBuildRunResponse.ProtoReflect.Descriptor instead.
 func (*PublishBuildRunResponse) Descriptor() ([]byte, []int) {
-	return file_relic_v1_build_proto_rawDescGZIP(), []int{21}
+	return file_relic_v1_build_proto_rawDescGZIP(), []int{22}
 }
 
 var File_relic_v1_build_proto protoreflect.FileDescriptor
@@ -1473,7 +1564,15 @@ const file_relic_v1_build_proto_rawDesc = "" +
 	"\tVcsSource\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\tR\brevision\x12\x16\n" +
-	"\x06branch\x18\x03 \x01(\tR\x06branch\"\xf3\x02\n" +
+	"\x06branch\x18\x03 \x01(\tR\x06branch\"\xac\x01\n" +
+	"\x0eBuildPromotion\x12\x16\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\x12\x18\n" +
+	"\acomment\x18\x02 \x01(\tR\acomment\x12\x1e\n" +
+	"\n" +
+	"repository\x18\x03 \x01(\tR\n" +
+	"repository\x12\x12\n" +
+	"\x04user\x18\x04 \x01(\tR\x04user\x124\n" +
+	"\acreated\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\acreated\"\xad\x03\n" +
 	"\x13GetBuildRunResponse\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\tR\x06number\x124\n" +
@@ -1483,7 +1582,10 @@ const file_relic_v1_build_proto_rawDesc = "" +
 	"\amodules\x18\x06 \x03(\v2\x15.relic.v1.BuildModuleR\amodules\x12M\n" +
 	"\n" +
 	"properties\x18\a \x03(\v2-.relic.v1.GetBuildRunResponse.PropertiesEntryR\n" +
-	"properties\x1a=\n" +
+	"properties\x128\n" +
+	"\n" +
+	"promotions\x18\b \x03(\v2\x18.relic.v1.BuildPromotionR\n" +
+	"promotions\x1a=\n" +
 	"\x0fPropertiesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"D\n" +
@@ -1575,7 +1677,7 @@ func file_relic_v1_build_proto_rawDescGZIP() []byte {
 	return file_relic_v1_build_proto_rawDescData
 }
 
-var file_relic_v1_build_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_relic_v1_build_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_relic_v1_build_proto_goTypes = []any{
 	(*Build)(nil),                       // 0: relic.v1.Build
 	(*ListBuildsRequest)(nil),           // 1: relic.v1.ListBuildsRequest
@@ -1586,64 +1688,67 @@ var file_relic_v1_build_proto_goTypes = []any{
 	(*BuildDependency)(nil),             // 6: relic.v1.BuildDependency
 	(*BuildModule)(nil),                 // 7: relic.v1.BuildModule
 	(*VcsSource)(nil),                   // 8: relic.v1.VcsSource
-	(*GetBuildRunResponse)(nil),         // 9: relic.v1.GetBuildRunResponse
-	(*ListBuildRunsRequest)(nil),        // 10: relic.v1.ListBuildRunsRequest
-	(*ListBuildRunsResponse)(nil),       // 11: relic.v1.ListBuildRunsResponse
-	(*DeleteBuildRunsRequest)(nil),      // 12: relic.v1.DeleteBuildRunsRequest
-	(*DeleteBuildRunsResponse)(nil),     // 13: relic.v1.DeleteBuildRunsResponse
-	(*ApplyBuildRetentionRequest)(nil),  // 14: relic.v1.ApplyBuildRetentionRequest
-	(*ApplyBuildRetentionResponse)(nil), // 15: relic.v1.ApplyBuildRetentionResponse
-	(*PromoteBuildRunRequest)(nil),      // 16: relic.v1.PromoteBuildRunRequest
-	(*PromotionMessage)(nil),            // 17: relic.v1.PromotionMessage
-	(*PromoteBuildRunResponse)(nil),     // 18: relic.v1.PromoteBuildRunResponse
-	(*PublishedBuildRun)(nil),           // 19: relic.v1.PublishedBuildRun
-	(*PublishBuildRunRequest)(nil),      // 20: relic.v1.PublishBuildRunRequest
-	(*PublishBuildRunResponse)(nil),     // 21: relic.v1.PublishBuildRunResponse
-	nil,                                 // 22: relic.v1.GetBuildRunResponse.PropertiesEntry
-	nil,                                 // 23: relic.v1.PromoteBuildRunRequest.PropertiesEntry
-	nil,                                 // 24: relic.v1.PublishedBuildRun.PropertiesEntry
-	(*timestamppb.Timestamp)(nil),       // 25: google.protobuf.Timestamp
-	(*PropertyValues)(nil),              // 26: relic.v1.PropertyValues
+	(*BuildPromotion)(nil),              // 9: relic.v1.BuildPromotion
+	(*GetBuildRunResponse)(nil),         // 10: relic.v1.GetBuildRunResponse
+	(*ListBuildRunsRequest)(nil),        // 11: relic.v1.ListBuildRunsRequest
+	(*ListBuildRunsResponse)(nil),       // 12: relic.v1.ListBuildRunsResponse
+	(*DeleteBuildRunsRequest)(nil),      // 13: relic.v1.DeleteBuildRunsRequest
+	(*DeleteBuildRunsResponse)(nil),     // 14: relic.v1.DeleteBuildRunsResponse
+	(*ApplyBuildRetentionRequest)(nil),  // 15: relic.v1.ApplyBuildRetentionRequest
+	(*ApplyBuildRetentionResponse)(nil), // 16: relic.v1.ApplyBuildRetentionResponse
+	(*PromoteBuildRunRequest)(nil),      // 17: relic.v1.PromoteBuildRunRequest
+	(*PromotionMessage)(nil),            // 18: relic.v1.PromotionMessage
+	(*PromoteBuildRunResponse)(nil),     // 19: relic.v1.PromoteBuildRunResponse
+	(*PublishedBuildRun)(nil),           // 20: relic.v1.PublishedBuildRun
+	(*PublishBuildRunRequest)(nil),      // 21: relic.v1.PublishBuildRunRequest
+	(*PublishBuildRunResponse)(nil),     // 22: relic.v1.PublishBuildRunResponse
+	nil,                                 // 23: relic.v1.GetBuildRunResponse.PropertiesEntry
+	nil,                                 // 24: relic.v1.PromoteBuildRunRequest.PropertiesEntry
+	nil,                                 // 25: relic.v1.PublishedBuildRun.PropertiesEntry
+	(*timestamppb.Timestamp)(nil),       // 26: google.protobuf.Timestamp
+	(*PropertyValues)(nil),              // 27: relic.v1.PropertyValues
 }
 var file_relic_v1_build_proto_depIdxs = []int32{
-	25, // 0: relic.v1.Build.last_started:type_name -> google.protobuf.Timestamp
+	26, // 0: relic.v1.Build.last_started:type_name -> google.protobuf.Timestamp
 	0,  // 1: relic.v1.ListBuildsResponse.builds:type_name -> relic.v1.Build
-	25, // 2: relic.v1.BuildRun.started:type_name -> google.protobuf.Timestamp
+	26, // 2: relic.v1.BuildRun.started:type_name -> google.protobuf.Timestamp
 	5,  // 3: relic.v1.BuildModule.artifacts:type_name -> relic.v1.BuildArtifact
 	6,  // 4: relic.v1.BuildModule.dependencies:type_name -> relic.v1.BuildDependency
-	25, // 5: relic.v1.GetBuildRunResponse.started:type_name -> google.protobuf.Timestamp
-	8,  // 6: relic.v1.GetBuildRunResponse.vcs:type_name -> relic.v1.VcsSource
-	7,  // 7: relic.v1.GetBuildRunResponse.modules:type_name -> relic.v1.BuildModule
-	22, // 8: relic.v1.GetBuildRunResponse.properties:type_name -> relic.v1.GetBuildRunResponse.PropertiesEntry
-	3,  // 9: relic.v1.ListBuildRunsResponse.runs:type_name -> relic.v1.BuildRun
-	25, // 10: relic.v1.ApplyBuildRetentionRequest.min_started:type_name -> google.protobuf.Timestamp
-	23, // 11: relic.v1.PromoteBuildRunRequest.properties:type_name -> relic.v1.PromoteBuildRunRequest.PropertiesEntry
-	17, // 12: relic.v1.PromoteBuildRunResponse.messages:type_name -> relic.v1.PromotionMessage
-	25, // 13: relic.v1.PublishedBuildRun.started:type_name -> google.protobuf.Timestamp
-	8,  // 14: relic.v1.PublishedBuildRun.vcs:type_name -> relic.v1.VcsSource
-	7,  // 15: relic.v1.PublishedBuildRun.modules:type_name -> relic.v1.BuildModule
-	24, // 16: relic.v1.PublishedBuildRun.properties:type_name -> relic.v1.PublishedBuildRun.PropertiesEntry
-	19, // 17: relic.v1.PublishBuildRunRequest.run:type_name -> relic.v1.PublishedBuildRun
-	26, // 18: relic.v1.PromoteBuildRunRequest.PropertiesEntry.value:type_name -> relic.v1.PropertyValues
-	1,  // 19: relic.v1.BuildService.ListBuilds:input_type -> relic.v1.ListBuildsRequest
-	20, // 20: relic.v1.BuildService.PublishBuildRun:input_type -> relic.v1.PublishBuildRunRequest
-	4,  // 21: relic.v1.BuildService.GetBuildRun:input_type -> relic.v1.GetBuildRunRequest
-	10, // 22: relic.v1.BuildService.ListBuildRuns:input_type -> relic.v1.ListBuildRunsRequest
-	12, // 23: relic.v1.BuildService.DeleteBuildRuns:input_type -> relic.v1.DeleteBuildRunsRequest
-	14, // 24: relic.v1.BuildService.ApplyBuildRetention:input_type -> relic.v1.ApplyBuildRetentionRequest
-	16, // 25: relic.v1.BuildService.PromoteBuildRun:input_type -> relic.v1.PromoteBuildRunRequest
-	2,  // 26: relic.v1.BuildService.ListBuilds:output_type -> relic.v1.ListBuildsResponse
-	21, // 27: relic.v1.BuildService.PublishBuildRun:output_type -> relic.v1.PublishBuildRunResponse
-	9,  // 28: relic.v1.BuildService.GetBuildRun:output_type -> relic.v1.GetBuildRunResponse
-	11, // 29: relic.v1.BuildService.ListBuildRuns:output_type -> relic.v1.ListBuildRunsResponse
-	13, // 30: relic.v1.BuildService.DeleteBuildRuns:output_type -> relic.v1.DeleteBuildRunsResponse
-	15, // 31: relic.v1.BuildService.ApplyBuildRetention:output_type -> relic.v1.ApplyBuildRetentionResponse
-	18, // 32: relic.v1.BuildService.PromoteBuildRun:output_type -> relic.v1.PromoteBuildRunResponse
-	26, // [26:33] is the sub-list for method output_type
-	19, // [19:26] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	26, // 5: relic.v1.BuildPromotion.created:type_name -> google.protobuf.Timestamp
+	26, // 6: relic.v1.GetBuildRunResponse.started:type_name -> google.protobuf.Timestamp
+	8,  // 7: relic.v1.GetBuildRunResponse.vcs:type_name -> relic.v1.VcsSource
+	7,  // 8: relic.v1.GetBuildRunResponse.modules:type_name -> relic.v1.BuildModule
+	23, // 9: relic.v1.GetBuildRunResponse.properties:type_name -> relic.v1.GetBuildRunResponse.PropertiesEntry
+	9,  // 10: relic.v1.GetBuildRunResponse.promotions:type_name -> relic.v1.BuildPromotion
+	3,  // 11: relic.v1.ListBuildRunsResponse.runs:type_name -> relic.v1.BuildRun
+	26, // 12: relic.v1.ApplyBuildRetentionRequest.min_started:type_name -> google.protobuf.Timestamp
+	24, // 13: relic.v1.PromoteBuildRunRequest.properties:type_name -> relic.v1.PromoteBuildRunRequest.PropertiesEntry
+	18, // 14: relic.v1.PromoteBuildRunResponse.messages:type_name -> relic.v1.PromotionMessage
+	26, // 15: relic.v1.PublishedBuildRun.started:type_name -> google.protobuf.Timestamp
+	8,  // 16: relic.v1.PublishedBuildRun.vcs:type_name -> relic.v1.VcsSource
+	7,  // 17: relic.v1.PublishedBuildRun.modules:type_name -> relic.v1.BuildModule
+	25, // 18: relic.v1.PublishedBuildRun.properties:type_name -> relic.v1.PublishedBuildRun.PropertiesEntry
+	20, // 19: relic.v1.PublishBuildRunRequest.run:type_name -> relic.v1.PublishedBuildRun
+	27, // 20: relic.v1.PromoteBuildRunRequest.PropertiesEntry.value:type_name -> relic.v1.PropertyValues
+	1,  // 21: relic.v1.BuildService.ListBuilds:input_type -> relic.v1.ListBuildsRequest
+	21, // 22: relic.v1.BuildService.PublishBuildRun:input_type -> relic.v1.PublishBuildRunRequest
+	4,  // 23: relic.v1.BuildService.GetBuildRun:input_type -> relic.v1.GetBuildRunRequest
+	11, // 24: relic.v1.BuildService.ListBuildRuns:input_type -> relic.v1.ListBuildRunsRequest
+	13, // 25: relic.v1.BuildService.DeleteBuildRuns:input_type -> relic.v1.DeleteBuildRunsRequest
+	15, // 26: relic.v1.BuildService.ApplyBuildRetention:input_type -> relic.v1.ApplyBuildRetentionRequest
+	17, // 27: relic.v1.BuildService.PromoteBuildRun:input_type -> relic.v1.PromoteBuildRunRequest
+	2,  // 28: relic.v1.BuildService.ListBuilds:output_type -> relic.v1.ListBuildsResponse
+	22, // 29: relic.v1.BuildService.PublishBuildRun:output_type -> relic.v1.PublishBuildRunResponse
+	10, // 30: relic.v1.BuildService.GetBuildRun:output_type -> relic.v1.GetBuildRunResponse
+	12, // 31: relic.v1.BuildService.ListBuildRuns:output_type -> relic.v1.ListBuildRunsResponse
+	14, // 32: relic.v1.BuildService.DeleteBuildRuns:output_type -> relic.v1.DeleteBuildRunsResponse
+	16, // 33: relic.v1.BuildService.ApplyBuildRetention:output_type -> relic.v1.ApplyBuildRetentionResponse
+	19, // 34: relic.v1.BuildService.PromoteBuildRun:output_type -> relic.v1.PromoteBuildRunResponse
+	28, // [28:35] is the sub-list for method output_type
+	21, // [21:28] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_relic_v1_build_proto_init() }
@@ -1659,7 +1764,7 @@ func file_relic_v1_build_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_relic_v1_build_proto_rawDesc), len(file_relic_v1_build_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

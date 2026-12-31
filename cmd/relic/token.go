@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -25,6 +28,7 @@ func tokenCmd(g *globals) *cobra.Command {
 	}
 	cmd.AddCommand(
 		tokenCreateCmd(g),
+		tokenRefreshCmd(g),
 		tokenListCmd(g),
 		tokenRevokeCmd(g),
 	)
@@ -53,7 +57,8 @@ func tokenCreateCmd(g *globals) *cobra.Command {
 		Long: "Creates an access token and prints it (only now: Relic keeps no copy). " +
 			"The token works with the Relic API, the relic CLI and every package manager client. " +
 			"--scope groups limits it to the groups named with --group; only administrators may create admin " +
-			"tokens or tokens for another --user. With --refreshable the refresh token is printed to stderr.",
+			"tokens or tokens for another --user. With --refreshable the refresh token, which relic auth token " +
+			"refresh takes, is printed to stderr.",
 		Example: "  export RELIC_TOKEN=$(relic auth token create --description ci --expires-days 30)\n" +
 			"  relic auth token create --user ci-bot --expires-in 10m --refreshable\n" +
 			"  relic auth token create --scope groups --group deployers -o json",
@@ -66,6 +71,10 @@ func tokenCreateCmd(g *globals) *cobra.Command {
 
 			if len(groups) > 0 && kind == relicv1.TokenScopeKind_TOKEN_SCOPE_KIND_USER {
 				kind = relicv1.TokenScopeKind_TOKEN_SCOPE_KIND_GROUPS
+			}
+
+			if len(groups) == 0 && kind == relicv1.TokenScopeKind_TOKEN_SCOPE_KIND_GROUPS {
+				return errors.New("--scope groups needs --group")
 			}
 
 			lifetime := int64(expiresDays) * secondsPerDay
@@ -119,7 +128,7 @@ func tokenCreateCmd(g *globals) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("expires-days", "expires-in")
 	cmd.Flags().StringVar(&username, "user", "", "the user the token acts as (administrators; default: you)")
 	cmd.Flags().BoolVar(&refreshable, "refreshable", false, "also issue a refresh token")
-	cmd.Flags().StringVar(&scope, "scope", "user", "what the token acts as: user, groups or admin")
+	cmd.Flags().StringVar(&scope, "scope", "user", "what the token acts as: user, groups (named with --group) or admin")
 	cmd.Flags().StringSliceVar(&groups, "group", nil, "group the token acts with (implies --scope groups; repeatable)")
 	cmd.Flags().
 		StringVar(&project, "project", "", "a project to label the token with; it does not limit what the token can do")
@@ -137,6 +146,83 @@ func tokenCreateCmd(g *globals) *cobra.Command {
 	outputFlag(cmd, &output)
 
 	return cmd
+}
+
+func tokenRefreshCmd(g *globals) *cobra.Command {
+	var (
+		fromStdin bool
+		output    string
+	)
+
+	cmd := &cobra.Command{
+		Use:   "refresh",
+		Short: "Exchange a refresh token for a new access token",
+		Long: "Exchanges the refresh token of a token created with --refreshable for a new access token with the " +
+			"same user, scope and lifetime. It prints the access token, and the new refresh token to stderr. " +
+			"The old access token and the old refresh token stop working. Being signed in is not needed, " +
+			"only the server's address. On a terminal the command asks for the refresh token.",
+		Example: "  relic auth token refresh\n" +
+			"  printf '%s' \"$REFRESH_TOKEN\" | relic auth token refresh --refresh-token-stdin -o json",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			server, err := g.target()
+			if err != nil {
+				return err
+			}
+
+			refreshToken, err := readRefreshToken(cmd, fromStdin)
+			if err != nil {
+				return err
+			}
+
+			r, err := newClient(server.url, server.certificateAuthority, credentials{}).security.RefreshToken(
+				cmd.Context(),
+				&relicv1.RefreshTokenRequest{
+					RefreshToken: refreshToken,
+				},
+			)
+			if err != nil {
+				return fmt.Errorf("token refresh: %w", err)
+			}
+
+			return printMessage(cmd.OutOrStdout(), output, r, func(w io.Writer) error {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "refresh token:", r.GetRefreshToken())
+				_, err := fmt.Fprintln(w, r.GetAccessToken())
+
+				return err
+			})
+		},
+	}
+	cmd.Flags().BoolVar(&fromStdin, "refresh-token-stdin", false, "read the refresh token from standard input")
+	outputFlag(cmd, &output)
+
+	return cmd
+}
+
+func readRefreshToken(cmd *cobra.Command, fromStdin bool) (string, error) {
+	if !fromStdin {
+		if !stdinIsTerminal(cmd) {
+			return "", errors.New("standard input is not a terminal: use --refresh-token-stdin")
+		}
+
+		answers, err := askPasswords(cmd, "Refresh token: ")
+		if err != nil {
+			return "", err
+		}
+
+		return answers[0], nil
+	}
+
+	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read the refresh token: %w", err)
+	}
+
+	if line = strings.TrimSpace(line); line == "" {
+		return "", errors.New("no refresh token on standard input")
+	}
+
+	return line, nil
 }
 
 func tokenListCmd(g *globals) *cobra.Command {

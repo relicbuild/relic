@@ -875,7 +875,8 @@ export const ExportReleaseRequestSchema: GenMessage<ExportReleaseRequest> = /*@_
  */
 export type ExportReleaseResponse = Message<"relic.v1.ExportReleaseResponse"> & {
   /**
-   * archive is the stored archive; download it from /api/v1/files/.
+   * archive is the stored archive; download it from
+   * /api/v1/releases/<name>/versions/<version>/archive.
    *
    * @generated from field: relic.v1.Item archive = 1;
    */
@@ -1055,8 +1056,9 @@ export const ReleaseService: GenService<{
   },
   /**
    * ExportRelease writes a version's archive (its artifacts and signed
-   * manifest) to the release repository and returns the stored item;
-   * download it from /api/v1/files/.
+   * manifest) to the release repository and returns the stored item. Download
+   * it with GET /api/v1/releases/<name>/versions/<version>/archive, which
+   * needs the same write permission on the release.
    *
    * @generated from rpc relic.v1.ReleaseService.ExportRelease
    */

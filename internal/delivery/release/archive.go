@@ -51,6 +51,36 @@ func (s *Service) ExportArchive(ctx context.Context, project, name, version stri
 	return s.repos.Stat(ctx, b.Repository, exportPath(b))
 }
 
+// DownloadableArchive is ExportArchive refusing an archive that holds a file
+// whose download is blocked by now.
+func (s *Service) DownloadableArchive(
+	ctx context.Context,
+	project, name, version string,
+) (repository.Item, error) {
+	archive, err := s.ExportArchive(ctx, project, name, version)
+	if err != nil || s.refuseFile == nil {
+		return archive, err
+	}
+
+	b, err := s.Get(ctx, project, name, version)
+	if err != nil {
+		return repository.Item{}, err
+	}
+
+	stored, err := s.storedArtifacts(ctx, b)
+	if err != nil {
+		return repository.Item{}, err
+	}
+
+	for path, file := range stored {
+		if err := s.refuseFile(ctx, file); err != nil {
+			return repository.Item{}, fmt.Errorf("release archive: %s: %w", path, err)
+		}
+	}
+
+	return archive, nil
+}
+
 // Export writes the version's archive into its storing repository.
 func (s *Service) Export(ctx context.Context, project, name, version, user string) (_ repository.Item, err error) {
 	ctx, done := telemetry.Operation(ctx, "release.Export", func(err error) {

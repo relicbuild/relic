@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -22,10 +23,11 @@ func reportCmd(g *globals) *cobra.Command {
 		Use: "report <repository>/<path>",
 		Short: "Show what Relic Scan found in a stored file: vulnerabilities, malicious packages, secrets, " +
 			"misconfigurations, operational risks",
-		Long: "Prints the stored scan of a file (for an image folder, its manifest's). --fail-on exits with " +
+		Long: "Prints the stored scan of a file. For the folder of an image tag it is the image's, and for a " +
+			"multi-platform image that of every platform image in Relic. --fail-on exits with " +
 			"status 1 when a finding, issue or operational risk is at least that severe (critical, high, " +
-			"medium, low), and fails while the file's scan is queued or has failed, so a " +
-			"pipeline can gate on what is already in Relic.",
+			"medium, low), and when there is no scan: it is queued, failed or was skipped, or no platform " +
+			"image is stored. A file of a type Relic Scan does not read passes, with the status none.",
 		Example:           "  relic security report libs-local/org/app/1.0/app.jar\n  relic security report charts/demo-0.1.0.tgz --fail-on high -o json",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeTargets(g),
@@ -60,14 +62,15 @@ func reportCmd(g *globals) *cobra.Command {
 			}
 
 			s := r.GetScan()
+			status := scanStatusText(s.GetStatus(), s.GetReason())
 
 			if err := printMessage(cmd.OutOrStdout(), output, s, func(w io.Writer) error {
-				status := strings.TrimPrefix(strings.ToLower(s.GetStatus().String()), "scan_status_")
-				if s.GetReason() != "" {
-					status += " (" + s.GetReason() + ")"
+				_, _ = fmt.Fprintf(w, "%s: %s\n", args[0], status)
+
+				if err := printPlatforms(w, s.GetPlatforms()); err != nil {
+					return err
 				}
 
-				_, _ = fmt.Fprintf(w, "%s: %s\n", args[0], status)
 				printScan(w, args[0], s, nil)
 
 				issues := terminal.Table{
@@ -146,15 +149,9 @@ func reportCmd(g *globals) *cobra.Command {
 			switch s.GetStatus() {
 			case relicv1.ScanStatus_SCAN_STATUS_DONE,
 				relicv1.ScanStatus_SCAN_STATUS_PARTIAL,
-				relicv1.ScanStatus_SCAN_STATUS_NONE,
-				relicv1.ScanStatus_SCAN_STATUS_SKIPPED:
+				relicv1.ScanStatus_SCAN_STATUS_NONE:
 			default:
-				return fmt.Errorf(
-					"--fail-on %s: %s is not scanned yet (%s)",
-					failOn,
-					args[0],
-					strings.TrimPrefix(strings.ToLower(s.GetStatus().String()), "scan_status_"),
-				)
+				return fmt.Errorf("--fail-on %s: %s has no scan: %s", failOn, args[0], status)
 			}
 
 			if severeEnough(s, threshold) {
@@ -181,6 +178,58 @@ func reportCmd(g *globals) *cobra.Command {
 	)
 
 	return cmd
+}
+
+func scanStatusText(status relicv1.ScanStatus, reason string) string {
+	text := strings.TrimPrefix(strings.ToLower(status.String()), "scan_status_")
+	if reason != "" {
+		text += " (" + reason + ")"
+	}
+
+	return text
+}
+
+func printPlatforms(w io.Writer, platforms []*relicv1.PlatformScan) error {
+	if len(platforms) == 0 {
+		return nil
+	}
+
+	table := terminal.Table{
+		Headers: []string{
+			"PLATFORM",
+			"SCAN",
+			"CRITICAL",
+			"HIGH",
+			"MEDIUM",
+			"LOW",
+			"PATH",
+		},
+		RightAligned: []int{
+			2,
+			3,
+			4,
+			5,
+		},
+	}
+
+	for _, p := range platforms {
+		row := []string{
+			p.GetPlatform(),
+			tableCell(scanStatusText(p.GetStatus(), p.GetReason())),
+		}
+		for _, severity := range []string{
+			"critical",
+			"high",
+			"medium",
+			"low",
+		} {
+			row = append(row, strconv.Itoa(int(p.GetCounts()[severity])))
+		}
+
+		table.Rows = append(table.Rows, append(row, p.GetPath()))
+	}
+
+	return table.Print(w)
 }
 
 // severeEnough reports whether a finding, an issue or an operational risk is

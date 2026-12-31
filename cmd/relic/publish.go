@@ -143,6 +143,7 @@ func (c *client) create(
 type publishFlags struct {
 	build  buildRunFlag
 	module string
+	upload buildUpload
 }
 
 // properties are the properties of the files published, none without --build.
@@ -151,7 +152,18 @@ func (f *publishFlags) properties(g *globals) (url.Values, error) {
 		return nil, nil
 	}
 
-	return g.buildProperties(f.build.value)
+	upload, err := g.startUpload(f.build.value)
+	if err != nil {
+		return nil, err
+	}
+
+	f.upload = upload
+
+	return upload.properties(), nil
+}
+
+func (f *publishFlags) forgetUnusedRun(g *globals) error {
+	return g.forgetUnusedRun(f.upload)
 }
 
 func (f *publishFlags) register(cmd *cobra.Command) {
@@ -165,7 +177,7 @@ func (f *publishFlags) record(g *globals, items ...*relicv1.Item) error {
 	}
 
 	for _, it := range items {
-		if err := g.addArtifact(f.build.value, f.module, it); err != nil {
+		if err := g.addArtifact(f.upload, f.module, it); err != nil {
 			return err
 		}
 	}
@@ -197,7 +209,7 @@ func goPublishCmd(g *globals) *cobra.Command {
 		Example:           "  relic package publish go go-local v1.4.0\n  relic package publish go go-local v1.4.0 --dir ./lib --build lib/12",
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeRepositoriesAt(g, 0),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			repo, version := args[0], args[1]
 
 			gomod, err := os.ReadFile(filepath.Join(dir, "go.mod")) //nolint:gosec // the module's go.mod
@@ -251,6 +263,10 @@ func goPublishCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+
+			defer func() {
+				err = errors.Join(err, pf.forgetUnusedRun(g))
+			}()
 
 			var (
 				items       []*relicv1.Item
@@ -333,7 +349,7 @@ func terraformPublishCmd(g *globals) *cobra.Command {
 			"registry serves it: source = \"<host>/<repository>__<namespace>/<name>/<provider>\".",
 		Example: "  relic package publish terraform tf-local 1.0.0 --namespace acme --provider aws --dir modules/network",
 		Args:    cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			repo, version := args[0], strings.TrimPrefix(args[1], "v")
 
 			abs, err := filepath.Abs(dir)
@@ -367,6 +383,10 @@ func terraformPublishCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+
+			defer func() {
+				err = errors.Join(err, pf.forgetUnusedRun(g))
+			}()
 
 			it, created, err := c.create(cmd.Context(), repo, p, archive, props)
 			if err != nil {
@@ -635,7 +655,7 @@ func huggingFaceUploadCmd(g *globals) *cobra.Command {
 		Example: "  relic package huggingface upload ./bert-tiny hf-local acme/bert-tiny\n" +
 			"  relic package hf upload ./data hf-local acme/reviews --dataset --revision v2",
 		Args: cobra.ExactArgs(3),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			dir, repo, id := args[0], args[1], strings.Trim(args[2], "/")
 			ctx := cmd.Context()
 
@@ -652,7 +672,7 @@ func huggingFaceUploadCmd(g *globals) *cobra.Command {
 
 			var files []string
 
-			err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+			err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 				if err != nil {
 					return err
 				}
@@ -695,6 +715,10 @@ func huggingFaceUploadCmd(g *globals) *cobra.Command {
 			if err != nil {
 				return err
 			}
+
+			defer func() {
+				err = errors.Join(err, pf.forgetUnusedRun(g))
+			}()
 
 			prev, hasPrev, err := c.latestCommit(ctx, repo, base, revision)
 			if err != nil {

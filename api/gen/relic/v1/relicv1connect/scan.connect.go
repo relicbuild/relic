@@ -255,8 +255,10 @@ var (
 
 // ScanServiceClient is a client for the relic.v1.ScanService service.
 type ScanServiceClient interface {
-	// GetItemScan returns the scan of a file the caller may read (for an image
-	// folder, its manifest's).
+	// GetItemScan returns the scan of a file the caller may read. For an image
+	// folder it is its manifest's, and for a multi-platform image those of the
+	// stored platform images together. A folder without an image is an invalid
+	// argument.
 	GetItemScan(context.Context, *v1.GetItemScanRequest) (*v1.GetItemScanResponse, error)
 	// ExplainDownload says whether a download of a file the caller may read
 	// would be blocked, and why, without recording a decision.
@@ -265,7 +267,8 @@ type ScanServiceClient interface {
 	// malicious package, offered by the repository's npm or PyPI metadata
 	// (which leaves out versions cooling down, quarantined or blocked), and
 	// with no stored finding that a blocking rule of the watches covering the
-	// repository refuses.
+	// repository refuses. A virtual repository counts the watches of the
+	// members the package can come from and the caller may read.
 	CheckPackage(context.Context, *v1.CheckPackageRequest) (*v1.CheckPackageResponse, error)
 	// ScanBuildRun queues a scan of a build run's dependencies; its artifacts'
 	// own scans join the result. It needs read permission on the build.
@@ -322,8 +325,10 @@ func NewScanServiceClient(client *connect.Client) ScanServiceClient {
 
 // ScanServiceHandler is an implementation of the relic.v1.ScanService service.
 type ScanServiceHandler interface {
-	// GetItemScan returns the scan of a file the caller may read (for an image
-	// folder, its manifest's).
+	// GetItemScan returns the scan of a file the caller may read. For an image
+	// folder it is its manifest's, and for a multi-platform image those of the
+	// stored platform images together. A folder without an image is an invalid
+	// argument.
 	GetItemScan(context.Context, *v1.GetItemScanRequest) (*v1.GetItemScanResponse, error)
 	// ExplainDownload says whether a download of a file the caller may read
 	// would be blocked, and why, without recording a decision.
@@ -332,7 +337,8 @@ type ScanServiceHandler interface {
 	// malicious package, offered by the repository's npm or PyPI metadata
 	// (which leaves out versions cooling down, quarantined or blocked), and
 	// with no stored finding that a blocking rule of the watches covering the
-	// repository refuses.
+	// repository refuses. A virtual repository counts the watches of the
+	// members the package can come from and the caller may read.
 	CheckPackage(context.Context, *v1.CheckPackageRequest) (*v1.CheckPackageResponse, error)
 	// ScanBuildRun queues a scan of a build run's dependencies; its artifacts'
 	// own scans join the result. It needs read permission on the build.

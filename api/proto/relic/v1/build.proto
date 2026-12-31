@@ -26,7 +26,8 @@ service BuildService {
       body: "run"
     };
   }
-  // GetBuildRun returns one build run's published information.
+  // GetBuildRun returns one build run's published information and its
+  // promotions.
   rpc GetBuildRun(GetBuildRunRequest) returns (GetBuildRunResponse) {
     option (relic.v1.access) = ACCESS_AUTHENTICATED;
     option (google.api.http) = {
@@ -56,9 +57,11 @@ service BuildService {
       body: "*"
     };
   }
-  // PromoteRun records a status on a run and copies or moves its artifacts
-  // (and optionally dependencies) to a target repository. It needs write
-  // permission on the build and on the target.
+  // PromoteBuildRun records a status on a run and copies or moves its
+  // artifacts (and optionally dependencies) to a target repository. It needs
+  // write permission on the build and on the target. When one file cannot be
+  // promoted, it fails, changes nothing and records no status; the error's
+  // details hold a PromoteBuildRunResponse that lists the files.
   rpc PromoteBuildRun(PromoteBuildRunRequest) returns (PromoteBuildRunResponse) {
     option (relic.v1.access) = ACCESS_AUTHENTICATED;
     option (google.api.http) = {
@@ -130,6 +133,17 @@ message VcsSource {
   string branch = 3;
 }
 
+// BuildPromotion is a status a promotion recorded on a build run.
+message BuildPromotion {
+  string status = 1;
+  string comment = 2;
+  // repository is the target the files went to; empty for a status only.
+  string repository = 3;
+  // user is who promoted the run.
+  string user = 4;
+  google.protobuf.Timestamp created = 5;
+}
+
 message GetBuildRunResponse {
   string name = 1;
   string number = 2;
@@ -139,6 +153,8 @@ message GetBuildRunResponse {
   repeated VcsSource vcs = 5;
   repeated BuildModule modules = 6;
   map<string, string> properties = 7;
+  // promotions are the run's promotions, oldest first.
+  repeated BuildPromotion promotions = 8;
 }
 
 message ListBuildRunsRequest {
@@ -191,8 +207,11 @@ message PromoteBuildRunRequest {
   bool dependencies = 8;
   // copy keeps the files where they are; otherwise they move.
   bool copy = 9;
+  // fail_fast stops at the first file that cannot be promoted instead of
+  // listing them all.
   bool fail_fast = 10;
-  // dry_run reports what would happen and changes nothing.
+  // dry_run reports what would happen and changes nothing. Files that cannot
+  // be promoted are messages of level error.
   bool dry_run = 11;
   // properties are set on the promoted files.
   map<string, PropertyValues> properties = 12;

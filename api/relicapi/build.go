@@ -205,7 +205,12 @@ func (s *buildServer) PromoteBuildRun(
 	}
 
 	props := map[string][]string{}
+
 	for k, v := range m.GetProperties() {
+		if err := validProperty(k, v.GetValues()); err != nil {
+			return nil, err
+		}
+
 		props[k] = v.GetValues()
 	}
 
@@ -325,6 +330,16 @@ func (s *buildServer) GetBuildRun(
 		}
 
 		out.Modules = append(out.Modules, bm)
+	}
+
+	for _, promotion := range run.Statuses {
+		out.Promotions = append(out.Promotions, &relicv1.BuildPromotion{
+			Status:     promotion.Status,
+			Comment:    promotion.Comment,
+			Repository: promotion.Repository,
+			User:       promotion.User,
+			Created:    timestamppb.New(promotion.Created),
+		})
 	}
 
 	return out, nil

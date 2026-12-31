@@ -3,6 +3,7 @@
 package httperror
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -64,6 +65,19 @@ var connectCodes = map[int]string{
 	http.StatusServiceUnavailable:           "unavailable",
 }
 
+var restCodes = map[string]int{
+	"invalid_argument":   3,
+	"not_found":          5,
+	"already_exists":     6,
+	"permission_denied":  7,
+	"resource_exhausted": 8,
+	"out_of_range":       11,
+	"unimplemented":      12,
+	"internal":           13,
+	"unavailable":        14,
+	"unauthenticated":    16,
+}
+
 // Write answers r with an error.
 func Write(w http.ResponseWriter, r *http.Request, status int, message string) {
 	if status >= http.StatusInternalServerError {
@@ -77,7 +91,12 @@ func Write(w http.ResponseWriter, r *http.Request, status int, message string) {
 		}
 	}
 
-	writeFields(w, status, relicFields(status, message))
+	fields := relicFields(status, message)
+	if r != nil && strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		fields["code"] = restCodes[connectCode(status)]
+	}
+
+	writeFields(w, status, fields)
 }
 
 // WriteWithErrorField is a Writer of Relic's shape with the message also in the field error, which npm prints.
@@ -88,22 +107,21 @@ func WriteWithErrorField(w http.ResponseWriter, status int, message string) {
 	writeFields(w, status, fields)
 }
 
-func relicFields(status int, message string) map[string]string {
-	c, ok := connectCodes[status]
-	if !ok {
-		c = "internal"
-	}
+func connectCode(status int) string {
+	return cmp.Or(connectCodes[status], "internal")
+}
 
-	return map[string]string{
-		"code":    c,
+func relicFields(status int, message string) map[string]any {
+	return map[string]any{
+		"code":    connectCode(status),
 		"message": message,
 	}
 }
 
-func writeFields(w http.ResponseWriter, status int, fields map[string]string) {
+func writeFields(w http.ResponseWriter, status int, fields map[string]any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	_ = enc.Encode(fields)
+	_ = enc.Encode(fields) //nolint:errchkjson // plain values
 }

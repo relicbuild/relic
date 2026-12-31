@@ -71,20 +71,43 @@ func waitingScan(ctx context.Context, d Dependencies, reason string) (relicv1.Sc
 	return relicv1.ScanStatus_SCAN_STATUS_QUEUED, reason, nil
 }
 
-func itemScan(ctx context.Context, d Dependencies, it repository.Item) (*relicv1.ItemScan, error) {
-	out := &relicv1.ItemScan{
+const unreadTypeReason = "Relic Scan does not read this type of file"
+
+func emptyScan() *relicv1.ItemScan {
+	return &relicv1.ItemScan{
 		Status: relicv1.ScanStatus_SCAN_STATUS_NONE,
 		Counts: map[string]int32{},
 	}
+}
 
+func itemScan(ctx context.Context, d Dependencies, it repository.Item) (*relicv1.ItemScan, error) {
 	target, source, ok, err := scanTarget(ctx, d, it)
-	if err != nil || !ok {
-		return out, err
+
+	switch {
+	case err != nil:
+		return nil, err
+	case !ok:
+		return platformScans(ctx, d, it.Repository, cleanPath(it.Path()))
+	case target.Name == docker.ListFile:
+		return platformScans(ctx, d, it.Repository, target.Parent)
 	}
+
+	return fileScan(ctx, d, target, source)
+}
+
+func fileScan(
+	ctx context.Context,
+	d Dependencies,
+	target repository.Item,
+	source string,
+) (*relicv1.ItemScan, error) {
+	out := emptyScan()
 
 	a, err := d.ScanResults.Artifact(ctx, target.Checksums.SHA256)
 	if errors.Is(err, scan.ErrNoScan) {
 		if !scannable.MatchString(target.Name) {
+			out.Reason = unreadTypeReason
+
 			return out, nil
 		}
 
@@ -159,15 +182,18 @@ func itemScan(ctx context.Context, d Dependencies, it repository.Item) (*relicv1
 		out.Risks = append(out.Risks, operationalRiskMessage(r))
 	}
 
-	// Enum values run from the most severe down.
+	sortFindings(out.GetFindings())
+
+	return out, nil
+}
+
+func sortFindings(findings []*relicv1.Finding) {
 	slices.SortStableFunc(
-		out.Findings,
+		findings,
 		func(a, b *relicv1.Finding) int {
 			return int(a.GetSeverity()) - int(b.GetSeverity())
 		},
 	)
-
-	return out, nil
 }
 
 func addVulnerabilities(ctx context.Context, d Dependencies, repoKey string, items []*relicv1.Item) error {

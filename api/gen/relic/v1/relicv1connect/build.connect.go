@@ -104,7 +104,8 @@ type BuildServiceClient interface {
 	// its modules, the sources it was built from and its properties. A run
 	// with the same name, number and start replaces the stored one.
 	PublishBuildRun(context.Context, *v1.PublishBuildRunRequest) (*v1.PublishBuildRunResponse, error)
-	// GetBuildRun returns one build run's published information.
+	// GetBuildRun returns one build run's published information and its
+	// promotions.
 	GetBuildRun(context.Context, *v1.GetBuildRunRequest) (*v1.GetBuildRunResponse, error)
 	// ListBuildRuns returns a build's runs, newest first.
 	ListBuildRuns(context.Context, *v1.ListBuildRunsRequest) (*v1.ListBuildRunsResponse, error)
@@ -113,9 +114,11 @@ type BuildServiceClient interface {
 	DeleteBuildRuns(context.Context, *v1.DeleteBuildRunsRequest) (*v1.DeleteBuildRunsResponse, error)
 	// ApplyBuildRetention applies a retention policy to a build's runs.
 	ApplyBuildRetention(context.Context, *v1.ApplyBuildRetentionRequest) (*v1.ApplyBuildRetentionResponse, error)
-	// PromoteRun records a status on a run and copies or moves its artifacts
-	// (and optionally dependencies) to a target repository. It needs write
-	// permission on the build and on the target.
+	// PromoteBuildRun records a status on a run and copies or moves its
+	// artifacts (and optionally dependencies) to a target repository. It needs
+	// write permission on the build and on the target. When one file cannot be
+	// promoted, it fails, changes nothing and records no status; the error's
+	// details hold a PromoteBuildRunResponse that lists the files.
 	PromoteBuildRun(context.Context, *v1.PromoteBuildRunRequest) (*v1.PromoteBuildRunResponse, error)
 }
 
@@ -133,7 +136,8 @@ type BuildServiceHandler interface {
 	// its modules, the sources it was built from and its properties. A run
 	// with the same name, number and start replaces the stored one.
 	PublishBuildRun(context.Context, *v1.PublishBuildRunRequest) (*v1.PublishBuildRunResponse, error)
-	// GetBuildRun returns one build run's published information.
+	// GetBuildRun returns one build run's published information and its
+	// promotions.
 	GetBuildRun(context.Context, *v1.GetBuildRunRequest) (*v1.GetBuildRunResponse, error)
 	// ListBuildRuns returns a build's runs, newest first.
 	ListBuildRuns(context.Context, *v1.ListBuildRunsRequest) (*v1.ListBuildRunsResponse, error)
@@ -142,9 +146,11 @@ type BuildServiceHandler interface {
 	DeleteBuildRuns(context.Context, *v1.DeleteBuildRunsRequest) (*v1.DeleteBuildRunsResponse, error)
 	// ApplyBuildRetention applies a retention policy to a build's runs.
 	ApplyBuildRetention(context.Context, *v1.ApplyBuildRetentionRequest) (*v1.ApplyBuildRetentionResponse, error)
-	// PromoteRun records a status on a run and copies or moves its artifacts
-	// (and optionally dependencies) to a target repository. It needs write
-	// permission on the build and on the target.
+	// PromoteBuildRun records a status on a run and copies or moves its
+	// artifacts (and optionally dependencies) to a target repository. It needs
+	// write permission on the build and on the target. When one file cannot be
+	// promoted, it fails, changes nothing and records no status; the error's
+	// details hold a PromoteBuildRunResponse that lists the files.
 	PromoteBuildRun(context.Context, *v1.PromoteBuildRunRequest) (*v1.PromoteBuildRunResponse, error)
 }
 

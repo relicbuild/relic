@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -462,13 +463,18 @@ func (a *Admin) previewRisks(
 	return risks, nil
 }
 
+// EveryRepository is the origin PackageViolations checks against all active
+// watches, whatever they cover.
+const EveryRepository = ""
+
 // PackageViolations are the blocking rules (failing builds or blocking
 // downloads) that stored findings of the package purl, or its operational
-// risks, violate, under the active watches covering repository, or all
-// active watches for "".
+// risks, violate, under the active watches covering the repositories the
+// package may come from.
 func (a *Admin) PackageViolations(
 	ctx context.Context,
-	purl, repository string,
+	purl string,
+	origins []string,
 	risks []endoflife.Risk,
 ) ([]Match, error) {
 	watches, err := a.Watches(ctx)
@@ -476,13 +482,18 @@ func (a *Admin) PackageViolations(
 		return nil, err
 	}
 
-	if repository != "" {
-		watches = slices.DeleteFunc(watches, func(w Watch) bool {
-			return !w.Covers(ScopeRepository, repository)
+	covering := map[string][]Watch{}
+
+	for _, origin := range origins {
+		covered := slices.DeleteFunc(slices.Clone(watches), func(w Watch) bool {
+			return origin != EveryRepository && !w.Covers(ScopeRepository, origin)
 		})
+		if len(covered) > 0 {
+			covering[origin] = covered
+		}
 	}
 
-	if len(watches) == 0 {
+	if len(covering) == 0 {
 		return nil, nil
 	}
 
@@ -502,71 +513,57 @@ func (a *Admin) PackageViolations(
 	}
 
 	now := time.Now()
-	seen := map[string]bool{}
+	seen := map[Match]bool{}
 
 	var out []Match
 
-	for _, f := range findings {
-		subject := Subject{
-			VulnerabilityIDs: []string{
-				f.VulnID,
-			},
-			CVEs: f.Cves,
-			Packages: []string{
-				f.Purl,
-			},
+	add := func(m Match, subject Subject) {
+		subject.Watch, subject.Policy = m.Watch, m.Policy
+
+		if seen[m] || !m.BlockDownload && !m.FailBuild || slices.ContainsFunc(ignores, func(rule IgnoreRule) bool {
+			return rule.Ignores(subject, now)
+		}) {
+			return
 		}
 
-		for _, m := range Evaluate(watches, pols, FindingIssue(f, repository, "")) {
-			subject.Watch, subject.Policy = m.Watch, m.Policy
+		seen[m] = true
 
-			if !m.BlockDownload && !m.FailBuild {
-				continue
-			}
-
-			if slices.ContainsFunc(ignores, func(r IgnoreRule) bool {
-				return r.Ignores(subject, now)
-			}) {
-				continue
-			}
-
-			key := f.VulnID + "|" + m.Watch + "|" + m.Policy + "|" + m.Rule
-			if seen[key] {
-				continue
-			}
-
-			seen[key] = true
-			m.Issue = f.VulnID
-			out = append(out, m)
-		}
+		out = append(out, m)
 	}
 
-	for _, r := range risks {
-		subject := Subject{
-			Packages: []string{
-				r.PURL,
-			},
+	for _, origin := range slices.Sorted(maps.Keys(covering)) {
+		for _, f := range findings {
+			for _, m := range Evaluate(covering[origin], pols, FindingIssue(f, origin, "")) {
+				m.Issue = f.VulnID
+				add(m, Subject{
+					VulnerabilityIDs: []string{
+						f.VulnID,
+					},
+					CVEs: f.Cves,
+					Packages: []string{
+						f.Purl,
+					},
+				})
+			}
 		}
 
-		for _, m := range Evaluate(watches, pols, Issue{
-			Risk:       r.Kind,
-			Severity:   scan.Severity(r.Severity),
-			ID:         r.Kind,
-			Package:    r.Name,
-			Version:    r.Version,
-			PURL:       r.PURL,
-			Repository: repository,
-		}) {
-			subject.Watch, subject.Policy = m.Watch, m.Policy
-
-			if !m.BlockDownload && !m.FailBuild || slices.ContainsFunc(ignores, func(rule IgnoreRule) bool {
-				return rule.Ignores(subject, now)
+		for _, r := range risks {
+			for _, m := range Evaluate(covering[origin], pols, Issue{
+				Risk:       r.Kind,
+				Severity:   scan.Severity(r.Severity),
+				ID:         r.Kind,
+				Package:    r.Name,
+				Version:    r.Version,
+				PURL:       r.PURL,
+				Repository: origin,
 			}) {
-				continue
+				m.Issue = r.Detail
+				add(m, Subject{
+					Packages: []string{
+						r.PURL,
+					},
+				})
 			}
-
-			m.Issue = r.Detail
-			out = append(out, m)
 		}
 	}
 

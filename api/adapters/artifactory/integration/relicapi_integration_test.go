@@ -1448,6 +1448,17 @@ func TestRelicAPISecurity(t *testing.T) {
 		t.Errorf("a token of an unknown scope kind = %v, want InvalidArgument", err)
 	}
 
+	if _, err := ann.CreateToken(
+		ctx,
+		&relicv1.CreateTokenRequest{
+			Scope: &relicv1.TokenScope{
+				Kind: relicv1.TokenScopeKind_TOKEN_SCOPE_KIND_GROUPS,
+			},
+		},
+	); code(err) != connect.CodeInvalidArgument {
+		t.Errorf("a token of no group = %v, want InvalidArgument", err)
+	}
+
 	for name, scope := range map[string]*relicv1.TokenScope{
 		"admin": {
 			Kind: relicv1.TokenScopeKind_TOKEN_SCOPE_KIND_ADMIN,

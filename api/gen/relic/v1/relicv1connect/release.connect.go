@@ -178,8 +178,9 @@ type ReleaseServiceClient interface {
 	// placed.
 	DeleteReleasePromotion(context.Context, *v1.DeleteReleasePromotionRequest) (*v1.DeleteReleasePromotionResponse, error)
 	// ExportRelease writes a version's archive (its artifacts and signed
-	// manifest) to the release repository and returns the stored item;
-	// download it from /api/v1/files/.
+	// manifest) to the release repository and returns the stored item. Download
+	// it with GET /api/v1/releases/<name>/versions/<version>/archive, which
+	// needs the same write permission on the release.
 	ExportRelease(context.Context, *v1.ExportReleaseRequest) (*v1.ExportReleaseResponse, error)
 }
 
@@ -219,8 +220,9 @@ type ReleaseServiceHandler interface {
 	// placed.
 	DeleteReleasePromotion(context.Context, *v1.DeleteReleasePromotionRequest) (*v1.DeleteReleasePromotionResponse, error)
 	// ExportRelease writes a version's archive (its artifacts and signed
-	// manifest) to the release repository and returns the stored item;
-	// download it from /api/v1/files/.
+	// manifest) to the release repository and returns the stored item. Download
+	// it with GET /api/v1/releases/<name>/versions/<version>/archive, which
+	// needs the same write permission on the release.
 	ExportRelease(context.Context, *v1.ExportReleaseRequest) (*v1.ExportReleaseResponse, error)
 }
 

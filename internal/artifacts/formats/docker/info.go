@@ -48,6 +48,22 @@ type PlatformInfo struct {
 	Size         int64  `json:"size"`
 }
 
+// Name is the platform as clients write it, such as linux/arm64/v8.
+func (p PlatformInfo) Name() string {
+	name := p.OS + "/" + p.Architecture
+	if p.Variant != "" {
+		name += "/" + p.Variant
+	}
+
+	return name
+}
+
+// IsAttestation reports whether the entry is a build attestation, which names
+// an unknown platform, instead of an image.
+func (p PlatformInfo) IsAttestation() bool {
+	return p.OS == "unknown" && p.Architecture == "unknown"
+}
+
 type imageConfig struct {
 	OS           string     `json:"os"`
 	Architecture string     `json:"architecture"`

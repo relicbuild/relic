@@ -147,10 +147,19 @@ export interface BuildRunView {
 }
 
 // Build info as clients publish it, the parts shown.
+export interface BuildPromotionView {
+  status: string
+  comment: string
+  repository: string
+  user: string
+  created: string
+}
+
 export interface BuildInfo {
   name: string
   number: string
   started: string
+  promotions: BuildPromotionView[]
   agent?: { name: string, version: string }
   vcs?: { url?: string, revision?: string, branch?: string }[]
   modules?: {

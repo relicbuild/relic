@@ -43,6 +43,7 @@ func lfsCleanCmd(g *globals) *cobra.Command {
 		dryRun  bool
 		output  string
 		verbose bool
+		yes     bool
 	)
 
 	cmd := &cobra.Command{
@@ -50,9 +51,15 @@ func lfsCleanCmd(g *globals) *cobra.Command {
 		Short: "Delete Git LFS objects no Git reference uses",
 		Long: "Reads the LFS pointers in the trees of the Git references that match --refs, lists the objects " +
 			"stored in the repository (named by their sha256 oid) and deletes the ones no pointer names. " +
+			"Only the newest commit of each reference counts: the objects of older commits are deleted, and " +
+			"so are those of every other Git repository that stores its objects in the same Relic repository. " +
+			"The command prints how many objects it would delete and asks first (--yes does not). " +
 			"Without <repository>, it is read from the lfs.url of .lfsconfig or of the Git config " +
 			"(its last path segment). Deleted objects go to the trash.",
-		Example: "  relic artifact lfs clean --dry-run\n  relic artifact lfs clean lfs-local --refs 'refs/heads/**,refs/tags/**' -o json",
+		Annotations: map[string]string{
+			progressAnnotation: "off",
+		},
+		Example: "  relic artifact lfs clean --dry-run\n  relic artifact lfs clean lfs-local --refs 'refs/heads/**,refs/tags/**' --yes -o json",
 		Args:    cobra.MaximumNArgs(1),
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			if len(args) > 0 || strings.Contains(toComplete, "/") {
@@ -104,11 +111,27 @@ func lfsCleanCmd(g *globals) *cobra.Command {
 
 				objects++
 
-				if _, ok := keep[it.GetName()]; ok {
-					continue
+				if _, ok := keep[it.GetName()]; !ok {
+					result.Items = append(result.Items, it)
 				}
+			}
 
-				if !dryRun {
+			if !dryRun && !yes && len(result.GetItems()) > 0 {
+				question := fmt.Sprintf(
+					"%s: %d objects referenced, %d stored. This deletes the %d objects that no file at the tip of "+
+						"the references names, also those of older commits and of other Git repositories. Delete? [y/N] ",
+					repo,
+					len(keep),
+					objects,
+					len(result.GetItems()),
+				)
+				if ok, err := confirmed(cmd, question); err != nil || !ok {
+					return err
+				}
+			}
+
+			if !dryRun {
+				for _, it := range result.GetItems() {
 					if _, err := c.artifacts.DeleteItem(
 						cmd.Context(),
 						&relicv1.DeleteItemRequest{
@@ -119,8 +142,6 @@ func lfsCleanCmd(g *globals) *cobra.Command {
 						return fmt.Errorf("lfs clean: delete %s/%s: %w", repo, it.GetPath(), err)
 					}
 				}
-
-				result.Items = append(result.Items, it)
 			}
 
 			return printMessage(cmd.OutOrStdout(), output, result, func(w io.Writer) error {
@@ -175,6 +196,7 @@ func lfsCleanCmd(g *globals) *cobra.Command {
 	cmd.Flags().StringVar(&gitDir, "git-dir", ".", "the Git working tree")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what would be deleted without deleting it")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "list every object deleted")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask before deleting")
 	outputFlag(cmd, &output)
 
 	return cmd

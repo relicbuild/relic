@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 
+	"connectrpc.com/connect/v2"
+
 	relicv1 "relic/api/gen/relic/v1"
 	"relic/internal/access/audit"
 	"relic/internal/access/auth"
@@ -17,6 +19,8 @@ import (
 // {provider}/start, {provider}/callback (OIDC), {provider}/acs and
 // {provider}/metadata (SAML).
 const SSOPath = "/api/v1/sso/"
+
+var errNoIdentityProvider = connect.NewError(connect.CodeNotFound, "no such identity provider")
 
 const (
 	ssoStateCookie = "relic_sso_state"
@@ -205,7 +209,7 @@ func (s *sessionServer) ListSignInProviders(
 
 func (d Dependencies) ssoStart(w http.ResponseWriter, r *http.Request) {
 	if d.SSO == nil {
-		http.NotFound(w, r)
+		writeHTTPError(w, errNoIdentityProvider)
 		return
 	}
 
@@ -247,7 +251,7 @@ func ssoCookie(r *http.Request, value string, maxAge int, protocol sso.Protocol)
 
 func (d Dependencies) ssoAssertion(w http.ResponseWriter, r *http.Request) {
 	if d.SSO == nil {
-		http.NotFound(w, r)
+		writeHTTPError(w, errNoIdentityProvider)
 		return
 	}
 
@@ -290,7 +294,7 @@ func (d Dependencies) ssoAssertion(w http.ResponseWriter, r *http.Request) {
 
 func (d Dependencies) ssoMetadata(w http.ResponseWriter, r *http.Request) {
 	if d.SSO == nil {
-		http.NotFound(w, r)
+		writeHTTPError(w, errNoIdentityProvider)
 		return
 	}
 
@@ -298,7 +302,7 @@ func (d Dependencies) ssoMetadata(w http.ResponseWriter, r *http.Request) {
 
 	metadata, err := d.SSO.SAMLMetadata(r.Context(), name, ssoBase(r, name))
 	if errors.Is(err, sso.ErrNotFound) {
-		http.NotFound(w, r)
+		writeHTTPError(w, errNoIdentityProvider)
 		return
 	}
 
@@ -307,7 +311,7 @@ func (d Dependencies) ssoMetadata(w http.ResponseWriter, r *http.Request) {
 			d.Log.ErrorContext(r.Context(), "SAML metadata", "provider", name, "error", err)
 		}
 
-		http.Error(w, "the metadata is not available", http.StatusInternalServerError)
+		writeHTTPError(w, connect.NewError(connect.CodeInternal, "the metadata is not available"))
 
 		return
 	}
@@ -318,7 +322,7 @@ func (d Dependencies) ssoMetadata(w http.ResponseWriter, r *http.Request) {
 
 func (d Dependencies) ssoCallback(w http.ResponseWriter, r *http.Request) {
 	if d.SSO == nil {
-		http.NotFound(w, r)
+		writeHTTPError(w, errNoIdentityProvider)
 		return
 	}
 
